@@ -8,8 +8,6 @@ others, so the numbers keep matching CLAUDE.md §13. When the list is empty, set
 
 ## Steps
 
-1. **Project init**: `package.json` (`"type": "module"`, `engines`, `imports` aliases,
-   `private: true`), `.nvmrc`, `.editorconfig`, `.gitignore`.
 2. **Lint & format**: ESLint flat config (`@eslint/js`, `eslint-plugin-n`, `globals.node`,
    `eslint-config-prettier`), plus Prettier config and ignore file.
 3. **Config**: `dotenv` + Joi-validated `src/config/index.js`, `.env.example`.

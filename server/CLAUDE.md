@@ -49,8 +49,10 @@ same task without being asked**:
 
 > Living inventory: update whenever something is added, changed or removed (see §0.1).
 
-**Status:** repository contains only `README.md` and this file. No roadmap items completed
-yet. Next step: §13 item 1.
+**Status:** §13 item 1 (project init) done: `package.json` (ESM, `private`, `engines`
+`node >=20.11`, subpath `imports` aliases from §4), `.nvmrc` (`24`, the current LTS line),
+`.editorconfig` (matches the Prettier style in §7), `.gitignore`. No `src/` code yet.
+Next step: §13 item 2.
 
 **Installed dependencies** (runtime / dev): _none yet_
 
@@ -554,7 +556,7 @@ environments, add a new migration that reverses it.
 
 Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when done.
 
-- [ ] **1. Project init**: `package.json` (`"type": "module"`, `engines`, `imports` aliases,
+- [x] **1. Project init**: `package.json` (`"type": "module"`, `engines`, `imports` aliases,
       `private: true`), `.nvmrc`, `.editorconfig`, `.gitignore`.
 - [ ] **2. Lint & format**: ESLint flat config (`@eslint/js` recommended, `eslint-plugin-n`
       flat/recommended-module, `globals.node`, `eslint-config-prettier`). Rules: `no-console:

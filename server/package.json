@@ -1,0 +1,19 @@
+{
+  "name": "lms-server",
+  "version": "0.1.0",
+  "description": "LMS backend API (Express 5, PostgreSQL, Prisma)",
+  "private": true,
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "imports": {
+    "#config/*": "./src/config/*",
+    "#common/*": "./src/common/*",
+    "#database/*": "./src/database/*",
+    "#modules/*": "./src/modules/*",
+    "#src/*": "./src/*"
+  },
+  "scripts": {}
+}
