@@ -1,0 +1,655 @@
+# CLAUDE.md — LMS Server
+
+This file defines the standards and the setup roadmap for the LMS backend.
+The project is being built **incrementally, one setup feature per commit**. This file is the
+source of truth: any code added — by a human or by Claude — must follow it.
+
+---
+
+## 0. How to work in this repo (read first)
+
+- **Only build what is asked.** Do not scaffold roadmap items (§13) or domain modules (§14)
+  that weren't requested in the current task. If a task needs something from the roadmap that
+  doesn't exist yet, say so and ask before adding it.
+- **One roadmap item per commit.** When an item is done, tick its checkbox in §13 in the same
+  commit and update §1 "Current state".
+- **Follow the standards even for the first file of a kind.** The first module, first
+  migration, first test set the pattern for everything after them.
+- If a standard here conflicts with a request, point out the conflict instead of quietly breaking
+  the standard. If the standard needs to change, update this file in the same commit.
+- Install dependencies only as part of the roadmap item that needs them, and pin them with
+  `package-lock.json`.
+- **Do not write test cases unless explicitly asked.** Don't add test files, test setup or test
+  dependencies on your own initiative, even for new features. §12 describes how tests should look
+  *when* they are requested.
+
+### 0.1 Keep this file in sync (automatic, mandatory)
+
+This file must always describe what the codebase **actually** contains. Whenever a change, by
+Claude or by the developer, adds, replaces or removes a library, pattern, folder, module,
+middleware, shared service/helper/util, env var, script or convention, **update this file in the
+same task without being asked**:
+
+- Record it in **§1 Current state** (what exists and can be used now).
+- If a library is added or swapped, update the **§3 stack table**, e.g. if `drizzle` replaces `prisma`
+  for DB access, change the DB access row and update every section that mentions prisma (§4–§9,
+  templates, §12.1, §13, §14).
+- If it's a reusable building block (helper, service, middleware, base class, constant), list it
+  in **§1** with its import path, so future code reuses it instead of re-implementing it.
+- Tick the matching item in **§13**, or add a new item if it wasn't on the roadmap.
+- **Delete the finished step from `SETUP_REMAINING.md`** in the same commit (keep the other
+  numbers unchanged). If a step is added to §13, add it there too.
+- If the developer's code establishes a new pattern that differs from what's written here, adopt
+  the developer's pattern as the standard and rewrite the affected section. Mention the change in
+  the reply.
+- Before writing new code, check §1 for what's already available. Prefer the libraries and
+  shared code listed there, e.g. use `joi` for validation if §1 says it's installed.
+
+## 1. Current state
+
+> Living inventory: update whenever something is added, changed or removed (see §0.1).
+
+**Status:** repository contains only `README.md` and this file. No roadmap items completed
+yet. Next step: §13 item 1.
+
+**Installed dependencies** (runtime / dev): _none yet_
+
+**Available shared code** (`src/common/…`, with import path): _none yet_
+
+**Modules** (`src/modules/…`): _none yet_
+
+**Env vars** (also in `.env.example`): _none yet_
+
+**npm scripts:** _none yet_
+
+**Deviations from the original plan:**
+- DB access: **Prisma** replaces the originally planned Knex (decided 2026-11-29, before any DB
+  code existed). §3–§9, §12.1, §13 and §14 have been rewritten for Prisma.
+
+---
+
+## 2. Non-negotiables
+
+| Rule         | Detail                                                                                  |
+| ------------ | --------------------------------------------------------------------------------------- |
+| Language     | **JavaScript only. Never TypeScript** (no `.ts`, no `tsconfig`). Use JSDoc for types.  |
+| Modules      | **ES Modules** — `"type": "module"` in package.json, `import`/`export`, `.js` extensions in every import path. |
+| Runtime      | Node.js LTS (>= 20.11, pinned in `.nvmrc`).                                             |
+| Database     | **PostgreSQL**.                                                                         |
+| Architecture | **Modular** — one folder per domain module that holds all of that module's files (§5). |
+| Style        | **Class-based** for modules, controllers, services, repositories, shared services, errors and app/server bootstrap. Plain functions only for pure helpers, route factories, middleware and joi schemas. |
+| Shared code  | Lives in `src/common/` under `utils/`, `helpers/`, `services/`, `constants/`, `middlewares/`, `base/` (§6). |
+
+## 3. Chosen stack
+
+Install each library only when its roadmap item is implemented.
+
+| Concern           | Choice                                  | Notes                                                    |
+| ----------------- | --------------------------------------- | -------------------------------------------------------- |
+| HTTP framework    | `express` v5                            | v5 forwards rejected promises to the error handler — no `asyncHandler` wrapper or try/catch in controllers. |
+| DB access         | `prisma` (CLI, dev) + `@prisma/client`  | ORM: `prisma/schema.prisma` is the source of truth, Prisma Migrate for migrations, Prisma Client for queries. Add the Postgres driver adapter (`@prisma/adapter-pg` + `pg`) if the installed Prisma version requires one. The generated client must be **JavaScript** (§2): if the installed version can only generate TypeScript, stop and raise it. |
+| Validation        | `joi`                                   | Env config and request validation.                       |
+| Config            | `dotenv` + joi schema                   | Fail fast on invalid env.                                |
+| Logging           | `pino`, `pino-http`, `pino-pretty` (dev) | Structured JSON logs.                                   |
+| Security          | `helmet`, `cors`, `express-rate-limit`  |                                                          |
+| Perf              | `compression`                           |                                                          |
+| Auth (future)     | `jsonwebtoken`, `bcryptjs`              | `bcryptjs` (pure JS) because npm install-script policy blocks native `bcrypt`. |
+| Testing           | `vitest`, `supertest`                   | Vitest supports ESM natively.                            |
+| Lint/format       | `eslint` (flat config), `@eslint/js`, `eslint-plugin-n`, `globals`, `eslint-config-prettier`, `prettier` | |
+| Git hooks         | `husky`, `lint-staged`                  |                                                          |
+| Dev runner        | `nodemon`                               |                                                          |
+
+Don't add other libraries for anything this stack already covers. If a new library is needed,
+explain why in the commit and add it to this table.
+
+---
+
+## 4. Target folder structure
+
+```
+server/
+├── src/
+│   ├── server.js                 # Process entry: connect deps, listen, graceful shutdown (class Server)
+│   ├── app.js                    # class App — builds express app, NO side effects (no listen/connect)
+│   ├── config/
+│   │   └── index.js              # ONLY place that reads process.env; joi-validated, Object.freeze'd
+│   ├── database/
+│   │   └── index.js              # class Database — PrismaClient singleton, connect/isHealthy/transaction/disconnect
+│   ├── common/
+│   │   ├── base/                 # BaseRepository (+ other base classes if justified)
+│   │   ├── constants/            # *.constants.js + index.js barrel
+│   │   ├── helpers/              # *.helper.js — pure, stateless functions
+│   │   ├── services/             # *.service.js — shared stateful classes (TokenService, HashService…)
+│   │   ├── middlewares/          # *.middleware.js + index.js barrel
+│   │   └── utils/                # ApiError.js, ApiResponse.js, logger.js
+│   └── modules/
+│       ├── index.js              # Module registry: instantiates modules + wires their dependencies
+│       └── <moduleName>/         # one folder per domain (§5)
+├── tests/
+│   ├── setup.js                  # sets test env vars before anything imports config
+│   ├── unit/
+│   └── integration/
+├── prisma/
+│   ├── schema.prisma             # datasource, generator, all models (source of truth for the DB)
+│   ├── migrations/               # generated by Prisma Migrate: YYYYMMDDHHmmss_verb_object/migration.sql
+│   └── seed.js                   # dev/test only, idempotent
+├── prisma.config.js              # Prisma CLI config; builds the DB URL from src/config (JS, never .ts)
+├── .env.example                  # every env var, with safe placeholder values
+├── CLAUDE.md, README.md
+└── tooling: package.json, eslint.config.js, .prettierrc.json, vitest.config.js, nodemon.json,
+             .editorconfig, .nvmrc, .gitignore, .dockerignore, Dockerfile, docker-compose.yml,
+             .husky/, .github/workflows/ci.yml
+```
+
+### Import aliases
+
+Use Node **subpath imports** in `package.json` (no build tooling needed):
+
+```json
+"imports": {
+  "#config/*": "./src/config/*",
+  "#common/*": "./src/common/*",
+  "#database/*": "./src/database/*",
+  "#modules/*": "./src/modules/*",
+  "#src/*": "./src/*"
+}
+```
+
+- Use aliases to import across top-level folders, e.g. `import ApiError from '#common/utils/ApiError.js'`.
+- Use relative `./x.js` imports inside a module's own folder.
+- Never put `..` inside an alias path (Node rejects it). Use a relative path for root files like
+  `prisma.config.js` or `prisma/seed.js`.
+
+---
+
+## 5. Module standard
+
+Every domain feature is a folder in `src/modules/<moduleName>/`. File names use the module name
+as a prefix:
+
+```
+modules/course/
+├── course.module.js        # class CourseModule — composition root
+├── course.routes.js        # export default function createCourseRouter(controller)
+├── course.controller.js    # class CourseController — HTTP layer
+├── course.service.js       # class CourseService — business logic
+├── course.repository.js    # class CourseRepository extends BaseRepository — data access
+├── course.validation.js    # joi schemas for params/query/body
+└── course.constants.js     # Prisma model name, public `select`, sortable fields, messages
+```
+
+Optional files, added only when needed: `course.events.js`, `course.jobs.js`, `course.mapper.js`
+(if the response shape differs from the row), and sub-folders for large modules.
+
+### 5.1 Layer responsibilities
+
+| Layer          | May do                                                              | Must NOT do                                       |
+| -------------- | ------------------------------------------------------------------- | ------------------------------------------------- |
+| **Routes**     | Map path + method → middleware chain → controller handler          | Contain logic                                     |
+| **Controller** | Read `req.validated.*` / `req.user`, call **one** service method, respond via `ApiResponse` | Query DB, apply business rules, try/catch, read `req.body`/`req.query` directly |
+| **Service**    | Business rules, orchestration, transactions, throw `ApiError`     | Touch `req`/`res`, call Prisma Client directly, import another module's internals |
+| **Repository** | All Prisma Client calls (and any `$queryRaw`) for its model         | Business rules, throw HTTP errors                 |
+| **Module**     | Instantiate repository → service → controller → router; expose `path`, `router`, `service`, `repository` | Logic                                             |
+
+Dependencies go **one way**: routes → controller → service → repository → database.
+
+### 5.2 Templates
+
+**Module**: the composition root. Dependencies are passed to constructors, never imported
+inside services:
+
+```js
+// course.module.js
+import CourseController from './course.controller.js';
+import CourseRepository from './course.repository.js';
+import createCourseRouter from './course.routes.js';
+import CourseService from './course.service.js';
+
+export default class CourseModule {
+  path = '/courses';
+
+  /** @param {{ userModule?: import('#modules/user/user.module.js').default }} deps */
+  constructor(deps = {}) {
+    this.repository = new CourseRepository();
+    this.service = new CourseService({ courseRepository: this.repository });
+    this.controller = new CourseController({ courseService: this.service });
+    this.router = createCourseRouter(this.controller);
+  }
+}
+```
+
+**Controller**: handlers are **arrow-function class fields**, so `this` stays bound when they
+are passed to the router:
+
+```js
+export default class CourseController {
+  constructor({ courseService }) {
+    this.courseService = courseService;
+  }
+
+  getById = async (req, res) => {
+    const course = await this.courseService.getById(req.validated.params.id);
+    return ApiResponse.ok(res, course, COURSE_MESSAGES.FETCHED);
+  };
+}
+```
+
+**Service**:
+
+```js
+export default class CourseService {
+  /** @param {{ courseRepository: import('./course.repository.js').default }} deps */
+  constructor({ courseRepository }) {
+    this.courseRepository = courseRepository;
+  }
+
+  async getById(id) {
+    const course = await this.courseRepository.findById(id);
+    if (!course) throw ApiError.notFound(COURSE_MESSAGES.NOT_FOUND);
+    return course;
+  }
+}
+```
+
+**Repository**:
+
+```js
+export default class CourseRepository extends BaseRepository {
+  constructor() {
+    super(COURSE_MODEL, { softDelete: true, select: COURSE_PUBLIC_SELECT });
+  }
+  // add model-specific queries here; every method takes optional `tx` as its LAST argument
+}
+```
+
+**Routes**:
+
+```js
+export default function createCourseRouter(controller) {
+  const router = Router();
+  router.get('/:id', validate({ params: courseIdParams }), controller.getById);
+  return router;
+}
+```
+
+**Registry**: `src/modules/index.js` instantiates modules in dependency order and splits them
+into `rootModules` (mounted at `/`, e.g. health) and `apiModules` (mounted under `API_PREFIX`).
+Modules depend on each other **only** through the registry, e.g.
+`new EnrollmentModule({ courseModule, userModule })`, and then use `courseModule.service`.
+Avoid circular module dependencies. If two modules need each other, move the shared logic into a
+third module or into `common/services`.
+
+---
+
+## 6. Common layer (`src/common/`)
+
+| Folder         | What goes here                                                         | Form                                     | Examples                                          |
+| -------------- | ---------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------- |
+| `base/`        | Abstract building blocks that modules extend                          | Classes                                  | `BaseRepository`                                  |
+| `constants/`   | Shared constant values, all `Object.freeze`d, re-exported by `index.js` | `*.constants.js`                        | `HTTP_STATUS`, `ERROR_CODES`, `ROLES`, `PAGINATION`, `SORT_ORDER`, `REQUEST_ID_HEADER` |
+| `helpers/`     | **Pure** functions with no I/O and no state                           | `*.helper.js`, named exports             | `getPaginationParams`, `buildPaginationMeta`, `pick`, `omit` |
+| `services/`    | Shared, **stateful/configured** capabilities used by many modules     | `*.service.js` — export the **class** (named) and a **default singleton** | `TokenService`, `HashService`, later `MailService`, `StorageService`, `CacheService` |
+| `middlewares/` | Cross-cutting Express middleware, re-exported by `index.js`           | `*.middleware.js`                        | `requestId`, `validate`, `authenticate`, `authorize`, rate limiters, `notFound`, `errorHandler` |
+| `utils/`       | Core primitives every layer uses                                       | Classes / singletons                     | `ApiError`, `ApiResponse`, `logger`               |
+
+Rules:
+
+- Code used by only one module stays in that module. Move it to `common/` once a **second**
+  module needs it.
+- `common/` never imports from `modules/`.
+- Shared services take their config through the constructor (with defaults from `config`), so
+  tests can create them with other settings.
+
+### 6.1 BaseRepository contract
+
+```
+constructor(modelName, { softDelete = false, select })
+model(tx?)                  -> Prisma model delegate: (tx ?? database.client)[modelName]
+scope(where = {})           -> adds { deletedAt: null } when softDelete
+findById(id, tx?)
+findOne(where, tx?)
+findAndCount({ where, limit, offset, orderBy }, tx?) -> { rows, total }  (findMany + count together)
+create(data, tx?)           -> returns the created record (using `select`)
+updateById(id, data, tx?)   -> returns the updated record, or null if missing / soft-deleted
+deleteById(id, tx?)         -> soft delete (sets deletedAt) or hard delete; returns boolean
+exists(where, tx?)
+```
+
+Repositories accept and return **camelCase**. Columns are **snake_case**. Prisma handles the
+mapping in `schema.prisma` (`@map` / `@@map`, §9), so no manual row mapping is needed. `select`
+is the whitelist of fields that may be returned, so secrets (for example `passwordHash`) must
+never be in it. Always pass `select` explicitly: Prisma returns every scalar field by default.
+Never read soft-deleted rows outside `scope()`.
+
+### 6.2 ApiError
+
+`class ApiError extends Error` with `statusCode`, `code` (from `ERROR_CODES`), optional `details`,
+optional `cause` (logged, never sent), `isOperational = true`. Static factories:
+`badRequest`, `validation(details)`, `unauthorized(msg, code)`, `forbidden`, `notFound`, `conflict`,
+`internal(msg, cause)`.
+
+### 6.3 ApiResponse
+
+Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, message, meta)`,
+`created(res, data, message)`, `noContent(res)`.
+
+---
+
+## 7. Coding conventions
+
+### Naming
+
+| Thing                    | Convention                         | Example                          |
+| ------------------------ | ---------------------------------- | -------------------------------- |
+| Module folder            | camelCase singular                 | `course/`, `courseSection/`      |
+| Module files             | `<module>.<role>.js`               | `course.service.js`              |
+| Common files             | `<name>.<role>.js`                 | `pagination.helper.js`, `auth.middleware.js` |
+| Class files in utils/base | PascalCase                        | `ApiError.js`, `BaseRepository.js` |
+| Prisma models            | PascalCase singular, `@@map` to plural snake_case table | `model Course { … @@map("courses") }` |
+| Classes                  | PascalCase + role suffix           | `CourseService`, `CourseRepository` |
+| Functions / variables    | camelCase                          | `getPaginationParams`            |
+| Constants                | UPPER_SNAKE_CASE, `Object.freeze`  | `COURSE_MESSAGES`                |
+| joi schemas              | camelCase + part suffix            | `createCourseBody`, `courseIdParams`, `listCoursesQuery` |
+| Private class members    | native `#private`                  | `#client`                        |
+
+### General
+
+- `const` by default. No `var`. Use `===` only. Prefer early returns.
+- Use `async/await`. No callbacks or `.then` chains. Run independent awaits together with
+  `Promise.all`.
+- Do not write `try/catch` just to log and rethrow. Let errors reach the error handler. Catch only
+  when you can recover or need to translate the error.
+- No magic strings or numbers. Put them in constants.
+- Document public class methods with JSDoc (parameter types instead of TypeScript). Comments
+  explain **why**, not what.
+- `console.*` is forbidden (ESLint error). Use `logger` or `req.log`.
+- Formatting comes from Prettier: single quotes, semicolons, trailing commas, width 100,
+  2 spaces, LF line endings.
+
+---
+
+## 8. Cross-cutting behaviour standards
+
+### 8.1 Configuration
+- `src/config/index.js` is the **only** file that reads `process.env`. It validates with joi.
+  On failure it writes a readable error to stderr and runs `process.exit(1)`. It exports a
+  frozen, grouped object (`config.db.host`, `config.auth.accessSecret`, …) plus
+  `isProduction` / `isTest`.
+- Every new env var is added to the joi schema **and** to `.env.example` in the same commit.
+- Secrets have no defaults. JWT secrets must be at least 32 characters.
+
+### 8.2 Error handling
+- One global `errorHandler` middleware (registered last) plus a `notFound` middleware before it.
+- It turns every error into an `ApiError`:
+  - `ApiError` → as is
+  - `Prisma.PrismaClientKnownRequestError` codes → `P2002` (unique) → 409, `P2003` (foreign
+    key) → 409, `P2025` (record not found) → 404, `P2000` (value too long) → 400, `P2023`
+    (malformed id/data) → 400. For `P2010` (raw query failed) use the Postgres code in
+    `meta.code`: `23505`/`23503` → 409, `23502`/`22P02` → 400.
+  - `PrismaClientValidationError` is a programming error → masked 500
+  - body-parser `entity.parse.failed` → 400 "Malformed JSON body", `entity.too.large` → 413
+  - anything else → masked 500 (`INTERNAL_ERROR`). The original error is kept as `cause`.
+- The stack trace is included in the response **only** for 5xx errors outside production.
+- Do not log the error a second time. Set `res.err` so pino-http writes it on the single
+  per-request log line.
+- `process.on('unhandledRejection' | 'uncaughtException')` logs at `fatal` level, then shuts
+  down gracefully with exit code 1.
+
+### 8.3 Response envelope
+```json
+// success
+{ "success": true, "message": "Courses fetched successfully", "data": [], "meta": { "page": 1, "limit": 20, "total": 0, "totalPages": 0, "hasNextPage": false, "hasPrevPage": false } }
+// error
+{ "success": false, "error": { "code": "VALIDATION_ERROR", "message": "Validation failed", "details": [{ "location": "body", "field": "email", "message": "Invalid email" }] }, "requestId": "uuid" }
+```
+`error.code` values are stable and machine-readable (from `ERROR_CODES`). Clients branch on
+`code`, never on `message`.
+
+### 8.4 Validation
+- Every route that takes input uses `validate({ params, query, body })` with joi schemas from
+  `<module>.validation.js`.
+- Validated and coerced values go on `req.validated.{params,query,body}`. Controllers read
+  **only** from there. In Express 5, `req.query` is read-only.
+- Validate with `{ abortEarly: false, stripUnknown: true, convert: true }`. Collect every
+  `error.details` entry into `details[]` (`field` from `path.join('.')`) and return 422
+  `VALIDATION_ERROR`.
+- Unknown keys are stripped (`stripUnknown: true`; Joi rejects them by default). Never trust
+  client fields like `role`, `id`, `createdAt`.
+
+### 8.5 Logging
+- pino JSON logs with `level`, ISO `time`, `service`, `env` on every line. Use `pino-pretty`
+  only in dev.
+- `requestId` middleware: reuse an incoming `X-Request-Id` if it matches `^[\w-]{1,128}$`,
+  otherwise generate a UUID. Echo it in the response header and use it as pino-http's `req.id`.
+- Request log level: 5xx → `error`, 4xx → `warn`, others → `info`. Do not auto-log `/health`.
+- Redact `authorization`, `cookie`, `password`, `passwordHash`, `password_hash`, `token`,
+  `accessToken`, `refreshToken`.
+- Logging is `silent` when `NODE_ENV=test`.
+
+### 8.6 App & server bootstrap
+- `class App`: private `#registerSecurity → #registerParsers → #registerLogging →
+  #registerRoutes → #registerErrorHandling`. Exposes `this.app`. No listen, no DB connect.
+- `class Server`: `start()` connects the DB (`database.connect()` → `$connect()`), then listens.
+  `shutdown(signal)` is idempotent: it stops accepting connections, disconnects Prisma
+  (`$disconnect()`), and force-exits after `SHUTDOWN_TIMEOUT_MS`
+  (10s, timer `unref()`'d). Handles SIGINT and SIGTERM.
+- Set `keepAliveTimeout = 65s` and `headersTimeout = 66s`, slightly above typical load-balancer
+  idle timeouts.
+
+---
+
+## 9. Database standards (PostgreSQL + Prisma)
+
+- **`prisma/schema.prisma` is the source of truth.** Schema changes happen only through Prisma
+  Migrate: edit the schema, then `npm run db:migrate -- --name verb_object` (e.g.
+  `create_courses_table`). Commit the schema change and the generated migration folder together.
+- Never edit a migration that has already run in a shared environment. Add a new one. Never use
+  `prisma db push` outside throwaway local experiments. Production and CI use
+  `prisma migrate deploy`.
+- Some things the Prisma schema can't express: partial unique indexes, `LOWER(col)` indexes and
+  `CHECK` constraints. For these, create the migration with `--create-only`, add the SQL by hand
+  to `migration.sql`, then apply it. Leave a `///` comment on the model saying the constraint
+  lives in SQL.
+- The generated client is a build artifact. It is git-ignored and regenerated with
+  `prisma generate` (run automatically by `postinstall`).
+- Naming: models PascalCase singular with `@@map("plural_snake_case")`. Fields camelCase with
+  `@map("snake_case")`. Booleans use an `is`/`has` prefix. Timestamps use an `At` suffix and
+  `@db.Timestamptz(6)`.
+- Every model has:
+  - `id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid`
+  - `createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)`
+  - `updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)`
+  - `deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)` when the entity is
+    soft-deletable (the default for business entities)
+- Relations: FK fields are `<entity>Id String @map("<entity>_id") @db.Uuid`, and the relation
+  has an explicit `onDelete`. Add `@@index([<entity>Id])` for every FK.
+- On soft-delete models, uniqueness uses **partial unique indexes**
+  (`... WHERE deleted_at IS NULL`), written by hand in SQL. Case-insensitive uniqueness uses
+  `LOWER(col)`, also in SQL. Prisma `@unique` is only for columns that are unique across every
+  row, deleted ones included.
+- Enum-like columns use a Prisma `enum` (a native Postgres enum, with `@@map` to a snake_case
+  type name). Mirror the values in a constants file for joi schemas and role checks.
+- Money uses `Decimal @db.Decimal(p, s)`, never `Float`. Store all times in UTC.
+- Multi-statement writes go in `database.transaction(async (tx) => …)`, which wraps
+  interactive `$transaction`. Pass `tx` to every repository call inside it.
+- Sorting and filtering fields from user input are **whitelisted** through a
+  `*_SORTABLE_FIELDS` map before they reach `orderBy`/`where`. Prefer Prisma Client queries. Write
+  raw SQL only with tagged `$queryRaw`/`$executeRaw` templates, which are parameterized. Never use
+  `$queryRawUnsafe`/`$executeRawUnsafe` with user input.
+- Seeds live in `prisma/seed.js` and run with `npm run db:seed`. They are for dev and test only
+  and idempotent (use `upsert`).
+- Connection settings come from config: `DATABASE_URL` (or one built from `DB_*` parts in
+  `src/config`), pool size `DB_POOL_MAX`, and SSL `DB_SSL`. Pass them to the driver adapter, or
+  as URL params, whichever the installed Prisma version uses.
+
+---
+
+## 10. API design standards
+
+- Versioned prefix from config: `API_PREFIX=/api/v1`. Infrastructure endpoints (`/health`,
+  `/health/ready`) are unversioned at the root.
+- Resources are **plural nouns**, kebab-case: `/courses`, `/course-sections/:id`. Nest at most
+  one level: `/courses/:courseId/lessons`.
+- Methods: `GET` read, `POST` create (201), `PATCH` partial update (200), `PUT` full replace
+  (rarely), `DELETE` (204, no body).
+- Status codes: 400 malformed, 401 unauthenticated, 403 forbidden, 404 not found, 409 conflict,
+  422 validation, 429 rate limited, 500 unexpected, 503 dependency down.
+- JSON fields are **camelCase** in both requests and responses.
+- Lists use offset pagination: `?page=1&limit=20` (default 20, max 100), `?sortBy=createdAt&sortOrder=desc`,
+  `?search=`, plus filters by field. Responses include `meta` (see §8.3).
+- Self-service routes use `/me` (e.g. `/users/me`) and are declared **before** `/:id` routes.
+- IDs in paths are UUIDs, validated with `z.uuid()`.
+
+---
+
+## 11. Security standards
+
+- `helmet()`, `app.disable('x-powered-by')`, `trust proxy = 1` (behind a single LB/proxy).
+- CORS uses an allowlist from `CORS_ORIGINS` (comma-separated). An empty list means CORS is off.
+  Never use `*` together with credentials.
+- Body limit is `1mb` for JSON and urlencoded bodies.
+- A global API rate limiter applies (`RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`), plus a
+  **stricter limiter on credential endpoints**. Limiters are skipped in tests. Use the standard
+  `RateLimit` headers.
+- Never return secrets. Exclude them from the repository `select`. Use a separate explicit method
+  (e.g. `findByEmailWithPassword`) when a secret is needed internally.
+- Use parameterized queries only (Prisma Client or tagged `$queryRaw`; never `*Unsafe` with
+  user input).
+- Dependencies: run `npm audit` in CI and keep the lockfile committed.
+- Never commit `.env` files. `.env.example` holds placeholders only.
+
+---
+
+## 12. Testing standards
+
+> Tests are written **only when explicitly requested** (see §0). The rules below apply at that
+> point.
+
+- Vitest + Supertest. `tests/setup.js` (in `vitest.config.js` `setupFiles`) sets
+  `NODE_ENV=test` and the required env vars **before** config is imported.
+- **Unit tests** (`tests/unit/<name>.test.js`): services and helpers, with dependencies mocked
+  and injected through constructors (`new CourseService({ courseRepository: mockRepo })`).
+- **Integration tests** (`tests/integration/`): `const { app } = new App()` driven by Supertest.
+  Tests that don't need the DB mock `database.isHealthy` and similar. DB-backed tests use a
+  separate `lms_test` database and clean up after themselves.
+- When tests are requested for a service method or endpoint, cover the success path and the
+  main failure paths (404/409/401/403/422).
+- Use `BCRYPT_SALT_ROUNDS=4` in tests to keep them fast.
+- `npm run lint` (and `npm test`, once tests exist) must pass before a commit.
+
+### 12.1 Standard npm scripts
+```
+start, dev, lint, lint:fix, format, format:check, test, test:watch, test:coverage,
+db:generate (prisma generate), db:migrate (prisma migrate dev),
+db:migrate:create (prisma migrate dev --create-only), db:migrate:deploy (prisma migrate deploy),
+db:reset (prisma migrate reset), db:seed (prisma db seed), db:studio (prisma studio),
+postinstall (prisma generate), prepare (husky)
+```
+Prisma Migrate has no `down` migrations. To undo a change locally, use `db:reset`. In shared
+environments, add a new migration that reverses it.
+
+---
+
+## 13. Setup roadmap (to be implemented incrementally)
+
+Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when done.
+
+- [ ] **1. Project init**: `package.json` (`"type": "module"`, `engines`, `imports` aliases,
+      `private: true`), `.nvmrc`, `.editorconfig`, `.gitignore`.
+- [ ] **2. Lint & format**: ESLint flat config (`@eslint/js` recommended, `eslint-plugin-n`
+      flat/recommended-module, `globals.node`, `eslint-config-prettier`). Rules: `no-console:
+      error`, `no-unused-vars` with `argsIgnorePattern: '^_'`, `prefer-const`, `eqeqeq`, `no-var`,
+      `object-shorthand`. Prettier config + ignore file.
+- [ ] **3. Config**: `dotenv` + joi-validated `src/config/index.js`, `.env.example` (§8.1).
+- [ ] **4. Logger**: `common/utils/logger.js` (pino with redaction, §8.5).
+- [ ] **5. Core utils & constants**: `ApiError`, `ApiResponse`, `constants/` (HTTP_STATUS,
+      ERROR_CODES, app constants) with barrel `index.js`.
+- [ ] **6. App & server bootstrap**: `class App`, `class Server` with graceful shutdown,
+      `nodemon.json` (`node src/server.js | pino-pretty`), `dev`/`start` scripts (§8.6).
+- [ ] **7. Core middlewares**: `requestId`, pino-http, `notFound`, `errorHandler` (§8.2),
+      helmet, cors, compression, body limits.
+- [ ] **8. Database**: `prisma` + `@prisma/client` (+ driver adapter if required),
+      `prisma/schema.prisma` (datasource + JS generator, no models yet), `prisma.config.js`,
+      `class Database`, `db:*` + `postinstall` scripts, generated client in `.gitignore`,
+      `docker-compose.yml` with Postgres (healthcheck, named volume). First check the current
+      Prisma docs for the plain-JS + ESM setup (generator, config file, adapter).
+- [ ] **9. Base layer**: `BaseRepository` (§6.1), `helpers/object.helper.js` (`pick`, `omit`),
+      `helpers/pagination.helper.js`, `PAGINATION`/`SORT_ORDER` constants.
+- [ ] **10. Validation middleware**: joi-based `validate()` writing to `req.validated` (§8.4).
+- [ ] **11. Module registry + health module**: `modules/index.js` (`rootModules`/`apiModules`),
+      `modules/health/` with `/health` (liveness) and `/health/ready` (DB check, 503 when down).
+- [ ] **12. Rate limiting**: global API limiter + `authRateLimiter` preset (§11).
+- [ ] **13. Testing** _(only when the developer asks for it)_: Vitest config,
+      `tests/setup.js`, first unit test (helpers) and integration tests (health, 404, malformed
+      JSON, request id).
+- [ ] **14. Git hooks**: husky + lint-staged (`*.js` → eslint --fix + prettier; json/md/yml →
+      prettier).
+- [ ] **15. Docker**: multi-stage `Dockerfile` (node alpine, `npm ci --omit=dev`, non-root `node`
+      user, `tini`, HEALTHCHECK on `/health`), `.dockerignore`, `api` service in compose under a
+      `full` profile.
+- [ ] **16. CI**: `.github/workflows/ci.yml` — `npm ci`, lint, format:check, test (and
+      `npm audit --audit-level=high`).
+- [ ] **17. README**: quick start, scripts table, API table, link to this file.
+
+Later / optional infra (add when needed): OpenAPI/Swagger docs, request timeout middleware,
+caching (Redis) as `common/services/cache.service.js`, background jobs/queue, email service,
+file storage service, metrics (`/metrics`, Prometheus), tracing (OpenTelemetry).
+
+---
+
+## 14. Future domain modules: standards to apply when added
+
+These are **not** to be built until requested. When they are, follow §5 and the specifics below.
+
+### 14.1 `user` module
+- Model `User` → table `users`: `id`, `firstName`, `lastName`, `email`, `passwordHash`, `role`
+  (Prisma `enum Role { admin instructor student }`, default `student`), `isActive` (default
+  true), `lastLoginAt`, timestamps, `deletedAt`. Partial unique index on `LOWER(email) WHERE
+  deleted_at IS NULL`, hand-written in the migration SQL (§9).
+- `ROLES` / `ROLE_VALUES` in `common/constants/roles.constants.js`, matching the Prisma enum.
+- `USER_PUBLIC_SELECT` excludes `passwordHash`. `UserRepository` adds `findByEmail`,
+  `findByEmailWithPassword` (internal use only), `emailExists`, `touchLastLogin`, and `list`
+  with case-insensitive search over name and email (`contains` + `mode: 'insensitive'`).
+- Email schema: `z.string().trim().toLowerCase().pipe(z.email().max(255))`. Password schema: 8–72
+  chars (bcrypt limit), lowercase + uppercase + digit.
+- Routes: `GET/PATCH /users/me` (any authenticated user; can change only their name), plus
+  admin-only `GET /users`, `POST /users`, `GET/PATCH/DELETE /users/:id` (soft delete).
+- A seed creates a dev admin.
+
+### 14.2 `auth` module
+- Depends on `userModule` through the registry (`new AuthModule({ userModule })`).
+- Shared `common/services/token.service.js` (`TokenService`): separate access and refresh
+  secrets and expiries from config, a `type` claim (`access`/`refresh`) checked on verify, issuer
+  `lms-server`. It maps `TokenExpiredError` → 401 `TOKEN_EXPIRED` and others → 401
+  `TOKEN_INVALID`. `generateAuthTokens(user)` returns
+  `{ accessToken, refreshToken, tokenType: 'Bearer', expiresIn }`.
+- Shared `common/services/hash.service.js` (`HashService`) wraps `bcryptjs` with
+  `BCRYPT_SALT_ROUNDS`.
+- Middlewares `authenticate` (Bearer access token → `req.user = { id, role }`) and
+  `authorize(...roles)` (403 if the role is not allowed) in `common/middlewares/auth.middleware.js`.
+- `POST /auth/register` always creates a `student` and ignores any `role` sent.
+  `POST /auth/login` runs a bcrypt compare even when the user doesn't exist (with a cached dummy
+  hash), so timing doesn't reveal whether an email is registered. It returns the same 401
+  `INVALID_CREDENTIALS` for an unknown email or a wrong password, 403 for an inactive account, and
+  updates `last_login_at`. `POST /auth/refresh` checks the user still exists and is active.
+- Apply `authRateLimiter` to register and login.
+- Planned hardening: store hashed refresh tokens (table `refresh_tokens`) so they can be rotated
+  and revoked, plus logout.
+
+### 14.3 LMS domain modules (expected)
+`course`, `courseSection`/`lesson`, `enrollment`, `progress`, `assessment`/`quiz`,
+`submission`, `certificate`, `category`, `review`, `payment` (if needed). Each follows §5, with
+ownership and role checks in the **service** (e.g. only the course's instructor or an admin may
+edit it).
+
+---
+
+## 15. Git & commits
+
+- Branch per feature (`feat/<name>`, `chore/<name>`). Never commit directly to `main`.
+- **Conventional Commits**: `feat:`, `fix:`, `chore:`, `refactor:`, `test:`, `docs:`, `ci:`,
+  e.g. `chore: add eslint and prettier setup`.
+- Each commit is small, builds, and passes lint (and tests, if any exist). It includes the
+  matching updates to this file (§1, §3, §13 and any affected standards) for whatever it
+  changed (see §0.1).
+- Never commit `.env`, secrets, `node_modules`, or `coverage/`.
