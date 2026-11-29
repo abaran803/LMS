@@ -62,13 +62,17 @@ and `.env.example`. §13 item 4 (logger) done: `src/common/utils/logger.js` (pin
 JSON lines with `level` label, ISO `time`, `service`, `env`; redaction from §8.5; `silent` when
 `NODE_ENV=test`). §13 item 5 (core utils & constants) done: `ApiError`, `ApiResponse` and
 `src/common/constants/` (`HTTP_STATUS`, `ERROR_CODES`, app constants, barrel `index.js`).
-Next step: §13 item 6.
+§13 item 6 (app & server bootstrap) done: `src/app.js` (`class App`, the five `#register*` steps
+from §8.6; only `x-powered-by` off and `trust proxy = 1` so far, the rest are placeholders filled
+by items 7 and 11), `src/server.js` (`class Server`: listen, timeouts, idempotent graceful
+shutdown, signal and fatal-error handlers; DB connect/disconnect is added in item 8),
+`nodemon.json`, `start`/`dev` scripts. With no routes yet every request gets express's default 404. Next step: §13 item 7.
 
 **Installed dependencies** (runtime / dev):
 
-- runtime: `dotenv` 18, `joi` 18, `pino` 10
+- runtime: `dotenv` 18, `express` 5, `joi` 18, `pino` 10
 - dev: `eslint` 10, `@eslint/js` 10, `eslint-plugin-n` 18, `globals` 17, `eslint-config-prettier`
-  10, `prettier` 3
+  10, `prettier` 3, `nodemon` 3, `pino-pretty` 13
 
 **Config:** `import config from '#config/index.js'`, a frozen object:
 `config.env`, `config.isProduction`, `config.isTest`, `config.app.{port, apiPrefix}`,
@@ -81,7 +85,7 @@ together with their env vars.
   `req.log` inside requests (once pino-http exists, §13 item 7). Redacts the §8.5 keys at the top
   level and up to two levels deep (`*.key`, `*.*.key`), plus `res.headers["set-cookie"]`,
   censored as `[REDACTED]`. Writes plain JSON only; pretty-printing is done by piping through
-  `pino-pretty` in dev (§13 item 6).
+  `pino-pretty` in dev (`npm run dev`).
 - `ApiError`: `import ApiError from '#common/utils/ApiError.js'`. Throw via the factories
   `badRequest(msg?, details?)` 400, `validation(details, msg?)` 422, `unauthorized(msg?, code?)`
   401, `forbidden(msg?)` 403, `notFound(msg?)` 404, `conflict(msg?, details?)` 409,
@@ -100,7 +104,12 @@ message, data, meta })`, `ok(res, data, message?, meta?)`, `created(res, data, m
     `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `INTERNAL_ERROR`,
     `SERVICE_UNAVAILABLE`. Domain-specific codes (e.g. `TOKEN_EXPIRED`) are added with their module.
   - `app.constants.js`: `SERVICE_NAME` (`'lms-server'`, used by the logger), `REQUEST_ID_HEADER`
-    (`'X-Request-Id'`).
+    (`'X-Request-Id'`), `SHUTDOWN_TIMEOUT_MS` (10s), `KEEP_ALIVE_TIMEOUT_MS` (65s),
+    `HEADERS_TIMEOUT_MS` (66s).
+
+**Bootstrap:** `import App from '#src/app.js'`; `new App().app` is the express app with no side
+effects (use it in tests). `src/server.js` is the process entry: it instantiates `Server` and
+calls `start()` at module load, so never import it from other code.
 
 **Modules** (`src/modules/…`): _none yet_
 
@@ -108,8 +117,9 @@ message, data, meta })`, `ok(res, data, message?, meta?)`, `created(res, data, m
 `development`), `PORT` (default `3000`), `API_PREFIX` (default `/api/v1`; must start with `/`,
 no trailing `/`), `LOG_LEVEL` (pino level or `silent`, default `info`)
 
-**npm scripts:** `lint` (`eslint .`), `lint:fix`, `format` (`prettier --write .`),
-`format:check`
+**npm scripts:** `start` (`node src/server.js`), `dev` (`nodemon | pino-pretty`; nodemon
+watches `src/` and `.env`, restarts with SIGTERM so the graceful shutdown runs), `lint`
+(`eslint .`), `lint:fix`, `format` (`prettier --write .`), `format:check`
 
 **Editor:** repo-root `.vscode/settings.json` formats with Prettier and runs `eslint --fix` on
 save. Auto-imports use the `#` aliases from `package.json` `imports` and end in `.js`
@@ -122,6 +132,9 @@ Both are committed so every developer gets the same setup.
 
 - DB access: **Prisma** replaces the originally planned Knex (decided 2026-11-29, before any DB
   code existed). §3–§9, §12.1, §13 and §14 have been rewritten for Prisma.
+- Dev runner: the `pino-pretty` pipe lives in the `dev` script (`nodemon | pino-pretty`), not in
+  `nodemon.json` `exec`. With the pipe inside `exec`, nodemon runs a shell and restart signals
+  hit the shell instead of node, so the graceful shutdown would be skipped.
 
 ---
 
@@ -439,8 +452,9 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
 - Env vars already set in the shell win over `.env` (dotenv never overrides). The schema uses
   `.unknown(true)` because `process.env` holds unrelated variables; only declared keys are
   copied into `config`.
-- `process.exit(1)` here is the one allowed use; it carries an inline
-  `eslint-disable-next-line n/no-process-exit` with the reason.
+- `process.exit(1)` is allowed in exactly two places: here, and the forced-exit timer in
+  `Server#shutdown` (§8.6). Each carries an inline `eslint-disable-next-line n/no-process-exit`
+  with the reason. Everywhere else, set `process.exitCode` and let the event loop drain.
 - Secrets have no defaults. JWT secrets must be at least 32 characters.
 
 ### 8.2 Error handling
@@ -503,7 +517,9 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
 - `class Server`: `start()` connects the DB (`database.connect()` → `$connect()`), then listens.
   `shutdown(signal)` is idempotent: it stops accepting connections, disconnects Prisma
   (`$disconnect()`), and force-exits after `SHUTDOWN_TIMEOUT_MS`
-  (10s, timer `unref()`'d). Handles SIGINT and SIGTERM.
+  (10s, timer `unref()`'d). Handles SIGINT and SIGTERM. A clean shutdown sets
+  `process.exitCode` instead of calling `process.exit()`, so pending log writes flush. A failed
+  `start()` (e.g. port in use) logs `fatal` and shuts down with exit code 1.
 - Set `keepAliveTimeout = 65s` and `headersTimeout = 66s`, slightly above typical load-balancer
   idle timeouts.
 
@@ -637,8 +653,8 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
 - [x] **4. Logger**: `common/utils/logger.js` (pino with redaction, §8.5).
 - [x] **5. Core utils & constants**: `ApiError`, `ApiResponse`, `constants/` (HTTP_STATUS,
       ERROR_CODES, app constants) with barrel `index.js`.
-- [ ] **6. App & server bootstrap**: `class App`, `class Server` with graceful shutdown,
-      `nodemon.json` (`node src/server.js | pino-pretty`), `dev`/`start` scripts (§8.6).
+- [x] **6. App & server bootstrap**: `class App`, `class Server` with graceful shutdown,
+      `nodemon.json`, `dev` (`nodemon | pino-pretty`)/`start` scripts (§8.6).
 - [ ] **7. Core middlewares**: `requestId`, pino-http, `notFound`, `errorHandler` (§8.2),
       helmet, cors, compression, body limits.
 - [ ] **8. Database**: `prisma` + `@prisma/client` (+ driver adapter if required),

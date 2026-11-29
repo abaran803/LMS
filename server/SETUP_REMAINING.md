@@ -8,8 +8,6 @@ others, so the numbers keep matching CLAUDE.md §13. When the list is empty, set
 
 ## Steps
 
-6. **App & server bootstrap**: `class App`, `class Server` with graceful shutdown,
-   `nodemon.json`, `dev`/`start` scripts.
 7. **Core middlewares**: `requestId`, pino-http, `notFound`, `errorHandler`, helmet, cors,
    compression, body limits.
 8. **Database**: `prisma` + `@prisma/client` (+ driver adapter if needed),
