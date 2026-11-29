@@ -58,11 +58,13 @@ done: `eslint.config.js` (flat config, rules from §13 item 2, `eslint-config-pr
 `.prettierrc.json` (§7 style), `.prettierignore` (lockfile, coverage, generated Prisma client,
 migrations). Markdown files are Prettier-formatted too. §13 item 3 (config) done:
 `src/config/index.js` (loads `.env` with `dotenv`, validates with joi, exits 1 on invalid env)
-and `.env.example`. Next step: §13 item 4.
+and `.env.example`. §13 item 4 (logger) done: `src/common/utils/logger.js` (pino singleton,
+JSON lines with `level` label, ISO `time`, `service`, `env`; redaction from §8.5; `silent` when
+`NODE_ENV=test`). Next step: §13 item 5.
 
 **Installed dependencies** (runtime / dev):
 
-- runtime: `dotenv` 18, `joi` 18
+- runtime: `dotenv` 18, `joi` 18, `pino` 10
 - dev: `eslint` 10, `@eslint/js` 10, `eslint-plugin-n` 18, `globals` 17, `eslint-config-prettier`
   10, `prettier` 3
 
@@ -71,7 +73,13 @@ and `.env.example`. Next step: §13 item 4.
 `config.log.level`. Later steps add their own groups (`cors`, `db`, `rateLimit`, `auth`, …)
 together with their env vars.
 
-**Available shared code** (`src/common/…`, with import path): _none yet_
+**Available shared code** (`src/common/…`, with import path):
+
+- `logger`: `import logger from '#common/utils/logger.js'`, the shared pino instance. Use
+  `req.log` inside requests (once pino-http exists, §13 item 7). Redacts the §8.5 keys at the top
+  level and up to two levels deep (`*.key`, `*.*.key`), plus `res.headers["set-cookie"]`,
+  censored as `[REDACTED]`. Writes plain JSON only; pretty-printing is done by piping through
+  `pino-pretty` in dev (§13 item 6).
 
 **Modules** (`src/modules/…`): _none yet_
 
@@ -603,7 +611,7 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
       `no-console: error`, `no-unused-vars` with `argsIgnorePattern: '^_'`, `prefer-const`, `eqeqeq`, `no-var`,
       `object-shorthand`. Prettier config + ignore file.
 - [x] **3. Config**: `dotenv` + joi-validated `src/config/index.js`, `.env.example` (§8.1).
-- [ ] **4. Logger**: `common/utils/logger.js` (pino with redaction, §8.5).
+- [x] **4. Logger**: `common/utils/logger.js` (pino with redaction, §8.5).
 - [ ] **5. Core utils & constants**: `ApiError`, `ApiResponse`, `constants/` (HTTP_STATUS,
       ERROR_CODES, app constants) with barrel `index.js`.
 - [ ] **6. App & server bootstrap**: `class App`, `class Server` with graceful shutdown,
