@@ -71,6 +71,10 @@ migrations). Markdown files are Prettier-formatted too. No `src/` code yet. Next
 **npm scripts:** `lint` (`eslint .`), `lint:fix`, `format` (`prettier --write .`),
 `format:check`
 
+**Editor:** repo-root `.vscode/settings.json` formats with Prettier and runs `eslint --fix` on
+save; `.vscode/extensions.json` recommends the ESLint, Prettier and EditorConfig extensions.
+Both are committed so every developer gets the same setup.
+
 **Deviations from the original plan:**
 
 - DB access: **Prisma** replaces the originally planned Knex (decided 2026-11-29, before any DB
