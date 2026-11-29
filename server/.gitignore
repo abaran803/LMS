@@ -21,3 +21,6 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+
+# src/generated/ holds the Prisma client, a build artifact of `prisma generate`
+src/generated/

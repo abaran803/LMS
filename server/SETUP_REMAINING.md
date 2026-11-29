@@ -8,10 +8,6 @@ others, so the numbers keep matching CLAUDE.md §13. When the list is empty, set
 
 ## Steps
 
-8. **Database**: `prisma` + `@prisma/client` (+ driver adapter if needed),
-   `prisma/schema.prisma`, `prisma.config.js`, `class Database`, `db:*` + `postinstall` scripts,
-   generated client in `.gitignore`, `docker-compose.yml` with Postgres. Check the current Prisma
-   docs for the plain-JS + ESM setup first.
 9. **Base layer**: `BaseRepository`, `helpers/object.helper.js` (`pick`, `omit`),
    `helpers/pagination.helper.js`, `PAGINATION`/`SORT_ORDER` constants.
 10. **Validation middleware**: Joi `validate()` writing to `req.validated`.

@@ -55,6 +55,15 @@ const envSchema = Joi.object({
     .valid('fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent')
     .default('info'),
   CORS_ORIGINS: corsOrigins,
+  // Holds the DB password, so it has no default (§8.1).
+  DATABASE_URL: Joi.string()
+    .uri({ scheme: ['postgres', 'postgresql'] })
+    .required()
+    .messages({
+      'string.uriCustomScheme': '"DATABASE_URL" must be a postgres:// or postgresql:// URL',
+    }),
+  DB_POOL_MAX: Joi.number().integer().min(1).max(100).default(10),
+  DB_SSL: Joi.boolean().default(false),
 }).unknown(true); // process.env holds many unrelated variables (PATH, HOME, ...)
 
 const { value: env, error } = envSchema.validate(process.env, {
@@ -79,6 +88,7 @@ if (error) {
  * @property {{ port: number, apiPrefix: string }} app
  * @property {{ level: string }} log
  * @property {{ origins: readonly string[] }} cors Empty means CORS is off.
+ * @property {{ url: string, poolMax: number, ssl: boolean }} db
  */
 
 /** @type {Readonly<Config>} */
@@ -95,6 +105,11 @@ const config = Object.freeze({
   }),
   cors: Object.freeze({
     origins: Object.freeze(env.CORS_ORIGINS),
+  }),
+  db: Object.freeze({
+    url: env.DATABASE_URL,
+    poolMax: env.DB_POOL_MAX,
+    ssl: env.DB_SSL,
   }),
 });
 

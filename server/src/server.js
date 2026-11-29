@@ -15,6 +15,7 @@ import {
 } from '#common/constants/index.js';
 import logger from '#common/utils/logger.js';
 import config from '#config/index.js';
+import database from '#database/index.js';
 import App from '#src/app.js';
 
 const SHUTDOWN_SIGNALS = Object.freeze(['SIGINT', 'SIGTERM']);
@@ -24,16 +25,23 @@ export default class Server {
   #app;
   /** @type {number} */
   #port;
+  /** @type {import('#database/index.js').Database} */
+  #database;
   /** @type {http.Server | null} */
   #httpServer = null;
   #isShuttingDown = false;
 
   /**
-   * @param {{ app?: import('express').Express, port?: number }} [options]
+   * @param {{
+   *   app?: import('express').Express,
+   *   port?: number,
+   *   database?: import('#database/index.js').Database,
+   * }} [options]
    */
-  constructor({ app = new App().app, port = config.app.port } = {}) {
+  constructor({ app = new App().app, port = config.app.port, database: db = database } = {}) {
     this.#app = app;
     this.#port = port;
+    this.#database = db;
   }
 
   /**
@@ -43,7 +51,8 @@ export default class Server {
   async start() {
     this.#registerProcessHandlers();
 
-    // database.connect() goes here, before listening (§13 item 8).
+    // Before listening, so no request is accepted while the DB is unreachable.
+    await this.#database.connect();
 
     this.#httpServer = http.createServer(this.#app);
     this.#httpServer.keepAliveTimeout = KEEP_ALIVE_TIMEOUT_MS;
@@ -84,8 +93,9 @@ export default class Server {
     }, SHUTDOWN_TIMEOUT_MS).unref();
 
     try {
+      // HTTP first: in-flight requests may still need the DB.
       await this.#closeHttpServer();
-      // database.disconnect() goes here (§13 item 8).
+      await this.#database.disconnect();
       logger.info('Shutdown complete');
     } catch (err) {
       logger.error({ err }, 'Error during shutdown');
