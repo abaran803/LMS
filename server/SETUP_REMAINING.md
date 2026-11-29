@@ -8,12 +8,6 @@ others, so the numbers keep matching CLAUDE.md §13. When the list is empty, set
 
 ## Steps
 
-5. **Core utils & constants**: `ApiError`, `ApiResponse`, `constants/` (`HTTP_STATUS`,
-   `ERROR_CODES`, app constants) with a barrel `index.js`.
-6. **App & server bootstrap**: `class App`, `class Server` with graceful shutdown,
-   `nodemon.json`, `dev`/`start` scripts.
-7. **Core middlewares**: `requestId`, pino-http, `notFound`, `errorHandler`, helmet, cors,
-   compression, body limits.
 8. **Database**: `prisma` + `@prisma/client` (+ driver adapter if needed),
    `prisma/schema.prisma`, `prisma.config.js`, `class Database`, `db:*` + `postinstall` scripts,
    generated client in `.gitignore`, `docker-compose.yml` with Postgres. Check the current Prisma

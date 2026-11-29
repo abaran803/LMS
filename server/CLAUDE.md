@@ -60,35 +60,85 @@ migrations). Markdown files are Prettier-formatted too. §13 item 3 (config) don
 `src/config/index.js` (loads `.env` with `dotenv`, validates with joi, exits 1 on invalid env)
 and `.env.example`. §13 item 4 (logger) done: `src/common/utils/logger.js` (pino singleton,
 JSON lines with `level` label, ISO `time`, `service`, `env`; redaction from §8.5; `silent` when
-`NODE_ENV=test`). Next step: §13 item 5.
+`NODE_ENV=test`). §13 item 5 (core utils & constants) done: `ApiError`, `ApiResponse` and
+`src/common/constants/` (`HTTP_STATUS`, `ERROR_CODES`, app constants, barrel `index.js`).
+§13 item 6 (app & server bootstrap) done: `src/app.js` (`class App`, the five `#register*` steps
+from §8.6; `#registerRoutes` is still a placeholder filled by item 11), `src/server.js` (`class Server`: listen, timeouts, idempotent graceful
+shutdown, signal and fatal-error handlers; DB connect/disconnect is added in item 8),
+`nodemon.json`, `start`/`dev` scripts. §13 item 7 (core middlewares) done: `requestId`,
+`requestLogger` (pino-http), `notFound`, `errorHandler` in `src/common/middlewares/`, plus
+helmet, the `CORS_ORIGINS` allowlist, compression and 1mb body limits wired into `App`. With no
+routes yet every request gets the standard 404 envelope. Next step: §13 item 8.
 
 **Installed dependencies** (runtime / dev):
 
-- runtime: `dotenv` 18, `joi` 18, `pino` 10
+- runtime: `compression` 1, `cors` 2, `dotenv` 18, `express` 5, `helmet` 8, `joi` 18, `pino` 10,
+  `pino-http` 11
 - dev: `eslint` 10, `@eslint/js` 10, `eslint-plugin-n` 18, `globals` 17, `eslint-config-prettier`
-  10, `prettier` 3
+  10, `prettier` 3, `nodemon` 3, `pino-pretty` 13
 
 **Config:** `import config from '#config/index.js'`, a frozen object:
 `config.env`, `config.isProduction`, `config.isTest`, `config.app.{port, apiPrefix}`,
-`config.log.level`. Later steps add their own groups (`cors`, `db`, `rateLimit`, `auth`, …)
+`config.log.level`, `config.cors.origins` (frozen array, empty = CORS off). Later steps add
+their own groups (`db`, `rateLimit`, `auth`, …)
 together with their env vars.
 
 **Available shared code** (`src/common/…`, with import path):
 
 - `logger`: `import logger from '#common/utils/logger.js'`, the shared pino instance. Use
-  `req.log` inside requests (once pino-http exists, §13 item 7). Redacts the §8.5 keys at the top
+  `req.log` inside requests (added by `requestLogger`, carries the request id). Redacts the §8.5 keys at the top
   level and up to two levels deep (`*.key`, `*.*.key`), plus `res.headers["set-cookie"]`,
   censored as `[REDACTED]`. Writes plain JSON only; pretty-printing is done by piping through
-  `pino-pretty` in dev (§13 item 6).
+  `pino-pretty` in dev (`npm run dev`).
+- `ApiError`: `import ApiError from '#common/utils/ApiError.js'`. Throw via the factories
+  `badRequest(msg?, details?)` 400, `validation(details, msg?)` 422, `unauthorized(msg?, code?)`
+  401, `forbidden(msg?)` 403, `notFound(msg?)` 404, `conflict(msg?, details?)` 409,
+  `internal(msg?, cause?)` 500 (`isOperational: false`). For any other status use
+  `new ApiError(statusCode, message, { code, details, cause, isOperational })`. Every factory has a
+  default message.
+- `ApiResponse`: `import ApiResponse from '#common/utils/ApiResponse.js'`. `send(res, { statusCode,
+message, data, meta })`, `ok(res, data, message?, meta?)`, `created(res, data, message?)`,
+  `noContent(res)`. `data` defaults to `null`; `meta` is left out of the body when not given.
+- Middlewares: `import { requestId, requestLogger, notFound, errorHandler } from
+'#common/middlewares/index.js'` (always import from the barrel). All four are already wired
+  into `App`; modules don't use them directly.
+  - `requestId`: sets `req.id` (incoming `X-Request-Id` if it matches `REQUEST_ID_PATTERN`,
+    else a UUID) and echoes it in the response header.
+  - `requestLogger`: pino-http on the shared logger, one line per request, level by status
+    (5xx `error`, 4xx `warn`, else `info`), `/health` and `/health/*` not logged.
+  - `notFound`: `ApiError.notFound('Route <METHOD> <path> not found')` (no query string).
+  - `errorHandler`: §8.2 mapping. Prisma errors are matched by `err.name`, not `instanceof`,
+    so it doesn't import the generated client. express/body-parser `http-errors` with
+    `expose: true` and a 4xx status (e.g. 415) keep their status with code `BAD_REQUEST`.
+    Non-operational errors always send the masked message `Internal server error`. Sets
+    `res.err`; never logs itself.
+- Constants: `import { HTTP_STATUS, ERROR_CODES, SERVICE_NAME, REQUEST_ID_HEADER } from
+'#common/constants/index.js'` (always import from the barrel).
+  - `HTTP_STATUS` (`http.constants.js`): `OK`, `CREATED`, `NO_CONTENT`, `BAD_REQUEST`,
+    `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE`,
+    `UNPROCESSABLE_ENTITY`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`, `SERVICE_UNAVAILABLE`.
+  - `ERROR_CODES` (`error.constants.js`): `BAD_REQUEST`, `VALIDATION_ERROR`, `UNAUTHORIZED`,
+    `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `INTERNAL_ERROR`,
+    `SERVICE_UNAVAILABLE`. Domain-specific codes (e.g. `TOKEN_EXPIRED`) are added with their module.
+  - `app.constants.js`: `SERVICE_NAME` (`'lms-server'`, used by the logger), `REQUEST_ID_HEADER`
+    (`'X-Request-Id'`), `SHUTDOWN_TIMEOUT_MS` (10s), `KEEP_ALIVE_TIMEOUT_MS` (65s),
+    `HEADERS_TIMEOUT_MS` (66s), `REQUEST_ID_PATTERN` (`/^[\w-]{1,128}$/`), `BODY_LIMIT`
+    (`'1mb'`), `HEALTH_PATH` (`'/health'`).
+
+**Bootstrap:** `import App from '#src/app.js'`; `new App().app` is the express app with no side
+effects (use it in tests). `src/server.js` is the process entry: it instantiates `Server` and
+calls `start()` at module load, so never import it from other code.
 
 **Modules** (`src/modules/…`): _none yet_
 
 **Env vars** (also in `.env.example`): `NODE_ENV` (`development`|`production`|`test`, default
 `development`), `PORT` (default `3000`), `API_PREFIX` (default `/api/v1`; must start with `/`,
-no trailing `/`), `LOG_LEVEL` (pino level or `silent`, default `info`)
+no trailing `/`), `LOG_LEVEL` (pino level or `silent`, default `info`), `CORS_ORIGINS`
+(comma-separated exact http(s) origins, no path/trailing `/`/`*`; default empty = CORS off)
 
-**npm scripts:** `lint` (`eslint .`), `lint:fix`, `format` (`prettier --write .`),
-`format:check`
+**npm scripts:** `start` (`node src/server.js`), `dev` (`nodemon | pino-pretty`; nodemon
+watches `src/` and `.env`, restarts with SIGTERM so the graceful shutdown runs), `lint`
+(`eslint .`), `lint:fix`, `format` (`prettier --write .`), `format:check`
 
 **Editor:** repo-root `.vscode/settings.json` formats with Prettier and runs `eslint --fix` on
 save. Auto-imports use the `#` aliases from `package.json` `imports` and end in `.js`
@@ -101,6 +151,12 @@ Both are committed so every developer gets the same setup.
 
 - DB access: **Prisma** replaces the originally planned Knex (decided 2026-11-29, before any DB
   code existed). §3–§9, §12.1, §13 and §14 have been rewritten for Prisma.
+- Dev runner: the `pino-pretty` pipe lives in the `dev` script (`nodemon | pino-pretty`), not in
+  `nodemon.json` `exec`. With the pipe inside `exec`, nodemon runs a shell and restart signals
+  hit the shell instead of node, so the graceful shutdown would be skipped.
+- App order: `#registerLogging` runs **first**, before security and parsers (§8.6). Express skips
+  normal middleware once a parser has called `next(err)`, so with logging after the parsers a
+  malformed or oversized body would get no request id and no log line.
 
 ---
 
@@ -360,9 +416,11 @@ Never read soft-deleted rows outside `scope()`.
 ### 6.2 ApiError
 
 `class ApiError extends Error` with `statusCode`, `code` (from `ERROR_CODES`), optional `details`,
-optional `cause` (logged, never sent), `isOperational = true`. Static factories:
+optional `cause` (native `Error` cause; logged, never sent), `isOperational = true`. Constructor:
+`new ApiError(statusCode, message, { code, details, cause, isOperational })`. Static factories:
 `badRequest`, `validation(details)`, `unauthorized(msg, code)`, `forbidden`, `notFound`, `conflict`,
-`internal(msg, cause)`.
+`internal(msg, cause)`. `internal` sets `isOperational = false` (an unexpected failure, not an
+expected client error).
 
 ### 6.3 ApiResponse
 
@@ -416,8 +474,9 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
 - Env vars already set in the shell win over `.env` (dotenv never overrides). The schema uses
   `.unknown(true)` because `process.env` holds unrelated variables; only declared keys are
   copied into `config`.
-- `process.exit(1)` here is the one allowed use; it carries an inline
-  `eslint-disable-next-line n/no-process-exit` with the reason.
+- `process.exit(1)` is allowed in exactly two places: here, and the forced-exit timer in
+  `Server#shutdown` (§8.6). Each carries an inline `eslint-disable-next-line n/no-process-exit`
+  with the reason. Everywhere else, set `process.exitCode` and let the event loop drain.
 - Secrets have no defaults. JWT secrets must be at least 32 characters.
 
 ### 8.2 Error handling
@@ -432,7 +491,8 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
   - `PrismaClientValidationError` is a programming error → masked 500
   - body-parser `entity.parse.failed` → 400 "Malformed JSON body", `entity.too.large` → 413
   - anything else → masked 500 (`INTERNAL_ERROR`). The original error is kept as `cause`.
-- The stack trace is included in the response **only** for 5xx errors outside production.
+- The stack trace (of `cause` when there is one) is included in the response as
+  `error.stack` **only** for 5xx errors outside production.
 - Do not log the error a second time. Set `res.err` so pino-http writes it on the single
   per-request log line.
 - `process.on('unhandledRejection' | 'uncaughtException')` logs at `fatal` level, then shuts
@@ -475,12 +535,15 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
 
 ### 8.6 App & server bootstrap
 
-- `class App`: private `#registerSecurity → #registerParsers → #registerLogging →
-#registerRoutes → #registerErrorHandling`. Exposes `this.app`. No listen, no DB connect.
+- `class App`: private `#registerLogging → #registerSecurity → #registerParsers →
+#registerRoutes → #registerErrorHandling`. Logging is first so requests rejected by a parser
+  still get a request id and a log line. Exposes `this.app`. No listen, no DB connect.
 - `class Server`: `start()` connects the DB (`database.connect()` → `$connect()`), then listens.
   `shutdown(signal)` is idempotent: it stops accepting connections, disconnects Prisma
   (`$disconnect()`), and force-exits after `SHUTDOWN_TIMEOUT_MS`
-  (10s, timer `unref()`'d). Handles SIGINT and SIGTERM.
+  (10s, timer `unref()`'d). Handles SIGINT and SIGTERM. A clean shutdown sets
+  `process.exitCode` instead of calling `process.exit()`, so pending log writes flush. A failed
+  `start()` (e.g. port in use) logs `fatal` and shuts down with exit code 1.
 - Set `keepAliveTimeout = 65s` and `headersTimeout = 66s`, slightly above typical load-balancer
   idle timeouts.
 
@@ -553,8 +616,9 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
 ## 11. Security standards
 
 - `helmet()`, `app.disable('x-powered-by')`, `trust proxy = 1` (behind a single LB/proxy).
-- CORS uses an allowlist from `CORS_ORIGINS` (comma-separated). An empty list means CORS is off.
-  Never use `*` together with credentials.
+- CORS uses an allowlist from `CORS_ORIGINS` (comma-separated exact origins). An empty list
+  means CORS is off. `*` is rejected by config. Credentials are not enabled (auth uses Bearer
+  tokens, not cookies). `X-Request-Id` is exposed to browser clients.
 - Body limit is `1mb` for JSON and urlencoded bodies.
 - A global API rate limiter applies (`RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`), plus a
   **stricter limiter on credential endpoints**. Limiters are skipped in tests. Use the standard
@@ -612,11 +676,11 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
       `object-shorthand`. Prettier config + ignore file.
 - [x] **3. Config**: `dotenv` + joi-validated `src/config/index.js`, `.env.example` (§8.1).
 - [x] **4. Logger**: `common/utils/logger.js` (pino with redaction, §8.5).
-- [ ] **5. Core utils & constants**: `ApiError`, `ApiResponse`, `constants/` (HTTP_STATUS,
+- [x] **5. Core utils & constants**: `ApiError`, `ApiResponse`, `constants/` (HTTP_STATUS,
       ERROR_CODES, app constants) with barrel `index.js`.
-- [ ] **6. App & server bootstrap**: `class App`, `class Server` with graceful shutdown,
-      `nodemon.json` (`node src/server.js | pino-pretty`), `dev`/`start` scripts (§8.6).
-- [ ] **7. Core middlewares**: `requestId`, pino-http, `notFound`, `errorHandler` (§8.2),
+- [x] **6. App & server bootstrap**: `class App`, `class Server` with graceful shutdown,
+      `nodemon.json`, `dev` (`nodemon | pino-pretty`)/`start` scripts (§8.6).
+- [x] **7. Core middlewares**: `requestId`, pino-http, `notFound`, `errorHandler` (§8.2),
       helmet, cors, compression, body limits.
 - [ ] **8. Database**: `prisma` + `@prisma/client` (+ driver adapter if required),
       `prisma/schema.prisma` (datasource + JS generator, no models yet), `prisma.config.js`,

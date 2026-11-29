@@ -9,9 +9,8 @@
  */
 import pino from 'pino';
 
+import { SERVICE_NAME } from '#common/constants/index.js';
 import config from '#config/index.js';
-
-const SERVICE_NAME = 'lms-server';
 
 const SENSITIVE_KEYS = Object.freeze([
   'authorization',
