@@ -13,6 +13,37 @@ import Joi from 'joi';
 // Variables already set in the environment win over `.env` (dotenv never overrides).
 dotenv.config({ quiet: true });
 
+/**
+ * Parses `CORS_ORIGINS` (comma-separated) into an array of exact origins such as
+ * `https://app.example.com`. Each entry must be a bare http(s) origin: no path, no trailing `/`,
+ * and never `*` (§11).
+ */
+const corsOrigins = Joi.string()
+  .allow('')
+  .default('')
+  .custom((value, helpers) => {
+    const origins = value
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean);
+
+    for (const origin of origins) {
+      let parsed;
+      try {
+        parsed = new URL(origin);
+      } catch {
+        return helpers.error('cors.origin', { origin });
+      }
+      const isHttp = parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      if (!isHttp || parsed.origin !== origin) return helpers.error('cors.origin', { origin });
+    }
+    return origins;
+  })
+  .messages({
+    'cors.origin':
+      '"CORS_ORIGINS" entry "{#origin}" must be an http(s) origin like https://app.example.com (no path, no trailing "/", no "*")',
+  });
+
 const envSchema = Joi.object({
   NODE_ENV: Joi.string().valid('development', 'production', 'test').default('development'),
   PORT: Joi.number().port().default(3000),
@@ -23,6 +54,7 @@ const envSchema = Joi.object({
   LOG_LEVEL: Joi.string()
     .valid('fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent')
     .default('info'),
+  CORS_ORIGINS: corsOrigins,
 }).unknown(true); // process.env holds many unrelated variables (PATH, HOME, ...)
 
 const { value: env, error } = envSchema.validate(process.env, {
@@ -46,6 +78,7 @@ if (error) {
  * @property {boolean} isTest
  * @property {{ port: number, apiPrefix: string }} app
  * @property {{ level: string }} log
+ * @property {{ origins: readonly string[] }} cors Empty means CORS is off.
  */
 
 /** @type {Readonly<Config>} */
@@ -59,6 +92,9 @@ const config = Object.freeze({
   }),
   log: Object.freeze({
     level: env.LOG_LEVEL,
+  }),
+  cors: Object.freeze({
+    origins: Object.freeze(env.CORS_ORIGINS),
   }),
 });
 

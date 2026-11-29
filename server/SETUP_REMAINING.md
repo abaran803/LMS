@@ -8,8 +8,6 @@ others, so the numbers keep matching CLAUDE.md §13. When the list is empty, set
 
 ## Steps
 
-7. **Core middlewares**: `requestId`, pino-http, `notFound`, `errorHandler`, helmet, cors,
-   compression, body limits.
 8. **Database**: `prisma` + `@prisma/client` (+ driver adapter if needed),
    `prisma/schema.prisma`, `prisma.config.js`, `class Database`, `db:*` + `postinstall` scripts,
    generated client in `.gitignore`, `docker-compose.yml` with Postgres. Check the current Prisma
