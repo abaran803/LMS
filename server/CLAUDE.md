@@ -58,11 +58,13 @@ done: `eslint.config.js` (flat config, rules from §13 item 2, `eslint-config-pr
 `.prettierrc.json` (§7 style), `.prettierignore` (lockfile, coverage, generated Prisma client,
 migrations). Markdown files are Prettier-formatted too. §13 item 3 (config) done:
 `src/config/index.js` (loads `.env` with `dotenv`, validates with joi, exits 1 on invalid env)
-and `.env.example`. Next step: §13 item 4.
+and `.env.example`. §13 item 4 (logger) done: `src/common/utils/logger.js` (pino singleton,
+JSON lines with `level` label, ISO `time`, `service`, `env`; redaction from §8.5; `silent` when
+`NODE_ENV=test`). Next step: §13 item 5.
 
 **Installed dependencies** (runtime / dev):
 
-- runtime: `dotenv` 18, `joi` 18
+- runtime: `dotenv` 18, `joi` 18, `pino` 10
 - dev: `eslint` 10, `@eslint/js` 10, `eslint-plugin-n` 18, `globals` 17, `eslint-config-prettier`
   10, `prettier` 3
 
@@ -71,7 +73,13 @@ and `.env.example`. Next step: §13 item 4.
 `config.log.level`. Later steps add their own groups (`cors`, `db`, `rateLimit`, `auth`, …)
 together with their env vars.
 
-**Available shared code** (`src/common/…`, with import path): _none yet_
+**Available shared code** (`src/common/…`, with import path):
+
+- `logger`: `import logger from '#common/utils/logger.js'`, the shared pino instance. Use
+  `req.log` inside requests (once pino-http exists, §13 item 7). Redacts the §8.5 keys at the top
+  level and up to two levels deep (`*.key`, `*.*.key`), plus `res.headers["set-cookie"]`,
+  censored as `[REDACTED]`. Writes plain JSON only; pretty-printing is done by piping through
+  `pino-pretty` in dev (§13 item 6).
 
 **Modules** (`src/modules/…`): _none yet_
 
@@ -83,7 +91,10 @@ no trailing `/`), `LOG_LEVEL` (pino level or `silent`, default `info`)
 `format:check`
 
 **Editor:** repo-root `.vscode/settings.json` formats with Prettier and runs `eslint --fix` on
-save; `.vscode/extensions.json` recommends the ESLint, Prettier and EditorConfig extensions.
+save. Auto-imports use the `#` aliases from `package.json` `imports` and end in `.js`
+(`javascript.preferences.importModuleSpecifier: non-relative` +
+`importModuleSpecifierEnding: js`). `server/jsconfig.json` (editor-only, `nodenext` resolution,
+`checkJs: false`) is what lets VS Code read those aliases. `.vscode/extensions.json` recommends the ESLint, Prettier and EditorConfig extensions.
 Both are committed so every developer gets the same setup.
 
 **Deviations from the original plan:**
@@ -97,7 +108,7 @@ Both are committed so every developer gets the same setup.
 
 | Rule         | Detail                                                                                                                                                                                                  |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Language     | **JavaScript only. Never TypeScript** (no `.ts`, no `tsconfig`). Use JSDoc for types.                                                                                                                   |
+| Language     | **JavaScript only. Never TypeScript** (no `.ts`, no `tsconfig`; the editor-only `jsconfig.json` is allowed). Use JSDoc for types.                                                                       |
 | Modules      | **ES Modules** — `"type": "module"` in package.json, `import`/`export`, `.js` extensions in every import path.                                                                                          |
 | Runtime      | Node.js LTS (>= 20.11, pinned in `.nvmrc`).                                                                                                                                                             |
 | Database     | **PostgreSQL**.                                                                                                                                                                                         |
@@ -161,7 +172,7 @@ server/
 ├── prisma.config.js              # Prisma CLI config; builds the DB URL from src/config (JS, never .ts)
 ├── .env.example                  # every env var, with safe placeholder values
 ├── CLAUDE.md, README.md
-└── tooling: package.json, eslint.config.js, .prettierrc.json, vitest.config.js, nodemon.json,
+└── tooling: package.json, jsconfig.json, eslint.config.js, .prettierrc.json, vitest.config.js, nodemon.json,
              .editorconfig, .nvmrc, .gitignore, .dockerignore, Dockerfile, docker-compose.yml,
              .husky/, .github/workflows/ci.yml
 ```
@@ -600,7 +611,7 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
       `no-console: error`, `no-unused-vars` with `argsIgnorePattern: '^_'`, `prefer-const`, `eqeqeq`, `no-var`,
       `object-shorthand`. Prettier config + ignore file.
 - [x] **3. Config**: `dotenv` + joi-validated `src/config/index.js`, `.env.example` (§8.1).
-- [ ] **4. Logger**: `common/utils/logger.js` (pino with redaction, §8.5).
+- [x] **4. Logger**: `common/utils/logger.js` (pino with redaction, §8.5).
 - [ ] **5. Core utils & constants**: `ApiError`, `ApiResponse`, `constants/` (HTTP_STATUS,
       ERROR_CODES, app constants) with barrel `index.js`.
 - [ ] **6. App & server bootstrap**: `class App`, `class Server` with graceful shutdown,
