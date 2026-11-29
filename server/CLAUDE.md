@@ -60,7 +60,9 @@ migrations). Markdown files are Prettier-formatted too. §13 item 3 (config) don
 `src/config/index.js` (loads `.env` with `dotenv`, validates with joi, exits 1 on invalid env)
 and `.env.example`. §13 item 4 (logger) done: `src/common/utils/logger.js` (pino singleton,
 JSON lines with `level` label, ISO `time`, `service`, `env`; redaction from §8.5; `silent` when
-`NODE_ENV=test`). Next step: §13 item 5.
+`NODE_ENV=test`). §13 item 5 (core utils & constants) done: `ApiError`, `ApiResponse` and
+`src/common/constants/` (`HTTP_STATUS`, `ERROR_CODES`, app constants, barrel `index.js`).
+Next step: §13 item 6.
 
 **Installed dependencies** (runtime / dev):
 
@@ -80,6 +82,25 @@ together with their env vars.
   level and up to two levels deep (`*.key`, `*.*.key`), plus `res.headers["set-cookie"]`,
   censored as `[REDACTED]`. Writes plain JSON only; pretty-printing is done by piping through
   `pino-pretty` in dev (§13 item 6).
+- `ApiError`: `import ApiError from '#common/utils/ApiError.js'`. Throw via the factories
+  `badRequest(msg?, details?)` 400, `validation(details, msg?)` 422, `unauthorized(msg?, code?)`
+  401, `forbidden(msg?)` 403, `notFound(msg?)` 404, `conflict(msg?, details?)` 409,
+  `internal(msg?, cause?)` 500 (`isOperational: false`). For any other status use
+  `new ApiError(statusCode, message, { code, details, cause, isOperational })`. Every factory has a
+  default message.
+- `ApiResponse`: `import ApiResponse from '#common/utils/ApiResponse.js'`. `send(res, { statusCode,
+message, data, meta })`, `ok(res, data, message?, meta?)`, `created(res, data, message?)`,
+  `noContent(res)`. `data` defaults to `null`; `meta` is left out of the body when not given.
+- Constants: `import { HTTP_STATUS, ERROR_CODES, SERVICE_NAME, REQUEST_ID_HEADER } from
+'#common/constants/index.js'` (always import from the barrel).
+  - `HTTP_STATUS` (`http.constants.js`): `OK`, `CREATED`, `NO_CONTENT`, `BAD_REQUEST`,
+    `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE`,
+    `UNPROCESSABLE_ENTITY`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`, `SERVICE_UNAVAILABLE`.
+  - `ERROR_CODES` (`error.constants.js`): `BAD_REQUEST`, `VALIDATION_ERROR`, `UNAUTHORIZED`,
+    `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `INTERNAL_ERROR`,
+    `SERVICE_UNAVAILABLE`. Domain-specific codes (e.g. `TOKEN_EXPIRED`) are added with their module.
+  - `app.constants.js`: `SERVICE_NAME` (`'lms-server'`, used by the logger), `REQUEST_ID_HEADER`
+    (`'X-Request-Id'`).
 
 **Modules** (`src/modules/…`): _none yet_
 
@@ -360,9 +381,11 @@ Never read soft-deleted rows outside `scope()`.
 ### 6.2 ApiError
 
 `class ApiError extends Error` with `statusCode`, `code` (from `ERROR_CODES`), optional `details`,
-optional `cause` (logged, never sent), `isOperational = true`. Static factories:
+optional `cause` (native `Error` cause; logged, never sent), `isOperational = true`. Constructor:
+`new ApiError(statusCode, message, { code, details, cause, isOperational })`. Static factories:
 `badRequest`, `validation(details)`, `unauthorized(msg, code)`, `forbidden`, `notFound`, `conflict`,
-`internal(msg, cause)`.
+`internal(msg, cause)`. `internal` sets `isOperational = false` (an unexpected failure, not an
+expected client error).
 
 ### 6.3 ApiResponse
 
@@ -612,7 +635,7 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
       `object-shorthand`. Prettier config + ignore file.
 - [x] **3. Config**: `dotenv` + joi-validated `src/config/index.js`, `.env.example` (§8.1).
 - [x] **4. Logger**: `common/utils/logger.js` (pino with redaction, §8.5).
-- [ ] **5. Core utils & constants**: `ApiError`, `ApiResponse`, `constants/` (HTTP_STATUS,
+- [x] **5. Core utils & constants**: `ApiError`, `ApiResponse`, `constants/` (HTTP_STATUS,
       ERROR_CODES, app constants) with barrel `index.js`.
 - [ ] **6. App & server bootstrap**: `class App`, `class Server` with graceful shutdown,
       `nodemon.json` (`node src/server.js | pino-pretty`), `dev`/`start` scripts (§8.6).
