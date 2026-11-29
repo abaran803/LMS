@@ -19,6 +19,8 @@ source of truth: any code added — by a human or by Claude — must follow it.
   the standard. If the standard needs to change, update this file in the same commit.
 - Install dependencies only as part of the roadmap item that needs them, and pin them with
   `package-lock.json`.
+- **Never commit or push.** Claude only makes the changes, then suggests a Conventional Commit
+  message (§15) in the reply. The developer reviews, commits and pushes themselves.
 - **Do not write test cases unless explicitly asked.** Don't add test files, test setup or test
   dependencies on your own initiative, even for new features. §12 describes how tests should look
   _when_ they are requested.
@@ -54,19 +56,28 @@ same task without being asked**:
 `.editorconfig` (matches the Prettier style in §7), `.gitignore`. §13 item 2 (lint & format)
 done: `eslint.config.js` (flat config, rules from §13 item 2, `eslint-config-prettier` last),
 `.prettierrc.json` (§7 style), `.prettierignore` (lockfile, coverage, generated Prisma client,
-migrations). Markdown files are Prettier-formatted too. No `src/` code yet. Next step: §13 item 3.
+migrations). Markdown files are Prettier-formatted too. §13 item 3 (config) done:
+`src/config/index.js` (loads `.env` with `dotenv`, validates with joi, exits 1 on invalid env)
+and `.env.example`. Next step: §13 item 4.
 
 **Installed dependencies** (runtime / dev):
 
-- runtime: _none yet_
+- runtime: `dotenv` 18, `joi` 18
 - dev: `eslint` 10, `@eslint/js` 10, `eslint-plugin-n` 18, `globals` 17, `eslint-config-prettier`
   10, `prettier` 3
+
+**Config:** `import config from '#config/index.js'`, a frozen object:
+`config.env`, `config.isProduction`, `config.isTest`, `config.app.{port, apiPrefix}`,
+`config.log.level`. Later steps add their own groups (`cors`, `db`, `rateLimit`, `auth`, …)
+together with their env vars.
 
 **Available shared code** (`src/common/…`, with import path): _none yet_
 
 **Modules** (`src/modules/…`): _none yet_
 
-**Env vars** (also in `.env.example`): _none yet_
+**Env vars** (also in `.env.example`): `NODE_ENV` (`development`|`production`|`test`, default
+`development`), `PORT` (default `3000`), `API_PREFIX` (default `/api/v1`; must start with `/`,
+no trailing `/`), `LOG_LEVEL` (pino level or `silent`, default `info`)
 
 **npm scripts:** `lint` (`eslint .`), `lint:fix`, `format` (`prettier --write .`),
 `format:check`
@@ -391,6 +402,11 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
   frozen, grouped object (`config.db.host`, `config.auth.accessSecret`, …) plus
   `isProduction` / `isTest`.
 - Every new env var is added to the joi schema **and** to `.env.example` in the same commit.
+- Env vars already set in the shell win over `.env` (dotenv never overrides). The schema uses
+  `.unknown(true)` because `process.env` holds unrelated variables; only declared keys are
+  copied into `config`.
+- `process.exit(1)` here is the one allowed use; it carries an inline
+  `eslint-disable-next-line n/no-process-exit` with the reason.
 - Secrets have no defaults. JWT secrets must be at least 32 characters.
 
 ### 8.2 Error handling
@@ -583,7 +599,7 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
       flat/recommended-module, `globals.node`, `eslint-config-prettier`). Rules:
       `no-console: error`, `no-unused-vars` with `argsIgnorePattern: '^_'`, `prefer-const`, `eqeqeq`, `no-var`,
       `object-shorthand`. Prettier config + ignore file.
-- [ ] **3. Config**: `dotenv` + joi-validated `src/config/index.js`, `.env.example` (§8.1).
+- [x] **3. Config**: `dotenv` + joi-validated `src/config/index.js`, `.env.example` (§8.1).
 - [ ] **4. Logger**: `common/utils/logger.js` (pino with redaction, §8.5).
 - [ ] **5. Core utils & constants**: `ApiError`, `ApiResponse`, `constants/` (HTTP_STATUS,
       ERROR_CODES, app constants) with barrel `index.js`.
@@ -672,6 +688,8 @@ edit it).
 
 ## 15. Git & commits
 
+- **Claude never runs `git commit` or `git push`** (see §0). At the end of a task, Claude
+  suggests the commit message and the developer commits and pushes.
 - Branch per feature (`feat/<name>`, `chore/<name>`). Never commit directly to `main`.
 - **Conventional Commits**: `feat:`, `fix:`, `chore:`, `refactor:`, `test:`, `docs:`, `ci:`,
   e.g. `chore: add eslint and prettier setup`.

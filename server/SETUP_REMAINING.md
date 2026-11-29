@@ -8,7 +8,6 @@ others, so the numbers keep matching CLAUDE.md §13. When the list is empty, set
 
 ## Steps
 
-3. **Config**: `dotenv` + Joi-validated `src/config/index.js`, `.env.example`.
 4. **Logger**: `common/utils/logger.js` (pino with redaction).
 5. **Core utils & constants**: `ApiError`, `ApiResponse`, `constants/` (`HTTP_STATUS`,
    `ERROR_CODES`, app constants) with a barrel `index.js`.
