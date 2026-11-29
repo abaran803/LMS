@@ -83,7 +83,10 @@ no trailing `/`), `LOG_LEVEL` (pino level or `silent`, default `info`)
 `format:check`
 
 **Editor:** repo-root `.vscode/settings.json` formats with Prettier and runs `eslint --fix` on
-save; `.vscode/extensions.json` recommends the ESLint, Prettier and EditorConfig extensions.
+save. Auto-imports use the `#` aliases from `package.json` `imports` and end in `.js`
+(`javascript.preferences.importModuleSpecifier: non-relative` +
+`importModuleSpecifierEnding: js`). `server/jsconfig.json` (editor-only, `nodenext` resolution,
+`checkJs: false`) is what lets VS Code read those aliases. `.vscode/extensions.json` recommends the ESLint, Prettier and EditorConfig extensions.
 Both are committed so every developer gets the same setup.
 
 **Deviations from the original plan:**
@@ -97,7 +100,7 @@ Both are committed so every developer gets the same setup.
 
 | Rule         | Detail                                                                                                                                                                                                  |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Language     | **JavaScript only. Never TypeScript** (no `.ts`, no `tsconfig`). Use JSDoc for types.                                                                                                                   |
+| Language     | **JavaScript only. Never TypeScript** (no `.ts`, no `tsconfig`; the editor-only `jsconfig.json` is allowed). Use JSDoc for types.                                                                       |
 | Modules      | **ES Modules** — `"type": "module"` in package.json, `import`/`export`, `.js` extensions in every import path.                                                                                          |
 | Runtime      | Node.js LTS (>= 20.11, pinned in `.nvmrc`).                                                                                                                                                             |
 | Database     | **PostgreSQL**.                                                                                                                                                                                         |
@@ -161,7 +164,7 @@ server/
 ├── prisma.config.js              # Prisma CLI config; builds the DB URL from src/config (JS, never .ts)
 ├── .env.example                  # every env var, with safe placeholder values
 ├── CLAUDE.md, README.md
-└── tooling: package.json, eslint.config.js, .prettierrc.json, vitest.config.js, nodemon.json,
+└── tooling: package.json, jsconfig.json, eslint.config.js, .prettierrc.json, vitest.config.js, nodemon.json,
              .editorconfig, .nvmrc, .gitignore, .dockerignore, Dockerfile, docker-compose.yml,
              .husky/, .github/workflows/ci.yml
 ```
