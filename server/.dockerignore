@@ -1,0 +1,39 @@
+# Keep the build context small and free of secrets. The image only needs package*.json,
+# prisma.config.js, prisma/ and src/.
+
+# Dependencies and build output (installed / generated inside the image)
+node_modules/
+src/generated/
+coverage/
+
+# Secrets: never bake a .env into an image (config comes from the environment)
+.env
+.env.*
+
+# Dev tooling, tests and docs
+.git/
+.github/
+.husky/
+.vscode/
+.idea/
+tests/
+*.md
+.editorconfig
+.prettierrc.json
+.prettierignore
+eslint.config.js
+vitest.config.js
+nodemon.json
+jsconfig.json
+
+# Docker files themselves
+Dockerfile
+.dockerignore
+docker-compose*.yml
+
+# Logs / OS
+logs/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

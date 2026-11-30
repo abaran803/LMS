@@ -19,9 +19,11 @@ source of truth: any code added — by a human or by Claude — must follow it.
   the standard. If the standard needs to change, update this file in the same commit.
 - Install dependencies only as part of the roadmap item that needs them, and pin them with
   `package-lock.json`.
+- **Never commit or push.** Claude only makes the changes, then suggests a Conventional Commit
+  message (§15) in the reply. The developer reviews, commits and pushes themselves.
 - **Do not write test cases unless explicitly asked.** Don't add test files, test setup or test
   dependencies on your own initiative, even for new features. §12 describes how tests should look
-  *when* they are requested.
+  _when_ they are requested.
 
 ### 0.1 Keep this file in sync (automatic, mandatory)
 
@@ -49,55 +51,312 @@ same task without being asked**:
 
 > Living inventory: update whenever something is added, changed or removed (see §0.1).
 
-**Status:** repository contains only `README.md` and this file. No roadmap items completed
-yet. Next step: §13 item 1.
+**Status:** §13 item 1 (project init) done: `package.json` (ESM, `private`, `engines`
+`node >=20.11`, subpath `imports` aliases from §4), `.nvmrc` (`24`, the current LTS line),
+`.editorconfig` (matches the Prettier style in §7), `.gitignore`. §13 item 2 (lint & format)
+done: `eslint.config.js` (flat config, rules from §13 item 2, `eslint-config-prettier` last),
+`.prettierrc.json` (§7 style), `.prettierignore` (lockfile, coverage, generated Prisma client,
+migrations). Markdown files are Prettier-formatted too. §13 item 3 (config) done:
+`src/config/index.js` (loads `.env` with `dotenv`, validates with joi, exits 1 on invalid env)
+and `.env.example`. §13 item 4 (logger) done: `src/common/utils/logger.js` (pino singleton,
+JSON lines with `level` label, ISO `time`, `service`, `env`; redaction from §8.5; `silent` when
+`NODE_ENV=test`). §13 item 5 (core utils & constants) done: `ApiError`, `ApiResponse` and
+`src/common/constants/` (`HTTP_STATUS`, `ERROR_CODES`, app constants, barrel `index.js`).
+§13 item 6 (app & server bootstrap) done: `src/app.js` (`class App`, the five `#register*` steps
+from §8.6), `src/server.js` (`class Server`: listen, timeouts, idempotent graceful
+shutdown, signal and fatal-error handlers; DB connect/disconnect is added in item 8),
+`nodemon.json`, `start`/`dev` scripts. §13 item 7 (core middlewares) done: `requestId`,
+`requestLogger` (pino-http), `notFound`, `errorHandler` in `src/common/middlewares/`, plus
+helmet, the `CORS_ORIGINS` allowlist, compression and 1mb body limits wired into `App`. With no
+routes yet every request gets the standard 404 envelope. §13 item 8 (database) done: Prisma 7
+(`prisma-client-js` generator → `src/generated/prisma/`, git-ignored), `@prisma/adapter-pg`
+driver adapter, `prisma/schema.prisma` (datasource + generator, no models yet),
+`prisma.config.js`, `class Database` in `src/database/index.js` (connected by `Server#start`
+before listening, disconnected on shutdown after the HTTP server closes), `db:*` + `postinstall`
+scripts, `docker-compose.yml` with Postgres 18. §13 item 9 (base layer) done: `BaseRepository`
+(`src/common/base/`), `object.helper.js` (`pick`, `omit`), `pagination.helper.js`
+(`getPaginationParams`, `buildPaginationMeta`), `PAGINATION`/`SORT_ORDER` constants. §13 item
+10 (validation) done: `validate()` middleware (`validate.middleware.js`, §8.4). §13 item 11
+(registry + health) done: `src/modules/index.js` and the `health` module (see **Modules**).
+§13 item 12 (rate limiting) done: `express-rate-limit`, `rateLimiter.middleware.js`
+(`apiRateLimiter` mounted by `App` on the API prefix, `authRateLimiter` preset for credential
+routes), `RATE_LIMIT_WINDOW_MS`/`RATE_LIMIT_MAX` env vars. §13 item 13 (testing) done: Vitest +
+Supertest, `vitest.config.js`, `tests/setup.js`, unit tests for the helpers and integration tests
+for health, 404, malformed JSON and the request id (see **Tests**). §13 item 14 (git hooks)
+done: husky + lint-staged. §13 item 15 (Docker) done: multi-stage `Dockerfile`, `.dockerignore`,
+`migrate` + `api` compose services under the `full` profile (see **Docker**). §13 item 16 (CI)
+done: `.github/workflows/ci.yml` at the repo root. §13 item 17 (README) done: `server/README.md`
+(quick start, env vars, scripts, API endpoints, layout; links here for the standards). Keep its
+scripts, env var and API tables in sync when those change. **Setup roadmap complete**; next are
+the domain modules (§14), starting with `user` and `auth`.
 
-**Installed dependencies** (runtime / dev): _none yet_
+**Installed dependencies** (runtime / dev):
 
-**Available shared code** (`src/common/…`, with import path): _none yet_
+- runtime: `@prisma/adapter-pg` 7, `@prisma/client` 7, `compression` 1, `cors` 2, `dotenv` 18,
+  `express` 5, `express-rate-limit` 8, `helmet` 8, `joi` 18, `pg` 8, `pino` 10, `pino-http` 11
+- dev: `eslint` 10, `@eslint/js` 10, `eslint-plugin-n` 18, `globals` 17, `eslint-config-prettier`
+  10, `prettier` 3, `nodemon` 3, `pino-pretty` 13, `prisma` 7 (CLI), `vitest` 5,
+  `@vitest/coverage-v8` 5, `supertest` 7
 
-**Modules** (`src/modules/…`): _none yet_
+**Config:** `import config from '#config/index.js'`, a frozen object:
+`config.env`, `config.isProduction`, `config.isTest`, `config.app.{port, apiPrefix}`,
+`config.log.level`, `config.cors.origins` (frozen array, empty = CORS off),
+`config.db.{url, poolMax, ssl}`, `config.rateLimit.{windowMs, max}` (global API limiter).
+Later steps add their own groups (`auth`, …)
+together with their env vars.
 
-**Env vars** (also in `.env.example`): _none yet_
+**Available shared code** (`src/common/…`, with import path):
 
-**npm scripts:** _none yet_
+- `logger`: `import logger from '#common/utils/logger.js'`, the shared pino instance. Use
+  `req.log` inside requests (added by `requestLogger`, carries the request id). Redacts the §8.5 keys at the top
+  level and up to two levels deep (`*.key`, `*.*.key`), plus `res.headers["set-cookie"]`,
+  censored as `[REDACTED]`. Writes plain JSON only; pretty-printing is done by piping through
+  `pino-pretty` in dev (`npm run dev`).
+- `ApiError`: `import ApiError from '#common/utils/ApiError.js'`. Throw via the factories
+  `badRequest(msg?, details?)` 400, `validation(details, msg?)` 422, `unauthorized(msg?, code?)`
+  401, `forbidden(msg?)` 403, `notFound(msg?)` 404, `conflict(msg?, details?)` 409,
+  `internal(msg?, cause?)` 500 (`isOperational: false`). For any other status use
+  `new ApiError(statusCode, message, { code, details, cause, isOperational })`. Every factory has a
+  default message.
+- `ApiResponse`: `import ApiResponse from '#common/utils/ApiResponse.js'`. `send(res, { statusCode,
+message, data, meta })`, `ok(res, data, message?, meta?)`, `created(res, data, message?)`,
+  `noContent(res)`. `data` defaults to `null`; `meta` is left out of the body when not given.
+- Middlewares: `import { requestId, requestLogger, notFound, errorHandler, validate,
+apiRateLimiter, authRateLimiter } from '#common/middlewares/index.js'` (always import from the
+  barrel). The first four and `apiRateLimiter` are already wired into `App`; modules don't use
+  them directly. Modules use `validate` (and `authRateLimiter` on credential routes) in their
+  routes.
+  - `requestId`: sets `req.id` (incoming `X-Request-Id` if it matches `REQUEST_ID_PATTERN`,
+    else a UUID) and echoes it in the response header.
+  - `requestLogger`: pino-http on the shared logger, one line per request, level by status
+    (5xx `error`, 4xx `warn`, else `info`), `/health` and `/health/*` not logged.
+  - `notFound`: `ApiError.notFound('Route <METHOD> <path> not found')` (no query string).
+  - `errorHandler`: §8.2 mapping. Prisma errors are matched by `err.name`, not `instanceof`,
+    so it doesn't import the generated client. express/body-parser `http-errors` with
+    `expose: true` and a 4xx status (e.g. 415) keep their status with code `BAD_REQUEST`.
+    Non-operational errors always send the masked message `Internal server error`. Sets
+    `res.err`; never logs itself.
+  - `validate({ params?, query?, body? })`: per-route factory taking joi schemas. Throws a
+    `TypeError` when the router is built for a missing/non-joi schema or an unknown key. At
+    request time validates each part with `{ abortEarly: false, stripUnknown: true, convert:
+true }` (labels unquoted: `email is required`), a missing `req.body` is validated as `{}`.
+    Every failure from every part goes into one `ApiError.validation(details)` (422,
+    `details[]` of `{ location, field, message }`, in `params` → `query` → `body` order). On
+    success merges the coerced values into `req.validated`, so several `validate()` calls can
+    be chained on one route.
+  - `apiRateLimiter` / `authRateLimiter` (`rateLimiter.middleware.js`, `express-rate-limit`):
+    keyed by `req.ip` (IPv6 grouped by /56 by the library), in-memory store (per process; needs
+    a shared store such as Redis before running several instances), skipped when
+    `NODE_ENV=test`. Over the limit they call `next()` with a 429 `ApiError` (`RATE_LIMITED`), so
+    the response is the standard envelope from `errorHandler`. Headers: IETF draft-8 `RateLimit`
+    and `RateLimit-Policy` (policy names `"api"` / `"auth"`), no legacy `X-RateLimit-*`.
+    `apiRateLimiter` uses `config.rateLimit` and is mounted by `App#registerSecurity` on
+    `config.app.apiPrefix` only (before the parsers), so `/health` is never limited.
+    `authRateLimiter` uses `AUTH_RATE_LIMIT_WINDOW_MS`/`AUTH_RATE_LIMIT_MAX` (10 per 15 min) and
+    is added per route before `validate()`; it counts on top of the global limiter.
+- Constants: `import { HTTP_STATUS, ERROR_CODES, SERVICE_NAME, REQUEST_ID_HEADER } from
+'#common/constants/index.js'` (always import from the barrel).
+  - `HTTP_STATUS` (`http.constants.js`): `OK`, `CREATED`, `NO_CONTENT`, `BAD_REQUEST`,
+    `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE`,
+    `UNPROCESSABLE_ENTITY`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`, `SERVICE_UNAVAILABLE`.
+  - `ERROR_CODES` (`error.constants.js`): `BAD_REQUEST`, `VALIDATION_ERROR`, `UNAUTHORIZED`,
+    `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `INTERNAL_ERROR`,
+    `SERVICE_UNAVAILABLE`. Domain-specific codes (e.g. `TOKEN_EXPIRED`) are added with their module.
+  - `app.constants.js`: `SERVICE_NAME` (`'lms-server'`, used by the logger), `REQUEST_ID_HEADER`
+    (`'X-Request-Id'`), `SHUTDOWN_TIMEOUT_MS` (10s), `KEEP_ALIVE_TIMEOUT_MS` (65s),
+    `HEADERS_TIMEOUT_MS` (66s), `REQUEST_ID_PATTERN` (`/^[\w-]{1,128}$/`), `BODY_LIMIT`
+    (`'1mb'`), `HEALTH_PATH` (`'/health'`), `AUTH_RATE_LIMIT_WINDOW_MS` (15 min),
+    `AUTH_RATE_LIMIT_MAX` (10). The auth preset is a constant, not an env var, so a deploy can't
+    loosen it by accident.
+  - `pagination.constants.js`: `PAGINATION` (`DEFAULT_PAGE` 1, `DEFAULT_LIMIT` 20,
+    `MAX_LIMIT` 100) and `SORT_ORDER` (`ASC` `'asc'`, `DESC` `'desc'`, also Prisma's `orderBy`
+    directions). Use them in list query schemas too.
+- Helpers (pure, named exports):
+  - `import { pick, omit } from '#common/helpers/object.helper.js'`: new object with only / all
+    but the given **own** keys; never mutate; `null`/`undefined` input gives `{}`.
+  - `import { getPaginationParams, buildPaginationMeta } from
+'#common/helpers/pagination.helper.js'`. `getPaginationParams({ page, limit })` →
+    `{ page, limit, offset }` (invalid or missing values fall back to the defaults, `limit` is
+    capped at `MAX_LIMIT`). `buildPaginationMeta({ page, limit, total })` → the §8.3 `meta`
+    (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
+- `BaseRepository`: `import BaseRepository from '#common/base/BaseRepository.js'`, extended by
+  every module repository (§6.1). Throws a `TypeError` at construction for an unknown Prisma
+  model name or a missing/empty `select`. Exposes `this.select` for subclass queries.
+  `findAndCount` defaults `orderBy` to `[{ createdAt: 'desc' }, { id: 'desc' }]` (stable offset
+  pages). `updateById` is one `update` with `{ id, deletedAt: null }` and turns `P2025` into
+  `null`; `deleteById` uses `updateMany`/`deleteMany` and returns `count > 0`.
+
+**Database:** `import database from '#database/index.js'`, the process-wide `Database`
+instance (the class is also a named export, `Database`, for tests or a second connection). It is
+the only place a `PrismaClient` is created.
+
+- `database.client`: the PrismaClient (`database.client.course.findMany(…)`). Repositories use it
+  through `BaseRepository`, never directly from services.
+- `connect()`: `$connect()` plus `SELECT 1`, so startup fails fast (exit 1) when the DB is
+  unreachable. Called by `Server#start`; don't call it elsewhere.
+- `isHealthy()`: `SELECT 1`, returns a boolean and never throws (for `/health/ready`).
+- `transaction(fn, options?)`: interactive `$transaction`; pass the `tx` to every repository call.
+- `disconnect()`: closes the pool. Called by `Server#shutdown`.
+- Pool (`pg` via `PrismaPg`): `max` = `DB_POOL_MAX`, TLS with certificate verification when
+  `DB_SSL=true`, 5s connection timeout, 30s idle timeout. Prisma `warn` events go to the shared
+  logger. Prisma `error` events are not logged, because failed queries are also thrown and get
+  logged once by the caller / `errorHandler`.
+- Import the generated client only as `#src/generated/prisma/index.js` (e.g. for the
+  `Prisma` namespace in JSDoc types). It is a CommonJS build; named ESM imports from it work.
+
+**Bootstrap:** `import App from '#src/app.js'`; `new App().app` is the express app with no side
+effects (use it in tests). `src/server.js` is the process entry: it instantiates `Server` and
+calls `start()` at module load, so never import it from other code.
+
+**Modules** (`src/modules/…`):
+
+- Registry `src/modules/index.js`: creates every module once (dependency order, deps passed
+  through constructors) and exports frozen `rootModules` (mounted by `App#registerRoutes` at
+  their `path` from `/`) and `apiModules` (mounted at their `path` on one router under
+  `config.app.apiPrefix`). Add a new module there, never in `App`. Unknown paths under the
+  prefix still get the standard 404.
+- `health` (root, `HEALTH_PATH` = `/health`): no repository; `HealthService` takes `{ database }`
+  (defaults to the shared instance in `HealthModule`, override it in tests).
+  - `GET /health`: liveness, 200 `data: { status: 'ok', uptime, timestamp }`. Checks no
+    dependencies, so a DB outage never gets the container restarted.
+  - `GET /health/ready`: readiness via `database.isHealthy()`. 200
+    `data: { status: 'ok', checks: { database: 'up' } }`; when down, 503 `SERVICE_UNAVAILABLE`
+    with `error.details: { checks: { database: 'down' } }`.
+  - Constants in `health.constants.js`: `HEALTH_READY_PATH`, `HEALTH_STATUS`, `HEALTH_MESSAGES`.
+
+**Env vars** (also in `.env.example`): `NODE_ENV` (`development`|`production`|`test`, default
+`development`), `PORT` (default `3000`), `API_PREFIX` (default `/api/v1`; must start with `/`,
+no trailing `/`), `LOG_LEVEL` (pino level or `silent`, default `info`), `CORS_ORIGINS`
+(comma-separated exact http(s) origins, no path/trailing `/`/`*`; default empty = CORS off),
+`DATABASE_URL` (required, `postgres://` or `postgresql://`; no default because it holds the
+password), `DB_POOL_MAX` (1-100, default `10`), `DB_SSL` (boolean, default `false`),
+`RATE_LIMIT_WINDOW_MS` (1000 to 86400000 ms, default `900000` = 15 min), `RATE_LIMIT_MAX`
+(requests per window per IP, 1-100000, default `300`)
+
+**Local DB:** `docker compose up -d` starts `postgres:18-alpine` (user/password/db `lms`, port
+5432, `pg_isready` healthcheck, named volume `postgres-data`), matching `DATABASE_URL` in
+`.env.example`. A `.env` (copy of `.env.example`) must exist before `npm install`, because
+`postinstall` runs `prisma generate`, which loads `prisma.config.js` → `src/config`, and config
+exits when `DATABASE_URL` is missing. CI and Docker builds set `DATABASE_URL` in the environment
+instead (a placeholder is enough for `prisma generate`, it doesn't connect).
+
+**Docker** (`Dockerfile`, `.dockerignore`, `docker-compose.yml`):
+
+- `Dockerfile`, two stages on `node:24-alpine` (`NODE_VERSION` build arg, matches `.nvmrc`):
+  - `build`: `npm ci` with all deps and a placeholder `DATABASE_URL`, so `postinstall`
+    (`prisma generate`) writes `src/generated/`. Only `package*.json`, `prisma.config.js`,
+    `prisma/` and `src/config/` are copied first, so the install layer stays cached until deps
+    or the schema change.
+  - `runtime`: `npm ci --omit=dev --omit=optional --ignore-scripts` (`postinstall` needs the
+    dev-only Prisma CLI, `prepare` needs husky), then `src/` plus `src/generated/` copied from
+    `build`. `--omit=optional` is needed because `prisma` is an optional peer of
+    `@prisma/client`: the lockfile marks the CLI tree `devOptional`, which `--omit=dev` alone
+    keeps (~180MB). The only other optional runtime package is `pg-cloudflare` (Workers only).
+    `NODE_ENV=production`, `PORT=3000`, files owned by root and the process runs as the
+    `node` user, `tini` as PID 1 (forwards SIGTERM so the graceful shutdown runs),
+    `HEALTHCHECK` with busybox `wget` on `/health` (liveness only, never the DB).
+- `.dockerignore`: `node_modules`, `src/generated`, `.env*` (an image never contains a
+  `.env`; config comes from the environment), tests, tooling configs, docs, Docker files.
+- Compose: `docker compose up -d` still starts only `postgres`.
+  `docker compose --profile full up -d --build` adds `migrate` (the `build` stage running
+  `npx prisma migrate deploy`, one-shot) and `api` (the `runtime` stage, image `lms-server`,
+  port 3000, `NODE_ENV=production`, `DATABASE_URL` pointing at the `postgres` service). `api`
+  waits for a healthy `postgres` and a successful `migrate`. The runtime image has no Prisma
+  CLI, so migrations never run from it.
+
+**Tests** (`tests/`, §12):
+
+- `vitest.config.js`: node environment, `tests/**/*.test.js`, `setupFiles: ['./tests/setup.js']`,
+  `restoreMocks: true` (every `vi.spyOn` is undone after each test). Coverage: v8 provider over
+  `src/**/*.js` minus `src/generated/` and `src/server.js`, `text`/`html`/`lcov` reporters into
+  `coverage/` (git-ignored).
+- `tests/setup.js`: overwrites (not defaults) `NODE_ENV=test`, `LOG_LEVEL=silent`,
+  `API_PREFIX=/api/v1`, `CORS_ORIGINS=` (empty), `DB_SSL=false` and
+  `DATABASE_URL=postgresql://lms:lms@localhost:5432/lms_test`, so a developer's `.env` never
+  changes test results. Nothing connects to the DB unless a test does (the pool is lazy).
+- Test files import `describe`/`it`/`expect`/`vi` from `vitest` explicitly (no globals) and use
+  the `#…` aliases for source code.
+- `tests/unit/`: `object.helper.test.js`, `pagination.helper.test.js`.
+- `tests/integration/`: build the app with `({ app } = new App())` in `beforeEach` and drive it
+  with Supertest. `health.test.js` mocks the shared instance with
+  `vi.spyOn(database, 'isHealthy')`; `app.test.js` covers the 404 envelope, malformed JSON (400)
+  and `X-Request-Id` (generated / echoed / replaced when invalid). No DB-backed tests yet.
+
+**npm scripts:** `start` (`node src/server.js`), `dev` (`nodemon | pino-pretty`; nodemon
+watches `src/` and `.env`, restarts with SIGTERM so the graceful shutdown runs), `lint`
+(`eslint .`), `lint:fix`, `format` (`prettier --write .`), `format:check`, `db:generate`
+(`prisma generate`), `db:migrate` (`prisma migrate dev`), `db:migrate:create`
+(`prisma migrate dev --create-only`), `db:migrate:deploy` (`prisma migrate deploy`), `db:reset`
+(`prisma migrate reset`), `db:studio` (`prisma studio`), `postinstall` (`prisma generate`),
+`test` (`vitest run`), `test:watch` (`vitest`), `test:coverage` (`vitest run --coverage`).
+Prisma 7's `migrate dev` and `migrate reset` no longer run `generate` or the seed for you: run
+`db:generate` yourself after them. `db:seed` (`prisma db seed`) is added together with
+`prisma/seed.js` and the `migrations.seed` entry in `prisma.config.js`, once the first model
+exists.
+
+**Models & migrations** (`prisma/schema.prisma`, `prisma/migrations/`): _none yet_
+
+**Editor:** repo-root `.vscode/settings.json` formats with Prettier and runs `eslint --fix` on
+save. Auto-imports use the `#` aliases from `package.json` `imports` and end in `.js`
+(`javascript.preferences.importModuleSpecifier: non-relative` +
+`importModuleSpecifierEnding: js`). `server/jsconfig.json` (editor-only, `nodenext` resolution,
+`checkJs: false`) is what lets VS Code read those aliases. `.vscode/extensions.json` recommends the ESLint, Prettier and EditorConfig extensions.
+Both are committed so every developer gets the same setup.
 
 **Deviations from the original plan:**
+
 - DB access: **Prisma** replaces the originally planned Knex (decided 2026-11-29, before any DB
   code existed). §3–§9, §12.1, §13 and §14 have been rewritten for Prisma.
+- Dev runner: the `pino-pretty` pipe lives in the `dev` script (`nodemon | pino-pretty`), not in
+  `nodemon.json` `exec`. With the pipe inside `exec`, nodemon runs a shell and restart signals
+  hit the shell instead of node, so the graceful shutdown would be skipped.
+- Prisma generator: **`prisma-client-js`**, not the newer `prisma-client`. In Prisma 7.10 the
+  `prisma-client` generator only emits `.ts` files, which §2 forbids; `prisma-client-js` still
+  emits JavaScript. Re-check when upgrading Prisma: if `prisma-client-js` is removed and
+  `prisma-client` still can't emit JS, stop and raise it (§3).
+- `npm audit` reported a high-severity ReDoS in `effect@3.20.0`, pinned exactly by the Prisma
+  CLI's `@prisma/config`. Fixed with an npm `overrides` entry (`"effect": "3.22.4"`, same major,
+  past the advisory) so CI's `npm audit --audit-level=high` passes. Drop the override once Prisma
+  depends on a fixed `effect`. Don't `npm audit fix --force` (that downgrades Prisma to 6).
+- CI workflow: lives at the **repo root** (`lms/.github/workflows/ci.yml`), not in `server/`,
+  because GitHub only reads workflows from the root. It runs every step in `server/` and only
+  triggers on changes under `server/` or to the workflow itself.
+- App order: `#registerLogging` runs **first**, before security and parsers (§8.6). Express skips
+  normal middleware once a parser has called `next(err)`, so with logging after the parsers a
+  malformed or oversized body would get no request id and no log line.
 
 ---
 
 ## 2. Non-negotiables
 
-| Rule         | Detail                                                                                  |
-| ------------ | --------------------------------------------------------------------------------------- |
-| Language     | **JavaScript only. Never TypeScript** (no `.ts`, no `tsconfig`). Use JSDoc for types.  |
-| Modules      | **ES Modules** — `"type": "module"` in package.json, `import`/`export`, `.js` extensions in every import path. |
-| Runtime      | Node.js LTS (>= 20.11, pinned in `.nvmrc`).                                             |
-| Database     | **PostgreSQL**.                                                                         |
-| Architecture | **Modular** — one folder per domain module that holds all of that module's files (§5). |
+| Rule         | Detail                                                                                                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Language     | **JavaScript only. Never TypeScript** (no `.ts`, no `tsconfig`; the editor-only `jsconfig.json` is allowed). Use JSDoc for types.                                                                       |
+| Modules      | **ES Modules** — `"type": "module"` in package.json, `import`/`export`, `.js` extensions in every import path.                                                                                          |
+| Runtime      | Node.js LTS (>= 20.11, pinned in `.nvmrc`).                                                                                                                                                             |
+| Database     | **PostgreSQL**.                                                                                                                                                                                         |
+| Architecture | **Modular** — one folder per domain module that holds all of that module's files (§5).                                                                                                                  |
 | Style        | **Class-based** for modules, controllers, services, repositories, shared services, errors and app/server bootstrap. Plain functions only for pure helpers, route factories, middleware and joi schemas. |
-| Shared code  | Lives in `src/common/` under `utils/`, `helpers/`, `services/`, `constants/`, `middlewares/`, `base/` (§6). |
+| Shared code  | Lives in `src/common/` under `utils/`, `helpers/`, `services/`, `constants/`, `middlewares/`, `base/` (§6).                                                                                             |
 
 ## 3. Chosen stack
 
 Install each library only when its roadmap item is implemented.
 
-| Concern           | Choice                                  | Notes                                                    |
-| ----------------- | --------------------------------------- | -------------------------------------------------------- |
-| HTTP framework    | `express` v5                            | v5 forwards rejected promises to the error handler — no `asyncHandler` wrapper or try/catch in controllers. |
-| DB access         | `prisma` (CLI, dev) + `@prisma/client`  | ORM: `prisma/schema.prisma` is the source of truth, Prisma Migrate for migrations, Prisma Client for queries. Add the Postgres driver adapter (`@prisma/adapter-pg` + `pg`) if the installed Prisma version requires one. The generated client must be **JavaScript** (§2): if the installed version can only generate TypeScript, stop and raise it. |
-| Validation        | `joi`                                   | Env config and request validation.                       |
-| Config            | `dotenv` + joi schema                   | Fail fast on invalid env.                                |
-| Logging           | `pino`, `pino-http`, `pino-pretty` (dev) | Structured JSON logs.                                   |
-| Security          | `helmet`, `cors`, `express-rate-limit`  |                                                          |
-| Perf              | `compression`                           |                                                          |
-| Auth (future)     | `jsonwebtoken`, `bcryptjs`              | `bcryptjs` (pure JS) because npm install-script policy blocks native `bcrypt`. |
-| Testing           | `vitest`, `supertest`                   | Vitest supports ESM natively.                            |
-| Lint/format       | `eslint` (flat config), `@eslint/js`, `eslint-plugin-n`, `globals`, `eslint-config-prettier`, `prettier` | |
-| Git hooks         | `husky`, `lint-staged`                  |                                                          |
-| Dev runner        | `nodemon`                               |                                                          |
+| Concern        | Choice                                                                                                   | Notes                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| HTTP framework | `express` v5                                                                                             | v5 forwards rejected promises to the error handler — no `asyncHandler` wrapper or try/catch in controllers.                                                                                                                                                                                                                                                                                |
+| DB access      | `prisma` (CLI, dev) + `@prisma/client` + `@prisma/adapter-pg` + `pg`                                     | ORM: `prisma/schema.prisma` is the source of truth, Prisma Migrate for migrations, Prisma Client for queries. Prisma 7 requires a driver adapter, so the client talks to Postgres through `@prisma/adapter-pg` (a `pg` pool). The generated client must be **JavaScript** (§2): use the `prisma-client-js` generator; if a future version can only generate TypeScript, stop and raise it. |
+| Validation     | `joi`                                                                                                    | Env config and request validation.                                                                                                                                                                                                                                                                                                                                                         |
+| Config         | `dotenv` + joi schema                                                                                    | Fail fast on invalid env.                                                                                                                                                                                                                                                                                                                                                                  |
+| Logging        | `pino`, `pino-http`, `pino-pretty` (dev)                                                                 | Structured JSON logs.                                                                                                                                                                                                                                                                                                                                                                      |
+| Security       | `helmet`, `cors`, `express-rate-limit`                                                                   |                                                                                                                                                                                                                                                                                                                                                                                            |
+| Perf           | `compression`                                                                                            |                                                                                                                                                                                                                                                                                                                                                                                            |
+| Auth (future)  | `jsonwebtoken`, `bcryptjs`                                                                               | `bcryptjs` (pure JS) because npm install-script policy blocks native `bcrypt`.                                                                                                                                                                                                                                                                                                             |
+| Testing        | `vitest`, `supertest`                                                                                    | Vitest supports ESM natively.                                                                                                                                                                                                                                                                                                                                                              |
+| Lint/format    | `eslint` (flat config), `@eslint/js`, `eslint-plugin-n`, `globals`, `eslint-config-prettier`, `prettier` |                                                                                                                                                                                                                                                                                                                                                                                            |
+| Git hooks      | `husky`, `lint-staged`                                                                                   |                                                                                                                                                                                                                                                                                                                                                                                            |
+| Dev runner     | `nodemon`                                                                                                |                                                                                                                                                                                                                                                                                                                                                                                            |
 
 Don't add other libraries for anything this stack already covers. If a new library is needed,
 explain why in the commit and add it to this table.
@@ -136,9 +395,10 @@ server/
 ├── prisma.config.js              # Prisma CLI config; builds the DB URL from src/config (JS, never .ts)
 ├── .env.example                  # every env var, with safe placeholder values
 ├── CLAUDE.md, README.md
-└── tooling: package.json, eslint.config.js, .prettierrc.json, vitest.config.js, nodemon.json,
+└── tooling: package.json, jsconfig.json, eslint.config.js, .prettierrc.json, vitest.config.js, nodemon.json,
              .editorconfig, .nvmrc, .gitignore, .dockerignore, Dockerfile, docker-compose.yml,
-             .husky/, .github/workflows/ci.yml
+             .husky/
+(repo root) .github/workflows/ci.yml   # GitHub only reads workflows from the root
 ```
 
 ### Import aliases
@@ -183,13 +443,13 @@ Optional files, added only when needed: `course.events.js`, `course.jobs.js`, `c
 
 ### 5.1 Layer responsibilities
 
-| Layer          | May do                                                              | Must NOT do                                       |
-| -------------- | ------------------------------------------------------------------- | ------------------------------------------------- |
-| **Routes**     | Map path + method → middleware chain → controller handler          | Contain logic                                     |
-| **Controller** | Read `req.validated.*` / `req.user`, call **one** service method, respond via `ApiResponse` | Query DB, apply business rules, try/catch, read `req.body`/`req.query` directly |
-| **Service**    | Business rules, orchestration, transactions, throw `ApiError`     | Touch `req`/`res`, call Prisma Client directly, import another module's internals |
-| **Repository** | All Prisma Client calls (and any `$queryRaw`) for its model         | Business rules, throw HTTP errors                 |
-| **Module**     | Instantiate repository → service → controller → router; expose `path`, `router`, `service`, `repository` | Logic                                             |
+| Layer          | May do                                                                                                   | Must NOT do                                                                       |
+| -------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| **Routes**     | Map path + method → middleware chain → controller handler                                                | Contain logic                                                                     |
+| **Controller** | Read `req.validated.*` / `req.user`, call **one** service method, respond via `ApiResponse`              | Query DB, apply business rules, try/catch, read `req.body`/`req.query` directly   |
+| **Service**    | Business rules, orchestration, transactions, throw `ApiError`                                            | Touch `req`/`res`, call Prisma Client directly, import another module's internals |
+| **Repository** | All Prisma Client calls (and any `$queryRaw`) for its model                                              | Business rules, throw HTTP errors                                                 |
+| **Module**     | Instantiate repository → service → controller → router; expose `path`, `router`, `service`, `repository` | Logic                                                                             |
 
 Dependencies go **one way**: routes → controller → service → repository → database.
 
@@ -283,14 +543,14 @@ third module or into `common/services`.
 
 ## 6. Common layer (`src/common/`)
 
-| Folder         | What goes here                                                         | Form                                     | Examples                                          |
-| -------------- | ---------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------- |
-| `base/`        | Abstract building blocks that modules extend                          | Classes                                  | `BaseRepository`                                  |
-| `constants/`   | Shared constant values, all `Object.freeze`d, re-exported by `index.js` | `*.constants.js`                        | `HTTP_STATUS`, `ERROR_CODES`, `ROLES`, `PAGINATION`, `SORT_ORDER`, `REQUEST_ID_HEADER` |
-| `helpers/`     | **Pure** functions with no I/O and no state                           | `*.helper.js`, named exports             | `getPaginationParams`, `buildPaginationMeta`, `pick`, `omit` |
-| `services/`    | Shared, **stateful/configured** capabilities used by many modules     | `*.service.js` — export the **class** (named) and a **default singleton** | `TokenService`, `HashService`, later `MailService`, `StorageService`, `CacheService` |
-| `middlewares/` | Cross-cutting Express middleware, re-exported by `index.js`           | `*.middleware.js`                        | `requestId`, `validate`, `authenticate`, `authorize`, rate limiters, `notFound`, `errorHandler` |
-| `utils/`       | Core primitives every layer uses                                       | Classes / singletons                     | `ApiError`, `ApiResponse`, `logger`               |
+| Folder         | What goes here                                                          | Form                                                                      | Examples                                                                                        |
+| -------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `base/`        | Abstract building blocks that modules extend                            | Classes                                                                   | `BaseRepository`                                                                                |
+| `constants/`   | Shared constant values, all `Object.freeze`d, re-exported by `index.js` | `*.constants.js`                                                          | `HTTP_STATUS`, `ERROR_CODES`, `ROLES`, `PAGINATION`, `SORT_ORDER`, `REQUEST_ID_HEADER`          |
+| `helpers/`     | **Pure** functions with no I/O and no state                             | `*.helper.js`, named exports                                              | `getPaginationParams`, `buildPaginationMeta`, `pick`, `omit`                                    |
+| `services/`    | Shared, **stateful/configured** capabilities used by many modules       | `*.service.js` — export the **class** (named) and a **default singleton** | `TokenService`, `HashService`, later `MailService`, `StorageService`, `CacheService`            |
+| `middlewares/` | Cross-cutting Express middleware, re-exported by `index.js`             | `*.middleware.js`                                                         | `requestId`, `validate`, `authenticate`, `authorize`, rate limiters, `notFound`, `errorHandler` |
+| `utils/`       | Core primitives every layer uses                                        | Classes / singletons                                                      | `ApiError`, `ApiResponse`, `logger`                                                             |
 
 Rules:
 
@@ -303,7 +563,7 @@ Rules:
 ### 6.1 BaseRepository contract
 
 ```
-constructor(modelName, { softDelete = false, select })
+constructor(modelName, { softDelete = false, select, database = <shared instance> })
 model(tx?)                  -> Prisma model delegate: (tx ?? database.client)[modelName]
 scope(where = {})           -> adds { deletedAt: null } when softDelete
 findById(id, tx?)
@@ -312,8 +572,13 @@ findAndCount({ where, limit, offset, orderBy }, tx?) -> { rows, total }  (findMa
 create(data, tx?)           -> returns the created record (using `select`)
 updateById(id, data, tx?)   -> returns the updated record, or null if missing / soft-deleted
 deleteById(id, tx?)         -> soft delete (sets deletedAt) or hard delete; returns boolean
-exists(where, tx?)
+exists(where, tx?)          -> boolean
 ```
+
+`modelName` is the Prisma Client delegate name (camelCase, e.g. `'course'`). `select` is
+required (non-empty) and `database` is only overridden in tests. A missing `orderBy` in
+`findAndCount` means `[{ createdAt: 'desc' }, { id: 'desc' }]`. "Not found" is `null`/`false`,
+never an error.
 
 Repositories accept and return **camelCase**. Columns are **snake_case**. Prisma handles the
 mapping in `schema.prisma` (`@map` / `@@map`, §9), so no manual row mapping is needed. `select`
@@ -324,9 +589,11 @@ Never read soft-deleted rows outside `scope()`.
 ### 6.2 ApiError
 
 `class ApiError extends Error` with `statusCode`, `code` (from `ERROR_CODES`), optional `details`,
-optional `cause` (logged, never sent), `isOperational = true`. Static factories:
+optional `cause` (native `Error` cause; logged, never sent), `isOperational = true`. Constructor:
+`new ApiError(statusCode, message, { code, details, cause, isOperational })`. Static factories:
 `badRequest`, `validation(details)`, `unauthorized(msg, code)`, `forbidden`, `notFound`, `conflict`,
-`internal(msg, cause)`.
+`internal(msg, cause)`. `internal` sets `isOperational = false` (an unexpected failure, not an
+expected client error).
 
 ### 6.3 ApiResponse
 
@@ -339,18 +606,18 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
 
 ### Naming
 
-| Thing                    | Convention                         | Example                          |
-| ------------------------ | ---------------------------------- | -------------------------------- |
-| Module folder            | camelCase singular                 | `course/`, `courseSection/`      |
-| Module files             | `<module>.<role>.js`               | `course.service.js`              |
-| Common files             | `<name>.<role>.js`                 | `pagination.helper.js`, `auth.middleware.js` |
-| Class files in utils/base | PascalCase                        | `ApiError.js`, `BaseRepository.js` |
-| Prisma models            | PascalCase singular, `@@map` to plural snake_case table | `model Course { … @@map("courses") }` |
-| Classes                  | PascalCase + role suffix           | `CourseService`, `CourseRepository` |
-| Functions / variables    | camelCase                          | `getPaginationParams`            |
-| Constants                | UPPER_SNAKE_CASE, `Object.freeze`  | `COURSE_MESSAGES`                |
-| joi schemas              | camelCase + part suffix            | `createCourseBody`, `courseIdParams`, `listCoursesQuery` |
-| Private class members    | native `#private`                  | `#client`                        |
+| Thing                     | Convention                                              | Example                                                  |
+| ------------------------- | ------------------------------------------------------- | -------------------------------------------------------- |
+| Module folder             | camelCase singular                                      | `course/`, `courseSection/`                              |
+| Module files              | `<module>.<role>.js`                                    | `course.service.js`                                      |
+| Common files              | `<name>.<role>.js`                                      | `pagination.helper.js`, `auth.middleware.js`             |
+| Class files in utils/base | PascalCase                                              | `ApiError.js`, `BaseRepository.js`                       |
+| Prisma models             | PascalCase singular, `@@map` to plural snake_case table | `model Course { … @@map("courses") }`                    |
+| Classes                   | PascalCase + role suffix                                | `CourseService`, `CourseRepository`                      |
+| Functions / variables     | camelCase                                               | `getPaginationParams`                                    |
+| Constants                 | UPPER_SNAKE_CASE, `Object.freeze`                       | `COURSE_MESSAGES`                                        |
+| joi schemas               | camelCase + part suffix                                 | `createCourseBody`, `courseIdParams`, `listCoursesQuery` |
+| Private class members     | native `#private`                                       | `#client`                                                |
 
 ### General
 
@@ -371,14 +638,22 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
 ## 8. Cross-cutting behaviour standards
 
 ### 8.1 Configuration
+
 - `src/config/index.js` is the **only** file that reads `process.env`. It validates with joi.
   On failure it writes a readable error to stderr and runs `process.exit(1)`. It exports a
   frozen, grouped object (`config.db.host`, `config.auth.accessSecret`, …) plus
   `isProduction` / `isTest`.
 - Every new env var is added to the joi schema **and** to `.env.example` in the same commit.
+- Env vars already set in the shell win over `.env` (dotenv never overrides). The schema uses
+  `.unknown(true)` because `process.env` holds unrelated variables; only declared keys are
+  copied into `config`.
+- `process.exit(1)` is allowed in exactly two places: here, and the forced-exit timer in
+  `Server#shutdown` (§8.6). Each carries an inline `eslint-disable-next-line n/no-process-exit`
+  with the reason. Everywhere else, set `process.exitCode` and let the event loop drain.
 - Secrets have no defaults. JWT secrets must be at least 32 characters.
 
 ### 8.2 Error handling
+
 - One global `errorHandler` middleware (registered last) plus a `notFound` middleware before it.
 - It turns every error into an `ApiError`:
   - `ApiError` → as is
@@ -389,23 +664,27 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
   - `PrismaClientValidationError` is a programming error → masked 500
   - body-parser `entity.parse.failed` → 400 "Malformed JSON body", `entity.too.large` → 413
   - anything else → masked 500 (`INTERNAL_ERROR`). The original error is kept as `cause`.
-- The stack trace is included in the response **only** for 5xx errors outside production.
+- The stack trace (of `cause` when there is one) is included in the response as
+  `error.stack` **only** for 5xx errors outside production.
 - Do not log the error a second time. Set `res.err` so pino-http writes it on the single
   per-request log line.
 - `process.on('unhandledRejection' | 'uncaughtException')` logs at `fatal` level, then shuts
   down gracefully with exit code 1.
 
 ### 8.3 Response envelope
+
 ```json
 // success
 { "success": true, "message": "Courses fetched successfully", "data": [], "meta": { "page": 1, "limit": 20, "total": 0, "totalPages": 0, "hasNextPage": false, "hasPrevPage": false } }
 // error
 { "success": false, "error": { "code": "VALIDATION_ERROR", "message": "Validation failed", "details": [{ "location": "body", "field": "email", "message": "Invalid email" }] }, "requestId": "uuid" }
 ```
+
 `error.code` values are stable and machine-readable (from `ERROR_CODES`). Clients branch on
 `code`, never on `message`.
 
 ### 8.4 Validation
+
 - Every route that takes input uses `validate({ params, query, body })` with joi schemas from
   `<module>.validation.js`.
 - Validated and coerced values go on `req.validated.{params,query,body}`. Controllers read
@@ -417,6 +696,7 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
   client fields like `role`, `id`, `createdAt`.
 
 ### 8.5 Logging
+
 - pino JSON logs with `level`, ISO `time`, `service`, `env` on every line. Use `pino-pretty`
   only in dev.
 - `requestId` middleware: reuse an incoming `X-Request-Id` if it matches `^[\w-]{1,128}$`,
@@ -427,12 +707,16 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
 - Logging is `silent` when `NODE_ENV=test`.
 
 ### 8.6 App & server bootstrap
-- `class App`: private `#registerSecurity → #registerParsers → #registerLogging →
-  #registerRoutes → #registerErrorHandling`. Exposes `this.app`. No listen, no DB connect.
+
+- `class App`: private `#registerLogging → #registerSecurity → #registerParsers →
+#registerRoutes → #registerErrorHandling`. Logging is first so requests rejected by a parser
+  still get a request id and a log line. Exposes `this.app`. No listen, no DB connect.
 - `class Server`: `start()` connects the DB (`database.connect()` → `$connect()`), then listens.
   `shutdown(signal)` is idempotent: it stops accepting connections, disconnects Prisma
   (`$disconnect()`), and force-exits after `SHUTDOWN_TIMEOUT_MS`
-  (10s, timer `unref()`'d). Handles SIGINT and SIGTERM.
+  (10s, timer `unref()`'d). Handles SIGINT and SIGTERM. A clean shutdown sets
+  `process.exitCode` instead of calling `process.exit()`, so pending log writes flush. A failed
+  `start()` (e.g. port in use) logs `fatal` and shuts down with exit code 1.
 - Set `keepAliveTimeout = 65s` and `headersTimeout = 66s`, slightly above typical load-balancer
   idle timeouts.
 
@@ -478,9 +762,9 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
   `$queryRawUnsafe`/`$executeRawUnsafe` with user input.
 - Seeds live in `prisma/seed.js` and run with `npm run db:seed`. They are for dev and test only
   and idempotent (use `upsert`).
-- Connection settings come from config: `DATABASE_URL` (or one built from `DB_*` parts in
-  `src/config`), pool size `DB_POOL_MAX`, and SSL `DB_SSL`. Pass them to the driver adapter, or
-  as URL params, whichever the installed Prisma version uses.
+- Connection settings come from config: `DATABASE_URL`, pool size `DB_POOL_MAX`, and SSL
+  `DB_SSL`. `class Database` passes them to the `PrismaPg` driver adapter; `prisma.config.js`
+  gives the CLI `config.db.url`. Nothing else builds a PrismaClient or reads the URL.
 
 ---
 
@@ -498,15 +782,16 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
 - Lists use offset pagination: `?page=1&limit=20` (default 20, max 100), `?sortBy=createdAt&sortOrder=desc`,
   `?search=`, plus filters by field. Responses include `meta` (see §8.3).
 - Self-service routes use `/me` (e.g. `/users/me`) and are declared **before** `/:id` routes.
-- IDs in paths are UUIDs, validated with `z.uuid()`.
+- IDs in paths are UUIDs, validated with `Joi.string().uuid()`.
 
 ---
 
 ## 11. Security standards
 
 - `helmet()`, `app.disable('x-powered-by')`, `trust proxy = 1` (behind a single LB/proxy).
-- CORS uses an allowlist from `CORS_ORIGINS` (comma-separated). An empty list means CORS is off.
-  Never use `*` together with credentials.
+- CORS uses an allowlist from `CORS_ORIGINS` (comma-separated exact origins). An empty list
+  means CORS is off. `*` is rejected by config. Credentials are not enabled (auth uses Bearer
+  tokens, not cookies). `X-Request-Id` is exposed to browser clients.
 - Body limit is `1mb` for JSON and urlencoded bodies.
 - A global API rate limiter applies (`RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`), plus a
   **stricter limiter on credential endpoints**. Limiters are skipped in tests. Use the standard
@@ -538,13 +823,16 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
 - `npm run lint` (and `npm test`, once tests exist) must pass before a commit.
 
 ### 12.1 Standard npm scripts
+
 ```
 start, dev, lint, lint:fix, format, format:check, test, test:watch, test:coverage,
 db:generate (prisma generate), db:migrate (prisma migrate dev),
 db:migrate:create (prisma migrate dev --create-only), db:migrate:deploy (prisma migrate deploy),
 db:reset (prisma migrate reset), db:seed (prisma db seed), db:studio (prisma studio),
-postinstall (prisma generate), prepare (husky)
+postinstall (prisma generate), prepare (cd .. && husky server/.husky || true — the git root is
+the parent folder, so hooks live in server/.husky; `|| true` keeps installs without husky/git working)
 ```
+
 Prisma Migrate has no `down` migrations. To undo a change locally, use `db:reset`. In shared
 environments, add a new migration that reverses it.
 
@@ -554,42 +842,42 @@ environments, add a new migration that reverses it.
 
 Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when done.
 
-- [ ] **1. Project init**: `package.json` (`"type": "module"`, `engines`, `imports` aliases,
+- [x] **1. Project init**: `package.json` (`"type": "module"`, `engines`, `imports` aliases,
       `private: true`), `.nvmrc`, `.editorconfig`, `.gitignore`.
-- [ ] **2. Lint & format**: ESLint flat config (`@eslint/js` recommended, `eslint-plugin-n`
-      flat/recommended-module, `globals.node`, `eslint-config-prettier`). Rules: `no-console:
-      error`, `no-unused-vars` with `argsIgnorePattern: '^_'`, `prefer-const`, `eqeqeq`, `no-var`,
+- [x] **2. Lint & format**: ESLint flat config (`@eslint/js` recommended, `eslint-plugin-n`
+      flat/recommended-module, `globals.node`, `eslint-config-prettier`). Rules:
+      `no-console: error`, `no-unused-vars` with `argsIgnorePattern: '^_'`, `prefer-const`, `eqeqeq`, `no-var`,
       `object-shorthand`. Prettier config + ignore file.
-- [ ] **3. Config**: `dotenv` + joi-validated `src/config/index.js`, `.env.example` (§8.1).
-- [ ] **4. Logger**: `common/utils/logger.js` (pino with redaction, §8.5).
-- [ ] **5. Core utils & constants**: `ApiError`, `ApiResponse`, `constants/` (HTTP_STATUS,
+- [x] **3. Config**: `dotenv` + joi-validated `src/config/index.js`, `.env.example` (§8.1).
+- [x] **4. Logger**: `common/utils/logger.js` (pino with redaction, §8.5).
+- [x] **5. Core utils & constants**: `ApiError`, `ApiResponse`, `constants/` (HTTP_STATUS,
       ERROR_CODES, app constants) with barrel `index.js`.
-- [ ] **6. App & server bootstrap**: `class App`, `class Server` with graceful shutdown,
-      `nodemon.json` (`node src/server.js | pino-pretty`), `dev`/`start` scripts (§8.6).
-- [ ] **7. Core middlewares**: `requestId`, pino-http, `notFound`, `errorHandler` (§8.2),
+- [x] **6. App & server bootstrap**: `class App`, `class Server` with graceful shutdown,
+      `nodemon.json`, `dev` (`nodemon | pino-pretty`)/`start` scripts (§8.6).
+- [x] **7. Core middlewares**: `requestId`, pino-http, `notFound`, `errorHandler` (§8.2),
       helmet, cors, compression, body limits.
-- [ ] **8. Database**: `prisma` + `@prisma/client` (+ driver adapter if required),
+- [x] **8. Database**: `prisma` + `@prisma/client` (+ driver adapter if required),
       `prisma/schema.prisma` (datasource + JS generator, no models yet), `prisma.config.js`,
       `class Database`, `db:*` + `postinstall` scripts, generated client in `.gitignore`,
       `docker-compose.yml` with Postgres (healthcheck, named volume). First check the current
       Prisma docs for the plain-JS + ESM setup (generator, config file, adapter).
-- [ ] **9. Base layer**: `BaseRepository` (§6.1), `helpers/object.helper.js` (`pick`, `omit`),
+- [x] **9. Base layer**: `BaseRepository` (§6.1), `helpers/object.helper.js` (`pick`, `omit`),
       `helpers/pagination.helper.js`, `PAGINATION`/`SORT_ORDER` constants.
-- [ ] **10. Validation middleware**: joi-based `validate()` writing to `req.validated` (§8.4).
-- [ ] **11. Module registry + health module**: `modules/index.js` (`rootModules`/`apiModules`),
+- [x] **10. Validation middleware**: joi-based `validate()` writing to `req.validated` (§8.4).
+- [x] **11. Module registry + health module**: `modules/index.js` (`rootModules`/`apiModules`),
       `modules/health/` with `/health` (liveness) and `/health/ready` (DB check, 503 when down).
-- [ ] **12. Rate limiting**: global API limiter + `authRateLimiter` preset (§11).
-- [ ] **13. Testing** _(only when the developer asks for it)_: Vitest config,
+- [x] **12. Rate limiting**: global API limiter + `authRateLimiter` preset (§11).
+- [x] **13. Testing** _(only when the developer asks for it)_: Vitest config,
       `tests/setup.js`, first unit test (helpers) and integration tests (health, 404, malformed
       JSON, request id).
-- [ ] **14. Git hooks**: husky + lint-staged (`*.js` → eslint --fix + prettier; json/md/yml →
+- [x] **14. Git hooks**: husky + lint-staged (`*.js` → eslint --fix + prettier; json/md/yml →
       prettier).
-- [ ] **15. Docker**: multi-stage `Dockerfile` (node alpine, `npm ci --omit=dev`, non-root `node`
+- [x] **15. Docker**: multi-stage `Dockerfile` (node alpine, `npm ci --omit=dev`, non-root `node`
       user, `tini`, HEALTHCHECK on `/health`), `.dockerignore`, `api` service in compose under a
       `full` profile.
-- [ ] **16. CI**: `.github/workflows/ci.yml` — `npm ci`, lint, format:check, test (and
+- [x] **16. CI**: `.github/workflows/ci.yml` — `npm ci`, lint, format:check, test (and
       `npm audit --audit-level=high`).
-- [ ] **17. README**: quick start, scripts table, API table, link to this file.
+- [x] **17. README**: quick start, scripts table, API table, link to this file.
 
 Later / optional infra (add when needed): OpenAPI/Swagger docs, request timeout middleware,
 caching (Redis) as `common/services/cache.service.js`, background jobs/queue, email service,
@@ -602,21 +890,23 @@ file storage service, metrics (`/metrics`, Prometheus), tracing (OpenTelemetry).
 These are **not** to be built until requested. When they are, follow §5 and the specifics below.
 
 ### 14.1 `user` module
+
 - Model `User` → table `users`: `id`, `firstName`, `lastName`, `email`, `passwordHash`, `role`
   (Prisma `enum Role { admin instructor student }`, default `student`), `isActive` (default
   true), `lastLoginAt`, timestamps, `deletedAt`. Partial unique index on `LOWER(email) WHERE
-  deleted_at IS NULL`, hand-written in the migration SQL (§9).
+deleted_at IS NULL`, hand-written in the migration SQL (§9).
 - `ROLES` / `ROLE_VALUES` in `common/constants/roles.constants.js`, matching the Prisma enum.
 - `USER_PUBLIC_SELECT` excludes `passwordHash`. `UserRepository` adds `findByEmail`,
   `findByEmailWithPassword` (internal use only), `emailExists`, `touchLastLogin`, and `list`
   with case-insensitive search over name and email (`contains` + `mode: 'insensitive'`).
-- Email schema: `z.string().trim().toLowerCase().pipe(z.email().max(255))`. Password schema: 8–72
+- Email schema: `Joi.string().trim().lowercase().email().max(255)`. Password schema: 8–72
   chars (bcrypt limit), lowercase + uppercase + digit.
 - Routes: `GET/PATCH /users/me` (any authenticated user; can change only their name), plus
   admin-only `GET /users`, `POST /users`, `GET/PATCH/DELETE /users/:id` (soft delete).
 - A seed creates a dev admin.
 
 ### 14.2 `auth` module
+
 - Depends on `userModule` through the registry (`new AuthModule({ userModule })`).
 - Shared `common/services/token.service.js` (`TokenService`): separate access and refresh
   secrets and expiries from config, a `type` claim (`access`/`refresh`) checked on verify, issuer
@@ -637,6 +927,7 @@ These are **not** to be built until requested. When they are, follow §5 and the
   and revoked, plus logout.
 
 ### 14.3 LMS domain modules (expected)
+
 `course`, `courseSection`/`lesson`, `enrollment`, `progress`, `assessment`/`quiz`,
 `submission`, `certificate`, `category`, `review`, `payment` (if needed). Each follows §5, with
 ownership and role checks in the **service** (e.g. only the course's instructor or an admin may
@@ -646,6 +937,8 @@ edit it).
 
 ## 15. Git & commits
 
+- **Claude never runs `git commit` or `git push`** (see §0). At the end of a task, Claude
+  suggests the commit message and the developer commits and pushes.
 - Branch per feature (`feat/<name>`, `chore/<name>`). Never commit directly to `main`.
 - **Conventional Commits**: `feat:`, `fix:`, `chore:`, `refactor:`, `test:`, `docs:`, `ci:`,
   e.g. `chore: add eslint and prettier setup`.

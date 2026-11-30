@@ -1,0 +1,134 @@
+# LMS Server
+
+REST API for the LMS, built with Express 5, PostgreSQL and Prisma (plain JavaScript, ESM).
+
+The standards, folder structure, module pattern and roadmap live in [CLAUDE.md](CLAUDE.md).
+Read it before adding code.
+
+## Requirements
+
+- Node.js 24 (see `.nvmrc`; `engines` allows `>=20.11`)
+- Docker with Compose, for the local PostgreSQL
+
+## Quick start
+
+```bash
+cd server
+nvm use                     # Node version from .nvmrc
+cp .env.example .env        # must exist before npm install (postinstall loads the config)
+npm install                 # also runs `prisma generate`
+docker compose up -d        # PostgreSQL 18 on localhost:5432
+npm run db:migrate          # apply migrations (none exist yet)
+npm run dev                 # http://localhost:3000, restarts on change, pretty logs
+```
+
+Check it works:
+
+```bash
+curl http://localhost:3000/health        # liveness
+curl http://localhost:3000/health/ready  # readiness (checks the database)
+```
+
+### Run everything in Docker
+
+```bash
+docker compose --profile full up -d --build   # postgres + migrate (one-shot) + api on :3000
+docker compose --profile full down            # stop (add -v to delete the database volume)
+```
+
+## Environment variables
+
+Every variable is listed with a safe placeholder in [.env.example](.env.example) and validated
+at startup by `src/config/index.js`; the process exits with a readable error when one is invalid.
+Variables already set in the shell win over `.env`.
+
+| Variable               | Default       | Description                                           |
+| ---------------------- | ------------- | ----------------------------------------------------- |
+| `NODE_ENV`             | `development` | `development`, `production` or `test`                 |
+| `PORT`                 | `3000`        | HTTP port                                             |
+| `API_PREFIX`           | `/api/v1`     | Prefix for versioned API routes                       |
+| `LOG_LEVEL`            | `info`        | pino level, or `silent`                               |
+| `CORS_ORIGINS`         | _(empty)_     | Comma-separated allowed origins; empty turns CORS off |
+| `DATABASE_URL`         | _(required)_  | PostgreSQL connection string                          |
+| `DB_POOL_MAX`          | `10`          | Max connections in the pool (1-100)                   |
+| `DB_SSL`               | `false`       | `true` for TLS with certificate verification          |
+| `RATE_LIMIT_WINDOW_MS` | `900000`      | Global API rate-limit window in ms (15 min)           |
+| `RATE_LIMIT_MAX`       | `300`         | Requests per window per client IP                     |
+
+## Scripts
+
+| Script                      | What it does                                              |
+| --------------------------- | --------------------------------------------------------- |
+| `npm start`                 | Run the server (`node src/server.js`)                     |
+| `npm run dev`               | Run with nodemon and `pino-pretty` logs                   |
+| `npm run lint`              | ESLint                                                    |
+| `npm run lint:fix`          | ESLint with auto-fix                                      |
+| `npm run format`            | Format every file with Prettier                           |
+| `npm run format:check`      | Check formatting (used by CI)                             |
+| `npm test`                  | Run the tests once (Vitest)                               |
+| `npm run test:watch`        | Run the tests in watch mode                               |
+| `npm run test:coverage`     | Run the tests with a coverage report in `coverage/`       |
+| `npm run db:generate`       | Generate the Prisma client into `src/generated/prisma/`   |
+| `npm run db:migrate`        | Create and apply a migration from schema changes (dev)    |
+| `npm run db:migrate:create` | Create a migration without applying it                    |
+| `npm run db:migrate:deploy` | Apply pending migrations (production / CI)                |
+| `npm run db:reset`          | Drop the database and re-apply every migration (dev only) |
+| `npm run db:studio`         | Open Prisma Studio                                        |
+
+Prisma 7's `migrate dev` and `migrate reset` don't regenerate the client: run
+`npm run db:generate` after them.
+
+## API
+
+Infrastructure endpoints are mounted at the root. Domain endpoints go under `API_PREFIX`
+(`/api/v1`) and are rate limited per client IP.
+
+| Method | Path            | Description                                                  |
+| ------ | --------------- | ------------------------------------------------------------ |
+| `GET`  | `/health`       | Liveness: 200 while the process is up. Checks no dependency  |
+| `GET`  | `/health/ready` | Readiness: 200 when the database answers, 503 when it's down |
+
+No domain endpoints exist yet; the `user` and `auth` modules come next (CLAUDE.md §14).
+
+Every response uses the same envelope, and every response carries an `X-Request-Id` header
+(an incoming valid one is reused):
+
+```json
+{
+  "success": true,
+  "message": "Service is alive",
+  "data": { "status": "ok", "uptime": 12.3, "timestamp": "2026-12-01T10:00:00.000Z" }
+}
+```
+
+```json
+{
+  "success": false,
+  "error": { "code": "NOT_FOUND", "message": "Route GET /nope not found" },
+  "requestId": "…"
+}
+```
+
+Clients should branch on `error.code`, never on `message`. See CLAUDE.md §8.3 and §10.
+
+## Project layout
+
+```
+src/
+├── server.js      # process entry: connect DB, listen, graceful shutdown
+├── app.js         # builds the express app (no side effects; used by tests)
+├── config/        # the only place that reads process.env
+├── database/      # Prisma client singleton
+├── common/        # shared base classes, constants, helpers, middlewares, utils
+└── modules/       # one folder per domain + the module registry (index.js)
+prisma/            # schema.prisma and migrations
+tests/             # unit/ and integration/ (Vitest + Supertest)
+```
+
+## Development workflow
+
+- A husky pre-commit hook runs ESLint and Prettier on staged files.
+- CI (`.github/workflows/ci.yml` at the repo root) runs lint, format check, tests and
+  `npm audit --audit-level=high` on every push to `main` and every pull request touching
+  `server/`.
+- Commits follow Conventional Commits (CLAUDE.md §15).
