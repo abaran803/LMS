@@ -68,19 +68,24 @@ shutdown, signal and fatal-error handlers; DB connect/disconnect is added in ite
 `nodemon.json`, `start`/`dev` scripts. §13 item 7 (core middlewares) done: `requestId`,
 `requestLogger` (pino-http), `notFound`, `errorHandler` in `src/common/middlewares/`, plus
 helmet, the `CORS_ORIGINS` allowlist, compression and 1mb body limits wired into `App`. With no
-routes yet every request gets the standard 404 envelope. Next step: §13 item 8.
+routes yet every request gets the standard 404 envelope. §13 item 8 (database) done: Prisma 7
+(`prisma-client-js` generator → `src/generated/prisma/`, git-ignored), `@prisma/adapter-pg`
+driver adapter, `prisma/schema.prisma` (datasource + generator, no models yet),
+`prisma.config.js`, `class Database` in `src/database/index.js` (connected by `Server#start`
+before listening, disconnected on shutdown after the HTTP server closes), `db:*` + `postinstall`
+scripts, `docker-compose.yml` with Postgres 18. Next step: §13 item 9.
 
 **Installed dependencies** (runtime / dev):
 
-- runtime: `compression` 1, `cors` 2, `dotenv` 18, `express` 5, `helmet` 8, `joi` 18, `pino` 10,
-  `pino-http` 11
+- runtime: `@prisma/adapter-pg` 7, `@prisma/client` 7, `compression` 1, `cors` 2, `dotenv` 18,
+  `express` 5, `helmet` 8, `joi` 18, `pg` 8, `pino` 10, `pino-http` 11
 - dev: `eslint` 10, `@eslint/js` 10, `eslint-plugin-n` 18, `globals` 17, `eslint-config-prettier`
-  10, `prettier` 3, `nodemon` 3, `pino-pretty` 13
+  10, `prettier` 3, `nodemon` 3, `pino-pretty` 13, `prisma` 7 (CLI)
 
 **Config:** `import config from '#config/index.js'`, a frozen object:
 `config.env`, `config.isProduction`, `config.isTest`, `config.app.{port, apiPrefix}`,
-`config.log.level`, `config.cors.origins` (frozen array, empty = CORS off). Later steps add
-their own groups (`db`, `rateLimit`, `auth`, …)
+`config.log.level`, `config.cors.origins` (frozen array, empty = CORS off),
+`config.db.{url, poolMax, ssl}`. Later steps add their own groups (`rateLimit`, `auth`, …)
 together with their env vars.
 
 **Available shared code** (`src/common/…`, with import path):
@@ -125,6 +130,24 @@ message, data, meta })`, `ok(res, data, message?, meta?)`, `created(res, data, m
     `HEADERS_TIMEOUT_MS` (66s), `REQUEST_ID_PATTERN` (`/^[\w-]{1,128}$/`), `BODY_LIMIT`
     (`'1mb'`), `HEALTH_PATH` (`'/health'`).
 
+**Database:** `import database from '#database/index.js'`, the process-wide `Database`
+instance (the class is also a named export, `Database`, for tests or a second connection). It is
+the only place a `PrismaClient` is created.
+
+- `database.client`: the PrismaClient (`database.client.course.findMany(…)`). Repositories use it
+  through `BaseRepository` (item 9), never directly from services.
+- `connect()`: `$connect()` plus `SELECT 1`, so startup fails fast (exit 1) when the DB is
+  unreachable. Called by `Server#start`; don't call it elsewhere.
+- `isHealthy()`: `SELECT 1`, returns a boolean and never throws (for `/health/ready`).
+- `transaction(fn, options?)`: interactive `$transaction`; pass the `tx` to every repository call.
+- `disconnect()`: closes the pool. Called by `Server#shutdown`.
+- Pool (`pg` via `PrismaPg`): `max` = `DB_POOL_MAX`, TLS with certificate verification when
+  `DB_SSL=true`, 5s connection timeout, 30s idle timeout. Prisma `warn` events go to the shared
+  logger. Prisma `error` events are not logged, because failed queries are also thrown and get
+  logged once by the caller / `errorHandler`.
+- Import the generated client only as `#src/generated/prisma/index.js` (e.g. for the
+  `Prisma` namespace in JSDoc types). It is a CommonJS build; named ESM imports from it work.
+
 **Bootstrap:** `import App from '#src/app.js'`; `new App().app` is the express app with no side
 effects (use it in tests). `src/server.js` is the process entry: it instantiates `Server` and
 calls `start()` at module load, so never import it from other code.
@@ -134,11 +157,29 @@ calls `start()` at module load, so never import it from other code.
 **Env vars** (also in `.env.example`): `NODE_ENV` (`development`|`production`|`test`, default
 `development`), `PORT` (default `3000`), `API_PREFIX` (default `/api/v1`; must start with `/`,
 no trailing `/`), `LOG_LEVEL` (pino level or `silent`, default `info`), `CORS_ORIGINS`
-(comma-separated exact http(s) origins, no path/trailing `/`/`*`; default empty = CORS off)
+(comma-separated exact http(s) origins, no path/trailing `/`/`*`; default empty = CORS off),
+`DATABASE_URL` (required, `postgres://` or `postgresql://`; no default because it holds the
+password), `DB_POOL_MAX` (1-100, default `10`), `DB_SSL` (boolean, default `false`)
+
+**Local DB:** `docker compose up -d` starts `postgres:18-alpine` (user/password/db `lms`, port
+5432, `pg_isready` healthcheck, named volume `postgres-data`), matching `DATABASE_URL` in
+`.env.example`. A `.env` (copy of `.env.example`) must exist before `npm install`, because
+`postinstall` runs `prisma generate`, which loads `prisma.config.js` → `src/config`, and config
+exits when `DATABASE_URL` is missing. CI and Docker builds set `DATABASE_URL` in the environment
+instead (a placeholder is enough for `prisma generate`, it doesn't connect).
 
 **npm scripts:** `start` (`node src/server.js`), `dev` (`nodemon | pino-pretty`; nodemon
 watches `src/` and `.env`, restarts with SIGTERM so the graceful shutdown runs), `lint`
-(`eslint .`), `lint:fix`, `format` (`prettier --write .`), `format:check`
+(`eslint .`), `lint:fix`, `format` (`prettier --write .`), `format:check`, `db:generate`
+(`prisma generate`), `db:migrate` (`prisma migrate dev`), `db:migrate:create`
+(`prisma migrate dev --create-only`), `db:migrate:deploy` (`prisma migrate deploy`), `db:reset`
+(`prisma migrate reset`), `db:studio` (`prisma studio`), `postinstall` (`prisma generate`).
+Prisma 7's `migrate dev` and `migrate reset` no longer run `generate` or the seed for you: run
+`db:generate` yourself after them. `db:seed` (`prisma db seed`) is added together with
+`prisma/seed.js` and the `migrations.seed` entry in `prisma.config.js`, once the first model
+exists.
+
+**Models & migrations** (`prisma/schema.prisma`, `prisma/migrations/`): _none yet_
 
 **Editor:** repo-root `.vscode/settings.json` formats with Prettier and runs `eslint --fix` on
 save. Auto-imports use the `#` aliases from `package.json` `imports` and end in `.js`
@@ -154,6 +195,13 @@ Both are committed so every developer gets the same setup.
 - Dev runner: the `pino-pretty` pipe lives in the `dev` script (`nodemon | pino-pretty`), not in
   `nodemon.json` `exec`. With the pipe inside `exec`, nodemon runs a shell and restart signals
   hit the shell instead of node, so the graceful shutdown would be skipped.
+- Prisma generator: **`prisma-client-js`**, not the newer `prisma-client`. In Prisma 7.10 the
+  `prisma-client` generator only emits `.ts` files, which §2 forbids; `prisma-client-js` still
+  emits JavaScript. Re-check when upgrading Prisma: if `prisma-client-js` is removed and
+  `prisma-client` still can't emit JS, stop and raise it (§3).
+- `npm audit` reports a high-severity ReDoS in `effect@3.20.0`, pinned exactly by the Prisma
+  CLI's `@prisma/config` (dev-only; it parses our own `prisma.config.js`, never user input).
+  Accepted until Prisma bumps it; don't force-fix (that downgrades Prisma to 6).
 - App order: `#registerLogging` runs **first**, before security and parsers (§8.6). Express skips
   normal middleware once a parser has called `next(err)`, so with logging after the parsers a
   malformed or oversized body would get no request id and no log line.
@@ -176,20 +224,20 @@ Both are committed so every developer gets the same setup.
 
 Install each library only when its roadmap item is implemented.
 
-| Concern        | Choice                                                                                                   | Notes                                                                                                                                                                                                                                                                                                                                                 |
-| -------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| HTTP framework | `express` v5                                                                                             | v5 forwards rejected promises to the error handler — no `asyncHandler` wrapper or try/catch in controllers.                                                                                                                                                                                                                                           |
-| DB access      | `prisma` (CLI, dev) + `@prisma/client`                                                                   | ORM: `prisma/schema.prisma` is the source of truth, Prisma Migrate for migrations, Prisma Client for queries. Add the Postgres driver adapter (`@prisma/adapter-pg` + `pg`) if the installed Prisma version requires one. The generated client must be **JavaScript** (§2): if the installed version can only generate TypeScript, stop and raise it. |
-| Validation     | `joi`                                                                                                    | Env config and request validation.                                                                                                                                                                                                                                                                                                                    |
-| Config         | `dotenv` + joi schema                                                                                    | Fail fast on invalid env.                                                                                                                                                                                                                                                                                                                             |
-| Logging        | `pino`, `pino-http`, `pino-pretty` (dev)                                                                 | Structured JSON logs.                                                                                                                                                                                                                                                                                                                                 |
-| Security       | `helmet`, `cors`, `express-rate-limit`                                                                   |                                                                                                                                                                                                                                                                                                                                                       |
-| Perf           | `compression`                                                                                            |                                                                                                                                                                                                                                                                                                                                                       |
-| Auth (future)  | `jsonwebtoken`, `bcryptjs`                                                                               | `bcryptjs` (pure JS) because npm install-script policy blocks native `bcrypt`.                                                                                                                                                                                                                                                                        |
-| Testing        | `vitest`, `supertest`                                                                                    | Vitest supports ESM natively.                                                                                                                                                                                                                                                                                                                         |
-| Lint/format    | `eslint` (flat config), `@eslint/js`, `eslint-plugin-n`, `globals`, `eslint-config-prettier`, `prettier` |                                                                                                                                                                                                                                                                                                                                                       |
-| Git hooks      | `husky`, `lint-staged`                                                                                   |                                                                                                                                                                                                                                                                                                                                                       |
-| Dev runner     | `nodemon`                                                                                                |                                                                                                                                                                                                                                                                                                                                                       |
+| Concern        | Choice                                                                                                   | Notes                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| HTTP framework | `express` v5                                                                                             | v5 forwards rejected promises to the error handler — no `asyncHandler` wrapper or try/catch in controllers.                                                                                                                                                                                                                                                                                |
+| DB access      | `prisma` (CLI, dev) + `@prisma/client` + `@prisma/adapter-pg` + `pg`                                     | ORM: `prisma/schema.prisma` is the source of truth, Prisma Migrate for migrations, Prisma Client for queries. Prisma 7 requires a driver adapter, so the client talks to Postgres through `@prisma/adapter-pg` (a `pg` pool). The generated client must be **JavaScript** (§2): use the `prisma-client-js` generator; if a future version can only generate TypeScript, stop and raise it. |
+| Validation     | `joi`                                                                                                    | Env config and request validation.                                                                                                                                                                                                                                                                                                                                                         |
+| Config         | `dotenv` + joi schema                                                                                    | Fail fast on invalid env.                                                                                                                                                                                                                                                                                                                                                                  |
+| Logging        | `pino`, `pino-http`, `pino-pretty` (dev)                                                                 | Structured JSON logs.                                                                                                                                                                                                                                                                                                                                                                      |
+| Security       | `helmet`, `cors`, `express-rate-limit`                                                                   |                                                                                                                                                                                                                                                                                                                                                                                            |
+| Perf           | `compression`                                                                                            |                                                                                                                                                                                                                                                                                                                                                                                            |
+| Auth (future)  | `jsonwebtoken`, `bcryptjs`                                                                               | `bcryptjs` (pure JS) because npm install-script policy blocks native `bcrypt`.                                                                                                                                                                                                                                                                                                             |
+| Testing        | `vitest`, `supertest`                                                                                    | Vitest supports ESM natively.                                                                                                                                                                                                                                                                                                                                                              |
+| Lint/format    | `eslint` (flat config), `@eslint/js`, `eslint-plugin-n`, `globals`, `eslint-config-prettier`, `prettier` |                                                                                                                                                                                                                                                                                                                                                                                            |
+| Git hooks      | `husky`, `lint-staged`                                                                                   |                                                                                                                                                                                                                                                                                                                                                                                            |
+| Dev runner     | `nodemon`                                                                                                |                                                                                                                                                                                                                                                                                                                                                                                            |
 
 Don't add other libraries for anything this stack already covers. If a new library is needed,
 explain why in the commit and add it to this table.
@@ -589,9 +637,9 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
   `$queryRawUnsafe`/`$executeRawUnsafe` with user input.
 - Seeds live in `prisma/seed.js` and run with `npm run db:seed`. They are for dev and test only
   and idempotent (use `upsert`).
-- Connection settings come from config: `DATABASE_URL` (or one built from `DB_*` parts in
-  `src/config`), pool size `DB_POOL_MAX`, and SSL `DB_SSL`. Pass them to the driver adapter, or
-  as URL params, whichever the installed Prisma version uses.
+- Connection settings come from config: `DATABASE_URL`, pool size `DB_POOL_MAX`, and SSL
+  `DB_SSL`. `class Database` passes them to the `PrismaPg` driver adapter; `prisma.config.js`
+  gives the CLI `config.db.url`. Nothing else builds a PrismaClient or reads the URL.
 
 ---
 
@@ -682,7 +730,7 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
       `nodemon.json`, `dev` (`nodemon | pino-pretty`)/`start` scripts (§8.6).
 - [x] **7. Core middlewares**: `requestId`, pino-http, `notFound`, `errorHandler` (§8.2),
       helmet, cors, compression, body limits.
-- [ ] **8. Database**: `prisma` + `@prisma/client` (+ driver adapter if required),
+- [x] **8. Database**: `prisma` + `@prisma/client` (+ driver adapter if required),
       `prisma/schema.prisma` (datasource + JS generator, no models yet), `prisma.config.js`,
       `class Database`, `db:*` + `postinstall` scripts, generated client in `.gitignore`,
       `docker-compose.yml` with Postgres (healthcheck, named volume). First check the current
