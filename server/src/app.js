@@ -11,7 +11,13 @@ import express from 'express';
 import helmet from 'helmet';
 
 import { BODY_LIMIT, REQUEST_ID_HEADER } from '#common/constants/index.js';
-import { errorHandler, notFound, requestId, requestLogger } from '#common/middlewares/index.js';
+import {
+  apiRateLimiter,
+  errorHandler,
+  notFound,
+  requestId,
+  requestLogger,
+} from '#common/middlewares/index.js';
 import config from '#config/index.js';
 import { apiModules, rootModules } from '#modules/index.js';
 
@@ -52,6 +58,10 @@ export default class App {
         }),
       );
     }
+
+    // Only the API is throttled, never `/health`, so probes can't be rate limited (§11). It runs
+    // before the parsers, so a client over the limit costs no body parsing.
+    this.app.use(config.app.apiPrefix, apiRateLimiter);
   }
 
   #registerParsers() {

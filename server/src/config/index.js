@@ -64,6 +64,12 @@ const envSchema = Joi.object({
     }),
   DB_POOL_MAX: Joi.number().integer().min(1).max(100).default(10),
   DB_SSL: Joi.boolean().default(false),
+  RATE_LIMIT_WINDOW_MS: Joi.number()
+    .integer()
+    .min(1000)
+    .max(24 * 60 * 60 * 1000)
+    .default(15 * 60 * 1000),
+  RATE_LIMIT_MAX: Joi.number().integer().min(1).max(100_000).default(300),
 }).unknown(true); // process.env holds many unrelated variables (PATH, HOME, ...)
 
 const { value: env, error } = envSchema.validate(process.env, {
@@ -89,6 +95,7 @@ if (error) {
  * @property {{ level: string }} log
  * @property {{ origins: readonly string[] }} cors Empty means CORS is off.
  * @property {{ url: string, poolMax: number, ssl: boolean }} db
+ * @property {{ windowMs: number, max: number }} rateLimit Global API limiter (§11).
  */
 
 /** @type {Readonly<Config>} */
@@ -110,6 +117,10 @@ const config = Object.freeze({
     url: env.DATABASE_URL,
     poolMax: env.DB_POOL_MAX,
     ssl: env.DB_SSL,
+  }),
+  rateLimit: Object.freeze({
+    windowMs: env.RATE_LIMIT_WINDOW_MS,
+    max: env.RATE_LIMIT_MAX,
   }),
 });
 

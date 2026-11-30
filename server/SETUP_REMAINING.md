@@ -8,7 +8,6 @@ others, so the numbers keep matching CLAUDE.md §13. When the list is empty, set
 
 ## Steps
 
-12. **Rate limiting**: global API limiter + `authRateLimiter` preset.
 13. **Testing** _(only when asked)_: Vitest config, `tests/setup.js`, first unit test and
     integration tests.
 14. **Git hooks**: husky + lint-staged.

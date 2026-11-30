@@ -26,3 +26,11 @@ export const SHUTDOWN_TIMEOUT_MS = 10_000;
  */
 export const KEEP_ALIVE_TIMEOUT_MS = 65_000;
 export const HEADERS_TIMEOUT_MS = 66_000;
+
+/**
+ * Stricter limiter preset for credential endpoints (register, login, ...) (§11): 10 attempts
+ * per IP per 15 minutes. Not env-configurable on purpose, so a deploy can't loosen it by
+ * accident. The global API limiter is configured with `RATE_LIMIT_*` in `#config`.
+ */
+export const AUTH_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+export const AUTH_RATE_LIMIT_MAX = 10;

@@ -78,19 +78,23 @@ scripts, `docker-compose.yml` with Postgres 18. §13 item 9 (base layer) done: `
 (`getPaginationParams`, `buildPaginationMeta`), `PAGINATION`/`SORT_ORDER` constants. §13 item
 10 (validation) done: `validate()` middleware (`validate.middleware.js`, §8.4). §13 item 11
 (registry + health) done: `src/modules/index.js` and the `health` module (see **Modules**).
-Next step: §13 item 12.
+§13 item 12 (rate limiting) done: `express-rate-limit`, `rateLimiter.middleware.js`
+(`apiRateLimiter` mounted by `App` on the API prefix, `authRateLimiter` preset for credential
+routes), `RATE_LIMIT_WINDOW_MS`/`RATE_LIMIT_MAX` env vars. Next step: §13 item 13 (only when
+asked), otherwise item 14.
 
 **Installed dependencies** (runtime / dev):
 
 - runtime: `@prisma/adapter-pg` 7, `@prisma/client` 7, `compression` 1, `cors` 2, `dotenv` 18,
-  `express` 5, `helmet` 8, `joi` 18, `pg` 8, `pino` 10, `pino-http` 11
+  `express` 5, `express-rate-limit` 8, `helmet` 8, `joi` 18, `pg` 8, `pino` 10, `pino-http` 11
 - dev: `eslint` 10, `@eslint/js` 10, `eslint-plugin-n` 18, `globals` 17, `eslint-config-prettier`
   10, `prettier` 3, `nodemon` 3, `pino-pretty` 13, `prisma` 7 (CLI)
 
 **Config:** `import config from '#config/index.js'`, a frozen object:
 `config.env`, `config.isProduction`, `config.isTest`, `config.app.{port, apiPrefix}`,
 `config.log.level`, `config.cors.origins` (frozen array, empty = CORS off),
-`config.db.{url, poolMax, ssl}`. Later steps add their own groups (`rateLimit`, `auth`, …)
+`config.db.{url, poolMax, ssl}`, `config.rateLimit.{windowMs, max}` (global API limiter).
+Later steps add their own groups (`auth`, …)
 together with their env vars.
 
 **Available shared code** (`src/common/…`, with import path):
@@ -109,9 +113,11 @@ together with their env vars.
 - `ApiResponse`: `import ApiResponse from '#common/utils/ApiResponse.js'`. `send(res, { statusCode,
 message, data, meta })`, `ok(res, data, message?, meta?)`, `created(res, data, message?)`,
   `noContent(res)`. `data` defaults to `null`; `meta` is left out of the body when not given.
-- Middlewares: `import { requestId, requestLogger, notFound, errorHandler, validate } from
-'#common/middlewares/index.js'` (always import from the barrel). The first four are already
-  wired into `App`; modules don't use them directly. Modules use `validate` in their routes.
+- Middlewares: `import { requestId, requestLogger, notFound, errorHandler, validate,
+apiRateLimiter, authRateLimiter } from '#common/middlewares/index.js'` (always import from the
+  barrel). The first four and `apiRateLimiter` are already wired into `App`; modules don't use
+  them directly. Modules use `validate` (and `authRateLimiter` on credential routes) in their
+  routes.
   - `requestId`: sets `req.id` (incoming `X-Request-Id` if it matches `REQUEST_ID_PATTERN`,
     else a UUID) and echoes it in the response header.
   - `requestLogger`: pino-http on the shared logger, one line per request, level by status
@@ -130,6 +136,16 @@ true }` (labels unquoted: `email is required`), a missing `req.body` is validate
     `details[]` of `{ location, field, message }`, in `params` → `query` → `body` order). On
     success merges the coerced values into `req.validated`, so several `validate()` calls can
     be chained on one route.
+  - `apiRateLimiter` / `authRateLimiter` (`rateLimiter.middleware.js`, `express-rate-limit`):
+    keyed by `req.ip` (IPv6 grouped by /56 by the library), in-memory store (per process; needs
+    a shared store such as Redis before running several instances), skipped when
+    `NODE_ENV=test`. Over the limit they call `next()` with a 429 `ApiError` (`RATE_LIMITED`), so
+    the response is the standard envelope from `errorHandler`. Headers: IETF draft-8 `RateLimit`
+    and `RateLimit-Policy` (policy names `"api"` / `"auth"`), no legacy `X-RateLimit-*`.
+    `apiRateLimiter` uses `config.rateLimit` and is mounted by `App#registerSecurity` on
+    `config.app.apiPrefix` only (before the parsers), so `/health` is never limited.
+    `authRateLimiter` uses `AUTH_RATE_LIMIT_WINDOW_MS`/`AUTH_RATE_LIMIT_MAX` (10 per 15 min) and
+    is added per route before `validate()`; it counts on top of the global limiter.
 - Constants: `import { HTTP_STATUS, ERROR_CODES, SERVICE_NAME, REQUEST_ID_HEADER } from
 '#common/constants/index.js'` (always import from the barrel).
   - `HTTP_STATUS` (`http.constants.js`): `OK`, `CREATED`, `NO_CONTENT`, `BAD_REQUEST`,
@@ -141,7 +157,9 @@ true }` (labels unquoted: `email is required`), a missing `req.body` is validate
   - `app.constants.js`: `SERVICE_NAME` (`'lms-server'`, used by the logger), `REQUEST_ID_HEADER`
     (`'X-Request-Id'`), `SHUTDOWN_TIMEOUT_MS` (10s), `KEEP_ALIVE_TIMEOUT_MS` (65s),
     `HEADERS_TIMEOUT_MS` (66s), `REQUEST_ID_PATTERN` (`/^[\w-]{1,128}$/`), `BODY_LIMIT`
-    (`'1mb'`), `HEALTH_PATH` (`'/health'`).
+    (`'1mb'`), `HEALTH_PATH` (`'/health'`), `AUTH_RATE_LIMIT_WINDOW_MS` (15 min),
+    `AUTH_RATE_LIMIT_MAX` (10). The auth preset is a constant, not an env var, so a deploy can't
+    loosen it by accident.
   - `pagination.constants.js`: `PAGINATION` (`DEFAULT_PAGE` 1, `DEFAULT_LIMIT` 20,
     `MAX_LIMIT` 100) and `SORT_ORDER` (`ASC` `'asc'`, `DESC` `'desc'`, also Prisma's `orderBy`
     directions). Use them in list query schemas too.
@@ -203,7 +221,9 @@ calls `start()` at module load, so never import it from other code.
 no trailing `/`), `LOG_LEVEL` (pino level or `silent`, default `info`), `CORS_ORIGINS`
 (comma-separated exact http(s) origins, no path/trailing `/`/`*`; default empty = CORS off),
 `DATABASE_URL` (required, `postgres://` or `postgresql://`; no default because it holds the
-password), `DB_POOL_MAX` (1-100, default `10`), `DB_SSL` (boolean, default `false`)
+password), `DB_POOL_MAX` (1-100, default `10`), `DB_SSL` (boolean, default `false`),
+`RATE_LIMIT_WINDOW_MS` (1000 to 86400000 ms, default `900000` = 15 min), `RATE_LIMIT_MAX`
+(requests per window per IP, 1-100000, default `300`)
 
 **Local DB:** `docker compose up -d` starts `postgres:18-alpine` (user/password/db `lms`, port
 5432, `pg_isready` healthcheck, named volume `postgres-data`), matching `DATABASE_URL` in
@@ -789,7 +809,7 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
 - [x] **10. Validation middleware**: joi-based `validate()` writing to `req.validated` (§8.4).
 - [x] **11. Module registry + health module**: `modules/index.js` (`rootModules`/`apiModules`),
       `modules/health/` with `/health` (liveness) and `/health/ready` (DB check, 503 when down).
-- [ ] **12. Rate limiting**: global API limiter + `authRateLimiter` preset (§11).
+- [x] **12. Rate limiting**: global API limiter + `authRateLimiter` preset (§11).
 - [ ] **13. Testing** _(only when the developer asks for it)_: Vitest config,
       `tests/setup.js`, first unit test (helpers) and integration tests (health, 404, malformed
       JSON, request id).
