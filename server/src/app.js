@@ -13,6 +13,7 @@ import helmet from 'helmet';
 import { BODY_LIMIT, REQUEST_ID_HEADER } from '#common/constants/index.js';
 import { errorHandler, notFound, requestId, requestLogger } from '#common/middlewares/index.js';
 import config from '#config/index.js';
+import { apiModules, rootModules } from '#modules/index.js';
 
 export default class App {
   /** @type {import('express').Express} */
@@ -61,7 +62,11 @@ export default class App {
   }
 
   #registerRoutes() {
-    // Module registry (rootModules at `/`, apiModules under `config.app.apiPrefix`): §13 item 11.
+    for (const { path, router } of rootModules) this.app.use(path, router);
+
+    const apiRouter = express.Router();
+    for (const { path, router } of apiModules) apiRouter.use(path, router);
+    this.app.use(config.app.apiPrefix, apiRouter);
   }
 
   #registerErrorHandling() {

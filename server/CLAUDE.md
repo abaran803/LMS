@@ -63,7 +63,7 @@ JSON lines with `level` label, ISO `time`, `service`, `env`; redaction from §8.
 `NODE_ENV=test`). §13 item 5 (core utils & constants) done: `ApiError`, `ApiResponse` and
 `src/common/constants/` (`HTTP_STATUS`, `ERROR_CODES`, app constants, barrel `index.js`).
 §13 item 6 (app & server bootstrap) done: `src/app.js` (`class App`, the five `#register*` steps
-from §8.6; `#registerRoutes` is still a placeholder filled by item 11), `src/server.js` (`class Server`: listen, timeouts, idempotent graceful
+from §8.6), `src/server.js` (`class Server`: listen, timeouts, idempotent graceful
 shutdown, signal and fatal-error handlers; DB connect/disconnect is added in item 8),
 `nodemon.json`, `start`/`dev` scripts. §13 item 7 (core middlewares) done: `requestId`,
 `requestLogger` (pino-http), `notFound`, `errorHandler` in `src/common/middlewares/`, plus
@@ -76,8 +76,9 @@ before listening, disconnected on shutdown after the HTTP server closes), `db:*`
 scripts, `docker-compose.yml` with Postgres 18. §13 item 9 (base layer) done: `BaseRepository`
 (`src/common/base/`), `object.helper.js` (`pick`, `omit`), `pagination.helper.js`
 (`getPaginationParams`, `buildPaginationMeta`), `PAGINATION`/`SORT_ORDER` constants. §13 item
-10 (validation) done: `validate()` middleware (`validate.middleware.js`, §8.4). Next step: §13
-item 11.
+10 (validation) done: `validate()` middleware (`validate.middleware.js`, §8.4). §13 item 11
+(registry + health) done: `src/modules/index.js` and the `health` module (see **Modules**).
+Next step: §13 item 12.
 
 **Installed dependencies** (runtime / dev):
 
@@ -181,7 +182,21 @@ the only place a `PrismaClient` is created.
 effects (use it in tests). `src/server.js` is the process entry: it instantiates `Server` and
 calls `start()` at module load, so never import it from other code.
 
-**Modules** (`src/modules/…`): _none yet_
+**Modules** (`src/modules/…`):
+
+- Registry `src/modules/index.js`: creates every module once (dependency order, deps passed
+  through constructors) and exports frozen `rootModules` (mounted by `App#registerRoutes` at
+  their `path` from `/`) and `apiModules` (mounted at their `path` on one router under
+  `config.app.apiPrefix`). Add a new module there, never in `App`. Unknown paths under the
+  prefix still get the standard 404.
+- `health` (root, `HEALTH_PATH` = `/health`): no repository; `HealthService` takes `{ database }`
+  (defaults to the shared instance in `HealthModule`, override it in tests).
+  - `GET /health`: liveness, 200 `data: { status: 'ok', uptime, timestamp }`. Checks no
+    dependencies, so a DB outage never gets the container restarted.
+  - `GET /health/ready`: readiness via `database.isHealthy()`. 200
+    `data: { status: 'ok', checks: { database: 'up' } }`; when down, 503 `SERVICE_UNAVAILABLE`
+    with `error.details: { checks: { database: 'down' } }`.
+  - Constants in `health.constants.js`: `HEALTH_READY_PATH`, `HEALTH_STATUS`, `HEALTH_MESSAGES`.
 
 **Env vars** (also in `.env.example`): `NODE_ENV` (`development`|`production`|`test`, default
 `development`), `PORT` (default `3000`), `API_PREFIX` (default `/api/v1`; must start with `/`,
@@ -772,7 +787,7 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
 - [x] **9. Base layer**: `BaseRepository` (§6.1), `helpers/object.helper.js` (`pick`, `omit`),
       `helpers/pagination.helper.js`, `PAGINATION`/`SORT_ORDER` constants.
 - [x] **10. Validation middleware**: joi-based `validate()` writing to `req.validated` (§8.4).
-- [ ] **11. Module registry + health module**: `modules/index.js` (`rootModules`/`apiModules`),
+- [x] **11. Module registry + health module**: `modules/index.js` (`rootModules`/`apiModules`),
       `modules/health/` with `/health` (liveness) and `/health/ready` (DB check, 503 when down).
 - [ ] **12. Rate limiting**: global API limiter + `authRateLimiter` preset (§11).
 - [ ] **13. Testing** _(only when the developer asks for it)_: Vitest config,

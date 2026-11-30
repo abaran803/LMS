@@ -1,0 +1,16 @@
+/**
+ * Module registry (§5.2): the only place modules are instantiated and wired to each other.
+ *
+ * Create modules in dependency order and pass dependencies through constructors, e.g.
+ * `new EnrollmentModule({ courseModule, userModule })`. `App` mounts `rootModules` at `/` and
+ * `apiModules` under `config.app.apiPrefix`. Every module exposes `path` and `router`.
+ */
+import HealthModule from './health/health.module.js';
+
+const healthModule = new HealthModule();
+
+/** Mounted at the root, unversioned (infrastructure endpoints, §10). */
+export const rootModules = Object.freeze([healthModule]);
+
+/** Mounted under `API_PREFIX`. */
+export const apiModules = Object.freeze([]);
