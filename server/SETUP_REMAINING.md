@@ -8,8 +8,6 @@ others, so the numbers keep matching CLAUDE.md §13. When the list is empty, set
 
 ## Steps
 
-9. **Base layer**: `BaseRepository`, `helpers/object.helper.js` (`pick`, `omit`),
-   `helpers/pagination.helper.js`, `PAGINATION`/`SORT_ORDER` constants.
 10. **Validation middleware**: Joi `validate()` writing to `req.validated`.
 11. **Module registry + health module**: `modules/index.js` (`rootModules`/`apiModules`),
     `/health` (liveness) and `/health/ready` (DB check, 503 when down).

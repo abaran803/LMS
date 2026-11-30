@@ -73,7 +73,10 @@ routes yet every request gets the standard 404 envelope. §13 item 8 (database) 
 driver adapter, `prisma/schema.prisma` (datasource + generator, no models yet),
 `prisma.config.js`, `class Database` in `src/database/index.js` (connected by `Server#start`
 before listening, disconnected on shutdown after the HTTP server closes), `db:*` + `postinstall`
-scripts, `docker-compose.yml` with Postgres 18. Next step: §13 item 9.
+scripts, `docker-compose.yml` with Postgres 18. §13 item 9 (base layer) done: `BaseRepository`
+(`src/common/base/`), `object.helper.js` (`pick`, `omit`), `pagination.helper.js`
+(`getPaginationParams`, `buildPaginationMeta`), `PAGINATION`/`SORT_ORDER` constants. Next step:
+§13 item 10.
 
 **Installed dependencies** (runtime / dev):
 
@@ -129,13 +132,30 @@ message, data, meta })`, `ok(res, data, message?, meta?)`, `created(res, data, m
     (`'X-Request-Id'`), `SHUTDOWN_TIMEOUT_MS` (10s), `KEEP_ALIVE_TIMEOUT_MS` (65s),
     `HEADERS_TIMEOUT_MS` (66s), `REQUEST_ID_PATTERN` (`/^[\w-]{1,128}$/`), `BODY_LIMIT`
     (`'1mb'`), `HEALTH_PATH` (`'/health'`).
+  - `pagination.constants.js`: `PAGINATION` (`DEFAULT_PAGE` 1, `DEFAULT_LIMIT` 20,
+    `MAX_LIMIT` 100) and `SORT_ORDER` (`ASC` `'asc'`, `DESC` `'desc'`, also Prisma's `orderBy`
+    directions). Use them in list query schemas too.
+- Helpers (pure, named exports):
+  - `import { pick, omit } from '#common/helpers/object.helper.js'`: new object with only / all
+    but the given **own** keys; never mutate; `null`/`undefined` input gives `{}`.
+  - `import { getPaginationParams, buildPaginationMeta } from
+'#common/helpers/pagination.helper.js'`. `getPaginationParams({ page, limit })` →
+    `{ page, limit, offset }` (invalid or missing values fall back to the defaults, `limit` is
+    capped at `MAX_LIMIT`). `buildPaginationMeta({ page, limit, total })` → the §8.3 `meta`
+    (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
+- `BaseRepository`: `import BaseRepository from '#common/base/BaseRepository.js'`, extended by
+  every module repository (§6.1). Throws a `TypeError` at construction for an unknown Prisma
+  model name or a missing/empty `select`. Exposes `this.select` for subclass queries.
+  `findAndCount` defaults `orderBy` to `[{ createdAt: 'desc' }, { id: 'desc' }]` (stable offset
+  pages). `updateById` is one `update` with `{ id, deletedAt: null }` and turns `P2025` into
+  `null`; `deleteById` uses `updateMany`/`deleteMany` and returns `count > 0`.
 
 **Database:** `import database from '#database/index.js'`, the process-wide `Database`
 instance (the class is also a named export, `Database`, for tests or a second connection). It is
 the only place a `PrismaClient` is created.
 
 - `database.client`: the PrismaClient (`database.client.course.findMany(…)`). Repositories use it
-  through `BaseRepository` (item 9), never directly from services.
+  through `BaseRepository`, never directly from services.
 - `connect()`: `$connect()` plus `SELECT 1`, so startup fails fast (exit 1) when the DB is
   unreachable. Called by `Server#start`; don't call it elsewhere.
 - `isHealthy()`: `SELECT 1`, returns a boolean and never throws (for `/health/ready`).
@@ -443,7 +463,7 @@ Rules:
 ### 6.1 BaseRepository contract
 
 ```
-constructor(modelName, { softDelete = false, select })
+constructor(modelName, { softDelete = false, select, database = <shared instance> })
 model(tx?)                  -> Prisma model delegate: (tx ?? database.client)[modelName]
 scope(where = {})           -> adds { deletedAt: null } when softDelete
 findById(id, tx?)
@@ -452,8 +472,13 @@ findAndCount({ where, limit, offset, orderBy }, tx?) -> { rows, total }  (findMa
 create(data, tx?)           -> returns the created record (using `select`)
 updateById(id, data, tx?)   -> returns the updated record, or null if missing / soft-deleted
 deleteById(id, tx?)         -> soft delete (sets deletedAt) or hard delete; returns boolean
-exists(where, tx?)
+exists(where, tx?)          -> boolean
 ```
+
+`modelName` is the Prisma Client delegate name (camelCase, e.g. `'course'`). `select` is
+required (non-empty) and `database` is only overridden in tests. A missing `orderBy` in
+`findAndCount` means `[{ createdAt: 'desc' }, { id: 'desc' }]`. "Not found" is `null`/`false`,
+never an error.
 
 Repositories accept and return **camelCase**. Columns are **snake_case**. Prisma handles the
 mapping in `schema.prisma` (`@map` / `@@map`, §9), so no manual row mapping is needed. `select`
@@ -735,7 +760,7 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
       `class Database`, `db:*` + `postinstall` scripts, generated client in `.gitignore`,
       `docker-compose.yml` with Postgres (healthcheck, named volume). First check the current
       Prisma docs for the plain-JS + ESM setup (generator, config file, adapter).
-- [ ] **9. Base layer**: `BaseRepository` (§6.1), `helpers/object.helper.js` (`pick`, `omit`),
+- [x] **9. Base layer**: `BaseRepository` (§6.1), `helpers/object.helper.js` (`pick`, `omit`),
       `helpers/pagination.helper.js`, `PAGINATION`/`SORT_ORDER` constants.
 - [ ] **10. Validation middleware**: joi-based `validate()` writing to `req.validated` (§8.4).
 - [ ] **11. Module registry + health module**: `modules/index.js` (`rootModules`/`apiModules`),
