@@ -1,8 +1,14 @@
-# Local development services. Start with `docker compose up -d`, stop with `docker compose down`
-# (add `-v` to also delete the data volume).
+# Local services.
+#
+#   docker compose up -d                   Postgres only (run the API on the host with `npm run dev`)
+#   docker compose --profile full up -d --build
+#                                          Postgres + migrations + the API in a container
+#   docker compose --profile full down     stop everything (add `-v` to also delete the data volume)
 #
 # The credentials are for local development only and match DATABASE_URL in .env.example.
 name: lms
+
+x-db-url: &db-url postgresql://lms:lms@postgres:5432/lms
 
 services:
   postgres:
@@ -22,6 +28,41 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+
+  # One-shot `prisma migrate deploy`. Uses the Dockerfile's build stage, the only one with the
+  # Prisma CLI (a dev dependency).
+  migrate:
+    profiles: [full]
+    build:
+      context: .
+      target: build
+    command: ['npx', 'prisma', 'migrate', 'deploy']
+    environment:
+      DATABASE_URL: *db-url
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    profiles: [full]
+    build:
+      context: .
+      target: runtime
+    image: lms-server
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      LOG_LEVEL: info
+      DATABASE_URL: *db-url
+      DB_SSL: 'false'
+    ports:
+      - '3000:3000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   postgres-data:

@@ -8,8 +8,6 @@ others, so the numbers keep matching CLAUDE.md §13. When the list is empty, set
 
 ## Steps
 
-15. **Docker**: multi-stage `Dockerfile`, `.dockerignore`, `api` service in compose under a
-    `full` profile.
 16. **CI**: `.github/workflows/ci.yml` (`npm ci`, lint, format:check, test, `npm audit`).
 17. **README**: quick start, scripts table, API table, link to CLAUDE.md.
 

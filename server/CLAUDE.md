@@ -82,7 +82,10 @@ scripts, `docker-compose.yml` with Postgres 18. §13 item 9 (base layer) done: `
 (`apiRateLimiter` mounted by `App` on the API prefix, `authRateLimiter` preset for credential
 routes), `RATE_LIMIT_WINDOW_MS`/`RATE_LIMIT_MAX` env vars. §13 item 13 (testing) done: Vitest +
 Supertest, `vitest.config.js`, `tests/setup.js`, unit tests for the helpers and integration tests
-for health, 404, malformed JSON and the request id (see **Tests**). Next step: §13 item 14.
+for health, 404, malformed JSON and the request id (see **Tests**). §13 item 14 (git hooks)
+done: husky + lint-staged. §13 item 15 (Docker) done: multi-stage `Dockerfile`, `.dockerignore`,
+`migrate` + `api` compose services under the `full` profile (see **Docker**). Next step: §13
+item 16.
 
 **Installed dependencies** (runtime / dev):
 
@@ -233,6 +236,30 @@ password), `DB_POOL_MAX` (1-100, default `10`), `DB_SSL` (boolean, default `fals
 `postinstall` runs `prisma generate`, which loads `prisma.config.js` → `src/config`, and config
 exits when `DATABASE_URL` is missing. CI and Docker builds set `DATABASE_URL` in the environment
 instead (a placeholder is enough for `prisma generate`, it doesn't connect).
+
+**Docker** (`Dockerfile`, `.dockerignore`, `docker-compose.yml`):
+
+- `Dockerfile`, two stages on `node:24-alpine` (`NODE_VERSION` build arg, matches `.nvmrc`):
+  - `build`: `npm ci` with all deps and a placeholder `DATABASE_URL`, so `postinstall`
+    (`prisma generate`) writes `src/generated/`. Only `package*.json`, `prisma.config.js`,
+    `prisma/` and `src/config/` are copied first, so the install layer stays cached until deps
+    or the schema change.
+  - `runtime`: `npm ci --omit=dev --omit=optional --ignore-scripts` (`postinstall` needs the
+    dev-only Prisma CLI, `prepare` needs husky), then `src/` plus `src/generated/` copied from
+    `build`. `--omit=optional` is needed because `prisma` is an optional peer of
+    `@prisma/client`: the lockfile marks the CLI tree `devOptional`, which `--omit=dev` alone
+    keeps (~180MB). The only other optional runtime package is `pg-cloudflare` (Workers only).
+    `NODE_ENV=production`, `PORT=3000`, files owned by root and the process runs as the
+    `node` user, `tini` as PID 1 (forwards SIGTERM so the graceful shutdown runs),
+    `HEALTHCHECK` with busybox `wget` on `/health` (liveness only, never the DB).
+- `.dockerignore`: `node_modules`, `src/generated`, `.env*` (an image never contains a
+  `.env`; config comes from the environment), tests, tooling configs, docs, Docker files.
+- Compose: `docker compose up -d` still starts only `postgres`.
+  `docker compose --profile full up -d --build` adds `migrate` (the `build` stage running
+  `npx prisma migrate deploy`, one-shot) and `api` (the `runtime` stage, image `lms-server`,
+  port 3000, `NODE_ENV=production`, `DATABASE_URL` pointing at the `postgres` service). `api`
+  waits for a healthy `postgres` and a successful `migrate`. The runtime image has no Prisma
+  CLI, so migrations never run from it.
 
 **Tests** (`tests/`, §12):
 
@@ -837,7 +864,7 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
       JSON, request id).
 - [x] **14. Git hooks**: husky + lint-staged (`*.js` → eslint --fix + prettier; json/md/yml →
       prettier).
-- [ ] **15. Docker**: multi-stage `Dockerfile` (node alpine, `npm ci --omit=dev`, non-root `node`
+- [x] **15. Docker**: multi-stage `Dockerfile` (node alpine, `npm ci --omit=dev`, non-root `node`
       user, `tini`, HEALTHCHECK on `/health`), `.dockerignore`, `api` service in compose under a
       `full` profile.
 - [ ] **16. CI**: `.github/workflows/ci.yml` — `npm ci`, lint, format:check, test (and
