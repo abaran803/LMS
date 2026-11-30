@@ -8,7 +8,7 @@ others, so the numbers keep matching CLAUDE.md §13. When the list is empty, set
 
 ## Steps
 
-17. **README**: quick start, scripts table, API table, link to CLAUDE.md.
+_None. Setup is done._
 
 ## After setup
 

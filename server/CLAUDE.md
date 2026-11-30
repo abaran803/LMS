@@ -84,8 +84,11 @@ routes), `RATE_LIMIT_WINDOW_MS`/`RATE_LIMIT_MAX` env vars. §13 item 13 (testing
 Supertest, `vitest.config.js`, `tests/setup.js`, unit tests for the helpers and integration tests
 for health, 404, malformed JSON and the request id (see **Tests**). §13 item 14 (git hooks)
 done: husky + lint-staged. §13 item 15 (Docker) done: multi-stage `Dockerfile`, `.dockerignore`,
-`migrate` + `api` compose services under the `full` profile (see **Docker**). Next step: §13
-item 16.
+`migrate` + `api` compose services under the `full` profile (see **Docker**). §13 item 16 (CI)
+done: `.github/workflows/ci.yml` at the repo root. §13 item 17 (README) done: `server/README.md`
+(quick start, env vars, scripts, API endpoints, layout; links here for the standards). Keep its
+scripts, env var and API tables in sync when those change. **Setup roadmap complete**; next are
+the domain modules (§14), starting with `user` and `auth`.
 
 **Installed dependencies** (runtime / dev):
 
@@ -874,7 +877,7 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
       `full` profile.
 - [x] **16. CI**: `.github/workflows/ci.yml` — `npm ci`, lint, format:check, test (and
       `npm audit --audit-level=high`).
-- [ ] **17. README**: quick start, scripts table, API table, link to this file.
+- [x] **17. README**: quick start, scripts table, API table, link to this file.
 
 Later / optional infra (add when needed): OpenAPI/Swagger docs, request timeout middleware,
 caching (Redis) as `common/services/cache.service.js`, background jobs/queue, email service,
