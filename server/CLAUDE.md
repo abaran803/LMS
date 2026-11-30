@@ -80,15 +80,17 @@ scripts, `docker-compose.yml` with Postgres 18. §13 item 9 (base layer) done: `
 (registry + health) done: `src/modules/index.js` and the `health` module (see **Modules**).
 §13 item 12 (rate limiting) done: `express-rate-limit`, `rateLimiter.middleware.js`
 (`apiRateLimiter` mounted by `App` on the API prefix, `authRateLimiter` preset for credential
-routes), `RATE_LIMIT_WINDOW_MS`/`RATE_LIMIT_MAX` env vars. Next step: §13 item 13 (only when
-asked), otherwise item 14.
+routes), `RATE_LIMIT_WINDOW_MS`/`RATE_LIMIT_MAX` env vars. §13 item 13 (testing) done: Vitest +
+Supertest, `vitest.config.js`, `tests/setup.js`, unit tests for the helpers and integration tests
+for health, 404, malformed JSON and the request id (see **Tests**). Next step: §13 item 14.
 
 **Installed dependencies** (runtime / dev):
 
 - runtime: `@prisma/adapter-pg` 7, `@prisma/client` 7, `compression` 1, `cors` 2, `dotenv` 18,
   `express` 5, `express-rate-limit` 8, `helmet` 8, `joi` 18, `pg` 8, `pino` 10, `pino-http` 11
 - dev: `eslint` 10, `@eslint/js` 10, `eslint-plugin-n` 18, `globals` 17, `eslint-config-prettier`
-  10, `prettier` 3, `nodemon` 3, `pino-pretty` 13, `prisma` 7 (CLI)
+  10, `prettier` 3, `nodemon` 3, `pino-pretty` 13, `prisma` 7 (CLI), `vitest` 5,
+  `@vitest/coverage-v8` 5, `supertest` 7
 
 **Config:** `import config from '#config/index.js'`, a frozen object:
 `config.env`, `config.isProduction`, `config.isTest`, `config.app.{port, apiPrefix}`,
@@ -232,12 +234,31 @@ password), `DB_POOL_MAX` (1-100, default `10`), `DB_SSL` (boolean, default `fals
 exits when `DATABASE_URL` is missing. CI and Docker builds set `DATABASE_URL` in the environment
 instead (a placeholder is enough for `prisma generate`, it doesn't connect).
 
+**Tests** (`tests/`, §12):
+
+- `vitest.config.js`: node environment, `tests/**/*.test.js`, `setupFiles: ['./tests/setup.js']`,
+  `restoreMocks: true` (every `vi.spyOn` is undone after each test). Coverage: v8 provider over
+  `src/**/*.js` minus `src/generated/` and `src/server.js`, `text`/`html`/`lcov` reporters into
+  `coverage/` (git-ignored).
+- `tests/setup.js`: overwrites (not defaults) `NODE_ENV=test`, `LOG_LEVEL=silent`,
+  `API_PREFIX=/api/v1`, `CORS_ORIGINS=` (empty), `DB_SSL=false` and
+  `DATABASE_URL=postgresql://lms:lms@localhost:5432/lms_test`, so a developer's `.env` never
+  changes test results. Nothing connects to the DB unless a test does (the pool is lazy).
+- Test files import `describe`/`it`/`expect`/`vi` from `vitest` explicitly (no globals) and use
+  the `#…` aliases for source code.
+- `tests/unit/`: `object.helper.test.js`, `pagination.helper.test.js`.
+- `tests/integration/`: build the app with `({ app } = new App())` in `beforeEach` and drive it
+  with Supertest. `health.test.js` mocks the shared instance with
+  `vi.spyOn(database, 'isHealthy')`; `app.test.js` covers the 404 envelope, malformed JSON (400)
+  and `X-Request-Id` (generated / echoed / replaced when invalid). No DB-backed tests yet.
+
 **npm scripts:** `start` (`node src/server.js`), `dev` (`nodemon | pino-pretty`; nodemon
 watches `src/` and `.env`, restarts with SIGTERM so the graceful shutdown runs), `lint`
 (`eslint .`), `lint:fix`, `format` (`prettier --write .`), `format:check`, `db:generate`
 (`prisma generate`), `db:migrate` (`prisma migrate dev`), `db:migrate:create`
 (`prisma migrate dev --create-only`), `db:migrate:deploy` (`prisma migrate deploy`), `db:reset`
-(`prisma migrate reset`), `db:studio` (`prisma studio`), `postinstall` (`prisma generate`).
+(`prisma migrate reset`), `db:studio` (`prisma studio`), `postinstall` (`prisma generate`),
+`test` (`vitest run`), `test:watch` (`vitest`), `test:coverage` (`vitest run --coverage`).
 Prisma 7's `migrate dev` and `migrate reset` no longer run `generate` or the seed for you: run
 `db:generate` yourself after them. `db:seed` (`prisma db seed`) is added together with
 `prisma/seed.js` and the `migrations.seed` entry in `prisma.config.js`, once the first model
@@ -810,7 +831,7 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
 - [x] **11. Module registry + health module**: `modules/index.js` (`rootModules`/`apiModules`),
       `modules/health/` with `/health` (liveness) and `/health/ready` (DB check, 503 when down).
 - [x] **12. Rate limiting**: global API limiter + `authRateLimiter` preset (§11).
-- [ ] **13. Testing** _(only when the developer asks for it)_: Vitest config,
+- [x] **13. Testing** _(only when the developer asks for it)_: Vitest config,
       `tests/setup.js`, first unit test (helpers) and integration tests (health, 404, malformed
       JSON, request id).
 - [ ] **14. Git hooks**: husky + lint-staged (`*.js` → eslint --fix + prettier; json/md/yml →

@@ -8,8 +8,6 @@ others, so the numbers keep matching CLAUDE.md §13. When the list is empty, set
 
 ## Steps
 
-13. **Testing** _(only when asked)_: Vitest config, `tests/setup.js`, first unit test and
-    integration tests.
 14. **Git hooks**: husky + lint-staged.
 15. **Docker**: multi-stage `Dockerfile`, `.dockerignore`, `api` service in compose under a
     `full` profile.
