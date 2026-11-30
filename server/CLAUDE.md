@@ -311,9 +311,13 @@ Both are committed so every developer gets the same setup.
   `prisma-client` generator only emits `.ts` files, which §2 forbids; `prisma-client-js` still
   emits JavaScript. Re-check when upgrading Prisma: if `prisma-client-js` is removed and
   `prisma-client` still can't emit JS, stop and raise it (§3).
-- `npm audit` reports a high-severity ReDoS in `effect@3.20.0`, pinned exactly by the Prisma
-  CLI's `@prisma/config` (dev-only; it parses our own `prisma.config.js`, never user input).
-  Accepted until Prisma bumps it; don't force-fix (that downgrades Prisma to 6).
+- `npm audit` reported a high-severity ReDoS in `effect@3.20.0`, pinned exactly by the Prisma
+  CLI's `@prisma/config`. Fixed with an npm `overrides` entry (`"effect": "3.22.4"`, same major,
+  past the advisory) so CI's `npm audit --audit-level=high` passes. Drop the override once Prisma
+  depends on a fixed `effect`. Don't `npm audit fix --force` (that downgrades Prisma to 6).
+- CI workflow: lives at the **repo root** (`lms/.github/workflows/ci.yml`), not in `server/`,
+  because GitHub only reads workflows from the root. It runs every step in `server/` and only
+  triggers on changes under `server/` or to the workflow itself.
 - App order: `#registerLogging` runs **first**, before security and parsers (§8.6). Express skips
   normal middleware once a parser has called `next(err)`, so with logging after the parsers a
   malformed or oversized body would get no request id and no log line.
@@ -390,7 +394,8 @@ server/
 ├── CLAUDE.md, README.md
 └── tooling: package.json, jsconfig.json, eslint.config.js, .prettierrc.json, vitest.config.js, nodemon.json,
              .editorconfig, .nvmrc, .gitignore, .dockerignore, Dockerfile, docker-compose.yml,
-             .husky/, .github/workflows/ci.yml
+             .husky/
+(repo root) .github/workflows/ci.yml   # GitHub only reads workflows from the root
 ```
 
 ### Import aliases
@@ -867,7 +872,7 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
 - [x] **15. Docker**: multi-stage `Dockerfile` (node alpine, `npm ci --omit=dev`, non-root `node`
       user, `tini`, HEALTHCHECK on `/health`), `.dockerignore`, `api` service in compose under a
       `full` profile.
-- [ ] **16. CI**: `.github/workflows/ci.yml` — `npm ci`, lint, format:check, test (and
+- [x] **16. CI**: `.github/workflows/ci.yml` — `npm ci`, lint, format:check, test (and
       `npm audit --audit-level=high`).
 - [ ] **17. README**: quick start, scripts table, API table, link to this file.
 
