@@ -8,7 +8,6 @@ others, so the numbers keep matching CLAUDE.md §13. When the list is empty, set
 
 ## Steps
 
-10. **Validation middleware**: Joi `validate()` writing to `req.validated`.
 11. **Module registry + health module**: `modules/index.js` (`rootModules`/`apiModules`),
     `/health` (liveness) and `/health/ready` (DB check, 503 when down).
 12. **Rate limiting**: global API limiter + `authRateLimiter` preset.

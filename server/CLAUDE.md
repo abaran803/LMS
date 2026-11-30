@@ -75,8 +75,9 @@ driver adapter, `prisma/schema.prisma` (datasource + generator, no models yet),
 before listening, disconnected on shutdown after the HTTP server closes), `db:*` + `postinstall`
 scripts, `docker-compose.yml` with Postgres 18. §13 item 9 (base layer) done: `BaseRepository`
 (`src/common/base/`), `object.helper.js` (`pick`, `omit`), `pagination.helper.js`
-(`getPaginationParams`, `buildPaginationMeta`), `PAGINATION`/`SORT_ORDER` constants. Next step:
-§13 item 10.
+(`getPaginationParams`, `buildPaginationMeta`), `PAGINATION`/`SORT_ORDER` constants. §13 item
+10 (validation) done: `validate()` middleware (`validate.middleware.js`, §8.4). Next step: §13
+item 11.
 
 **Installed dependencies** (runtime / dev):
 
@@ -107,9 +108,9 @@ together with their env vars.
 - `ApiResponse`: `import ApiResponse from '#common/utils/ApiResponse.js'`. `send(res, { statusCode,
 message, data, meta })`, `ok(res, data, message?, meta?)`, `created(res, data, message?)`,
   `noContent(res)`. `data` defaults to `null`; `meta` is left out of the body when not given.
-- Middlewares: `import { requestId, requestLogger, notFound, errorHandler } from
-'#common/middlewares/index.js'` (always import from the barrel). All four are already wired
-  into `App`; modules don't use them directly.
+- Middlewares: `import { requestId, requestLogger, notFound, errorHandler, validate } from
+'#common/middlewares/index.js'` (always import from the barrel). The first four are already
+  wired into `App`; modules don't use them directly. Modules use `validate` in their routes.
   - `requestId`: sets `req.id` (incoming `X-Request-Id` if it matches `REQUEST_ID_PATTERN`,
     else a UUID) and echoes it in the response header.
   - `requestLogger`: pino-http on the shared logger, one line per request, level by status
@@ -120,6 +121,14 @@ message, data, meta })`, `ok(res, data, message?, meta?)`, `created(res, data, m
     `expose: true` and a 4xx status (e.g. 415) keep their status with code `BAD_REQUEST`.
     Non-operational errors always send the masked message `Internal server error`. Sets
     `res.err`; never logs itself.
+  - `validate({ params?, query?, body? })`: per-route factory taking joi schemas. Throws a
+    `TypeError` when the router is built for a missing/non-joi schema or an unknown key. At
+    request time validates each part with `{ abortEarly: false, stripUnknown: true, convert:
+true }` (labels unquoted: `email is required`), a missing `req.body` is validated as `{}`.
+    Every failure from every part goes into one `ApiError.validation(details)` (422,
+    `details[]` of `{ location, field, message }`, in `params` → `query` → `body` order). On
+    success merges the coerced values into `req.validated`, so several `validate()` calls can
+    be chained on one route.
 - Constants: `import { HTTP_STATUS, ERROR_CODES, SERVICE_NAME, REQUEST_ID_HEADER } from
 '#common/constants/index.js'` (always import from the barrel).
   - `HTTP_STATUS` (`http.constants.js`): `OK`, `CREATED`, `NO_CONTENT`, `BAD_REQUEST`,
@@ -682,7 +691,7 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
 - Lists use offset pagination: `?page=1&limit=20` (default 20, max 100), `?sortBy=createdAt&sortOrder=desc`,
   `?search=`, plus filters by field. Responses include `meta` (see §8.3).
 - Self-service routes use `/me` (e.g. `/users/me`) and are declared **before** `/:id` routes.
-- IDs in paths are UUIDs, validated with `z.uuid()`.
+- IDs in paths are UUIDs, validated with `Joi.string().uuid()`.
 
 ---
 
@@ -762,7 +771,7 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
       Prisma docs for the plain-JS + ESM setup (generator, config file, adapter).
 - [x] **9. Base layer**: `BaseRepository` (§6.1), `helpers/object.helper.js` (`pick`, `omit`),
       `helpers/pagination.helper.js`, `PAGINATION`/`SORT_ORDER` constants.
-- [ ] **10. Validation middleware**: joi-based `validate()` writing to `req.validated` (§8.4).
+- [x] **10. Validation middleware**: joi-based `validate()` writing to `req.validated` (§8.4).
 - [ ] **11. Module registry + health module**: `modules/index.js` (`rootModules`/`apiModules`),
       `modules/health/` with `/health` (liveness) and `/health/ready` (DB check, 503 when down).
 - [ ] **12. Rate limiting**: global API limiter + `authRateLimiter` preset (§11).
@@ -798,7 +807,7 @@ deleted_at IS NULL`, hand-written in the migration SQL (§9).
 - `USER_PUBLIC_SELECT` excludes `passwordHash`. `UserRepository` adds `findByEmail`,
   `findByEmailWithPassword` (internal use only), `emailExists`, `touchLastLogin`, and `list`
   with case-insensitive search over name and email (`contains` + `mode: 'insensitive'`).
-- Email schema: `z.string().trim().toLowerCase().pipe(z.email().max(255))`. Password schema: 8–72
+- Email schema: `Joi.string().trim().lowercase().email().max(255)`. Password schema: 8–72
   chars (bcrypt limit), lowercase + uppercase + digit.
 - Routes: `GET/PATCH /users/me` (any authenticated user; can change only their name), plus
   admin-only `GET /users`, `POST /users`, `GET/PATCH/DELETE /users/:id` (soft delete).
