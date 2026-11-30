@@ -794,7 +794,8 @@ start, dev, lint, lint:fix, format, format:check, test, test:watch, test:coverag
 db:generate (prisma generate), db:migrate (prisma migrate dev),
 db:migrate:create (prisma migrate dev --create-only), db:migrate:deploy (prisma migrate deploy),
 db:reset (prisma migrate reset), db:seed (prisma db seed), db:studio (prisma studio),
-postinstall (prisma generate), prepare (husky)
+postinstall (prisma generate), prepare (cd .. && husky server/.husky || true — the git root is
+the parent folder, so hooks live in server/.husky; `|| true` keeps installs without husky/git working)
 ```
 
 Prisma Migrate has no `down` migrations. To undo a change locally, use `db:reset`. In shared
@@ -834,7 +835,7 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
 - [x] **13. Testing** _(only when the developer asks for it)_: Vitest config,
       `tests/setup.js`, first unit test (helpers) and integration tests (health, 404, malformed
       JSON, request id).
-- [ ] **14. Git hooks**: husky + lint-staged (`*.js` → eslint --fix + prettier; json/md/yml →
+- [x] **14. Git hooks**: husky + lint-staged (`*.js` → eslint --fix + prettier; json/md/yml →
       prettier).
 - [ ] **15. Docker**: multi-stage `Dockerfile` (node alpine, `npm ci --omit=dev`, non-root `node`
       user, `tini`, HEALTHCHECK on `/health`), `.dockerignore`, `api` service in compose under a
