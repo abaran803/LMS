@@ -12,6 +12,6 @@ _None. Setup is done._
 
 ## After setup
 
-- Domain modules: `user`, `auth`, then the LMS modules (CLAUDE.md §14).
+- Domain modules: `auth`, then the LMS modules (CLAUDE.md §14). `user` is done.
 - Optional infra when needed: OpenAPI docs, request timeouts, Redis cache, job queue, email,
   file storage, metrics, tracing (end of CLAUDE.md §13).

@@ -14,3 +14,44 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+/// Mirrored in src/common/constants/accountType.constants.js (`ACCOUNT_TYPES`): change both together.
+enum AccountType {
+  user
+  admin
+
+  @@map("account_type")
+}
+
+/// Constraints that live in SQL (see the create_users_table migration), not in this schema:
+/// - `users_email_active_key`: partial unique index on `email` WHERE `deleted_at IS NULL`, so a
+///   soft-deleted account doesn't block re-registering its email.
+/// - `users_email_lowercase_check`: CHECK (`email = LOWER(email)`). Emails are stored lowercase,
+///   which keeps uniqueness case-insensitive while plain `email = $1` lookups use the index.
+/// - `users_phone_pair_check`: `countryCode` and `phoneNumber` are both set or both null.
+model User {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String      @db.VarChar(255)
+  /// bcrypt hash. Never in a public `select` (§11).
+  passwordHash String      @map("password_hash") @db.VarChar(255)
+  name         String      @db.VarChar(100)
+  accountType  AccountType @default(user) @map("account_type")
+  country      String?     @db.VarChar(100)
+  state        String?     @db.VarChar(100)
+  city         String?     @db.VarChar(100)
+  address      String?     @db.VarChar(500)
+  postalCode   String?     @map("postal_code") @db.VarChar(20)
+  /// International dialing code, e.g. "+91". Set together with `phoneNumber`.
+  countryCode  String?     @map("country_code") @db.VarChar(4)
+  /// National number, digits only (no country code).
+  phoneNumber  String?     @map("phone_number") @db.VarChar(15)
+  isActive     Boolean     @default(true) @map("is_active")
+  lastLoginAt  DateTime?   @map("last_login_at") @db.Timestamptz(6)
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt    DateTime?   @map("deleted_at") @db.Timestamptz(6)
+
+  @@index([accountType])
+  @@index([createdAt])
+  @@map("users")
+}

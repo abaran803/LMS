@@ -56,6 +56,11 @@ services:
       LOG_LEVEL: info
       DATABASE_URL: *db-url
       DB_SSL: 'false'
+      # Taken from the shell or from ./.env (compose reads it for interpolation). Left empty when
+      # unset, so the API exits at startup with a clear config error instead of compose failing
+      # for every command, including the postgres-only `docker compose up -d`.
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-}
     ports:
       - '3000:3000'
     depends_on:

@@ -87,13 +87,16 @@ done: husky + lint-staged. §13 item 15 (Docker) done: multi-stage `Dockerfile`,
 `migrate` + `api` compose services under the `full` profile (see **Docker**). §13 item 16 (CI)
 done: `.github/workflows/ci.yml` at the repo root. §13 item 17 (README) done: `server/README.md`
 (quick start, env vars, scripts, API endpoints, layout; links here for the standards). Keep its
-scripts, env var and API tables in sync when those change. **Setup roadmap complete**; next are
-the domain modules (§14), starting with `user` and `auth`.
+scripts, env var and API tables in sync when those change. **Setup roadmap complete.** Domain
+modules (§14): `user` done, together with the shared auth building blocks it needs (`TokenService`,
+`HashService`, `authenticate`/`authorize`, JWT + bcrypt env vars) and the dev-admin seed. Next is
+the `auth` module (register/login/refresh endpoints).
 
 **Installed dependencies** (runtime / dev):
 
-- runtime: `@prisma/adapter-pg` 7, `@prisma/client` 7, `compression` 1, `cors` 2, `dotenv` 18,
-  `express` 5, `express-rate-limit` 8, `helmet` 8, `joi` 18, `pg` 8, `pino` 10, `pino-http` 11
+- runtime: `@prisma/adapter-pg` 7, `@prisma/client` 7, `bcryptjs` 3, `compression` 1, `cors` 2,
+  `dotenv` 18, `express` 5, `express-rate-limit` 8, `helmet` 8, `joi` 18, `jsonwebtoken` 9, `pg` 8,
+  `pino` 10, `pino-http` 11
 - dev: `eslint` 10, `@eslint/js` 10, `eslint-plugin-n` 18, `globals` 17, `eslint-config-prettier`
   10, `prettier` 3, `nodemon` 3, `pino-pretty` 13, `prisma` 7 (CLI), `vitest` 5,
   `@vitest/coverage-v8` 5, `supertest` 7
@@ -101,9 +104,10 @@ the domain modules (§14), starting with `user` and `auth`.
 **Config:** `import config from '#config/index.js'`, a frozen object:
 `config.env`, `config.isProduction`, `config.isTest`, `config.app.{port, apiPrefix}`,
 `config.log.level`, `config.cors.origins` (frozen array, empty = CORS off),
-`config.db.{url, poolMax, ssl}`, `config.rateLimit.{windowMs, max}` (global API limiter).
-Later steps add their own groups (`auth`, …)
-together with their env vars.
+`config.db.{url, poolMax, ssl}`, `config.rateLimit.{windowMs, max}` (global API limiter),
+`config.auth.{accessSecret, accessExpiresIn, refreshSecret, refreshExpiresIn, bcryptSaltRounds}`
+(lifetimes in seconds), `config.seed.{adminEmail, adminPassword}` (dev seed only). Later steps add
+their own groups together with their env vars.
 
 **Available shared code** (`src/common/…`, with import path):
 
@@ -122,10 +126,19 @@ together with their env vars.
 message, data, meta })`, `ok(res, data, message?, meta?)`, `created(res, data, message?)`,
   `noContent(res)`. `data` defaults to `null`; `meta` is left out of the body when not given.
 - Middlewares: `import { requestId, requestLogger, notFound, errorHandler, validate,
-apiRateLimiter, authRateLimiter } from '#common/middlewares/index.js'` (always import from the
-  barrel). The first four and `apiRateLimiter` are already wired into `App`; modules don't use
-  them directly. Modules use `validate` (and `authRateLimiter` on credential routes) in their
-  routes.
+apiRateLimiter, authRateLimiter, authenticate, authorize } from '#common/middlewares/index.js'`
+  (always import from the barrel). The first four and `apiRateLimiter` are already wired into
+  `App`; modules don't use them directly. Modules use `authenticate`/`authorize`, `validate` (and
+  `authRateLimiter` on credential routes) in their routes.
+  - `authenticate` (`auth.middleware.js`): needs `Authorization: Bearer <access token>`
+    (scheme case-insensitive) and sets `req.user = { id, accountType }`. Missing header → 401
+    `UNAUTHORIZED`; malformed header or bad token → 401 `TOKEN_INVALID`; expired → 401
+    `TOKEN_EXPIRED`. Trusts the token until it expires (does not re-read the user), so a
+    deactivated/deleted account keeps access for at most `JWT_ACCESS_EXPIRES_IN`. A whole router
+    can use it with `router.use(authenticate)`.
+  - `authorize(...accountTypes)`: route factory, put after `authenticate`. Throws a `TypeError`
+    when built with no or unknown account types. 403 `FORBIDDEN` when `req.user.accountType` is
+    not allowed, 401 if `req.user` is missing.
   - `requestId`: sets `req.id` (incoming `X-Request-Id` if it matches `REQUEST_ID_PATTERN`,
     else a UUID) and echoes it in the response header.
   - `requestLogger`: pino-http on the shared logger, one line per request, level by status
@@ -154,6 +167,17 @@ true }` (labels unquoted: `email is required`), a missing `req.body` is validate
     `config.app.apiPrefix` only (before the parsers), so `/health` is never limited.
     `authRateLimiter` uses `AUTH_RATE_LIMIT_WINDOW_MS`/`AUTH_RATE_LIMIT_MAX` (10 per 15 min) and
     is added per route before `validate()`; it counts on top of the global limiter.
+- Shared services (`src/common/services/`, each exports the class (named) and a default
+  singleton built from `config`):
+  - `import hashService, { HashService } from '#common/services/hash.service.js'`:
+    `hash(plain)`, `compare(plain, hash)` (bcryptjs, cost `BCRYPT_SALT_ROUNDS`). Passwords must
+    be capped at 72 bytes by validation (`passwordField` in `user.validation.js`).
+  - `import tokenService, { TokenService } from '#common/services/token.service.js'`:
+    `signAccessToken({ id, accountType })`, `signRefreshToken({ id })`,
+    `generateAuthTokens(user)` → `{ accessToken, refreshToken, tokenType: 'Bearer', expiresIn }`
+    (seconds), `verifyAccessToken(token)` → `{ id, accountType }`, `verifyRefreshToken(token)` →
+    `{ id }`. HS256 and issuer `lms-server` pinned on sign and verify, separate secrets, `type`
+    claim checked, `sub` = user id. Failures throw 401 `TOKEN_EXPIRED` / `TOKEN_INVALID`.
 - Constants: `import { HTTP_STATUS, ERROR_CODES, SERVICE_NAME, REQUEST_ID_HEADER } from
 '#common/constants/index.js'` (always import from the barrel).
   - `HTTP_STATUS` (`http.constants.js`): `OK`, `CREATED`, `NO_CONTENT`, `BAD_REQUEST`,
@@ -161,7 +185,12 @@ true }` (labels unquoted: `email is required`), a missing `req.body` is validate
     `UNPROCESSABLE_ENTITY`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`, `SERVICE_UNAVAILABLE`.
   - `ERROR_CODES` (`error.constants.js`): `BAD_REQUEST`, `VALIDATION_ERROR`, `UNAUTHORIZED`,
     `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `INTERNAL_ERROR`,
-    `SERVICE_UNAVAILABLE`. Domain-specific codes (e.g. `TOKEN_EXPIRED`) are added with their module.
+    `SERVICE_UNAVAILABLE`, `TOKEN_EXPIRED`, `TOKEN_INVALID`. Other domain-specific codes are
+    added with their module.
+  - `accountType.constants.js`: `ACCOUNT_TYPES` (`USER` `'user'`, `ADMIN` `'admin'`) and
+    `ACCOUNT_TYPE_VALUES`, mirroring the Prisma `enum AccountType`.
+  - `auth.constants.js`: `TOKEN_TYPES` (`ACCESS`, `REFRESH`), `BEARER_SCHEME` (`'Bearer'`),
+    `JWT_ALGORITHM` (`'HS256'`), `AUTH_MESSAGES`.
   - `app.constants.js`: `SERVICE_NAME` (`'lms-server'`, used by the logger), `REQUEST_ID_HEADER`
     (`'X-Request-Id'`), `SHUTDOWN_TIMEOUT_MS` (10s), `KEEP_ALIVE_TIMEOUT_MS` (65s),
     `HEADERS_TIMEOUT_MS` (66s), `REQUEST_ID_PATTERN` (`/^[\w-]{1,128}$/`), `BODY_LIMIT`
@@ -223,6 +252,27 @@ calls `start()` at module load, so never import it from other code.
     `data: { status: 'ok', checks: { database: 'up' } }`; when down, 503 `SERVICE_UNAVAILABLE`
     with `error.details: { checks: { database: 'down' } }`.
   - Constants in `health.constants.js`: `HEALTH_READY_PATH`, `HEALTH_STATUS`, `HEALTH_MESSAGES`.
+- `user` (api, `/users`): `UserModule({ hashService? })` exposes `service` and `repository` for
+  other modules (e.g. `new AuthModule({ userModule })`). Every route runs `authenticate`.
+  - `GET /users/me`, `PATCH /users/me` (any account): own profile. The PATCH accepts only
+    `USER_PROFILE_FIELDS` (`name`, `country`, `state`, `city`, `address`, `postalCode`,
+    `countryCode`, `phoneNumber`).
+  - Admin only: `GET /users` (pagination, `sortBy` from `USER_SORTABLE_FIELDS`, `sortOrder`,
+    `search` on name/email, filters `accountType`, `isActive`), `POST /users` (201, any account
+    type), `GET /users/:id`, `PATCH /users/:id` (also `email`, `accountType`, `isActive`; no
+    password), `DELETE /users/:id` (204, soft delete).
+  - `UserService`: `getById`, `list`, `create` (409 `EMAIL_TAKEN` check + bcrypt hash; a race
+    still hits the unique index → P2002 → 409), `updateProfile`, `update(actorId, id, data)`,
+    `delete(actorId, id)`. An admin can't delete their own account or change their own
+    `accountType`/`isActive` (403), so the last admin can't lock everyone out.
+  - `UserRepository`: `findByEmail`, `emailExists(email, { excludeId })`, `list({ search,
+accountType, isActive, limit, offset, orderBy })`. Emails are passed already lowercased.
+  - Validation: `emailField` (trim, lowercase, email, max 255) and `passwordField` (8+ chars,
+    lower + upper + digit, at most 72 **bytes**) are exported for reuse (auth, seed). Optional
+    profile fields: `null` clears, empty strings are rejected. `countryCode` (dialing code like
+    `+91`) and `phoneNumber` (4-14 digits, national number) are sent together or not at all,
+    and are both set or both `null`.
+  - Not built yet (auth module): `findByEmailWithPassword`, `touchLastLogin`, password change.
 
 **Env vars** (also in `.env.example`): `NODE_ENV` (`development`|`production`|`test`, default
 `development`), `PORT` (default `3000`), `API_PREFIX` (default `/api/v1`; must start with `/`,
@@ -231,7 +281,13 @@ no trailing `/`), `LOG_LEVEL` (pino level or `silent`, default `info`), `CORS_OR
 `DATABASE_URL` (required, `postgres://` or `postgresql://`; no default because it holds the
 password), `DB_POOL_MAX` (1-100, default `10`), `DB_SSL` (boolean, default `false`),
 `RATE_LIMIT_WINDOW_MS` (1000 to 86400000 ms, default `900000` = 15 min), `RATE_LIMIT_MAX`
-(requests per window per IP, 1-100000, default `300`)
+(requests per window per IP, 1-100000, default `300`), `JWT_ACCESS_SECRET` and
+`JWT_REFRESH_SECRET` (required, no default, 32+ chars, must differ), `JWT_ACCESS_EXPIRES_IN`
+(seconds, 60-86400, default `900`), `JWT_REFRESH_EXPIRES_IN` (seconds, 3600-7776000, default
+`604800`), `BCRYPT_SALT_ROUNDS` (4-15, default `12`), `SEED_ADMIN_EMAIL` (default
+`admin@example.com`), `SEED_ADMIN_PASSWORD` (no default; the seed refuses to run without it).
+CI, the Dockerfile `build` stage and tests set placeholder JWT secrets, because `prisma generate`
+loads the config. The compose `api` service takes the secrets from the shell or `./.env`.
 
 **Local DB:** `docker compose up -d` starts `postgres:18-alpine` (user/password/db `lms`, port
 5432, `pg_isready` healthcheck, named volume `postgres-data`), matching `DATABASE_URL` in
@@ -287,14 +343,26 @@ watches `src/` and `.env`, restarts with SIGTERM so the graceful shutdown runs),
 (`eslint .`), `lint:fix`, `format` (`prettier --write .`), `format:check`, `db:generate`
 (`prisma generate`), `db:migrate` (`prisma migrate dev`), `db:migrate:create`
 (`prisma migrate dev --create-only`), `db:migrate:deploy` (`prisma migrate deploy`), `db:reset`
-(`prisma migrate reset`), `db:studio` (`prisma studio`), `postinstall` (`prisma generate`),
+(`prisma migrate reset`), `db:seed` (`prisma db seed` → `node prisma/seed.js`, set in
+`prisma.config.js` `migrations.seed`), `db:studio` (`prisma studio`), `postinstall` (`prisma generate`),
 `test` (`vitest run`), `test:watch` (`vitest`), `test:coverage` (`vitest run --coverage`).
 Prisma 7's `migrate dev` and `migrate reset` no longer run `generate` or the seed for you: run
-`db:generate` yourself after them. `db:seed` (`prisma db seed`) is added together with
-`prisma/seed.js` and the `migrations.seed` entry in `prisma.config.js`, once the first model
-exists.
+`db:generate` yourself after them.
 
-**Models & migrations** (`prisma/schema.prisma`, `prisma/migrations/`): _none yet_
+**Seed** (`prisma/seed.js`): refuses to run in production; creates the dev admin
+(`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`, name `Admin`, `accountType: admin`) through
+`UserModule`'s service, skipping it if the email already exists. It can use the `#` aliases.
+
+**Models & migrations** (`prisma/schema.prisma`, `prisma/migrations/`):
+
+- `enum AccountType { user admin }` → Postgres type `account_type`.
+- `User` → `users`: `id`, `email`, `passwordHash`, `name`, `accountType` (default `user`),
+  `country`, `state`, `city`, `address`, `postalCode`, `countryCode`, `phoneNumber`, `isActive`
+  (default true), `lastLoginAt`, timestamps, `deletedAt`. Indexes on `account_type` and
+  `created_at`. Hand-written SQL: partial unique index `users_email_active_key` on `email` WHERE
+  `deleted_at IS NULL`, CHECK `users_email_lowercase_check` (`email = LOWER(email)`), CHECK
+  `users_phone_pair_check` (`country_code` and `phone_number` both null or both set).
+- Migrations: `20261201192332_create_users_table`.
 
 **Editor:** repo-root `.vscode/settings.json` formats with Prettier and runs `eslint --fix` on
 save. Auto-imports use the `#` aliases from `package.json` `imports` and end in `.js`
@@ -321,6 +389,17 @@ Both are committed so every developer gets the same setup.
 - CI workflow: lives at the **repo root** (`lms/.github/workflows/ci.yml`), not in `server/`,
   because GitHub only reads workflows from the root. It runs every step in `server/` and only
   triggers on changes under `server/` or to the workflow itself.
+- `user` module fields follow the developer's spec, not the first draft of §14.1: a single `name`
+  (not `firstName`/`lastName`) and `accountType` `user`/`admin` (not `role` with
+  `admin`/`instructor`/`student`), plus `country`, `state`, `address`, `countryCode` (phone
+  dialing code), `phoneNumber`, and `city`/`postalCode` added as standard address fields.
+  `req.user` is `{ id, accountType }`. §14 has been updated.
+- Email uniqueness: stored lowercase with a CHECK constraint plus a partial unique index on
+  `email`, instead of a `LOWER(email)` index (§9). Same guarantee, but plain `email = $1`
+  lookups can use the index.
+- Auth building blocks (`TokenService`, `HashService`, `authenticate`/`authorize`, JWT/bcrypt
+  env vars) were added with the `user` module, because its routes need them. The `auth` module
+  itself (endpoints) is still to do.
 - App order: `#registerLogging` runs **first**, before security and parsers (§8.6). Express skips
   normal middleware once a parser has called `next(err)`, so with logging after the parsers a
   malformed or oversized body would get no request id and no log line.
@@ -352,7 +431,7 @@ Install each library only when its roadmap item is implemented.
 | Logging        | `pino`, `pino-http`, `pino-pretty` (dev)                                                                 | Structured JSON logs.                                                                                                                                                                                                                                                                                                                                                                      |
 | Security       | `helmet`, `cors`, `express-rate-limit`                                                                   |                                                                                                                                                                                                                                                                                                                                                                                            |
 | Perf           | `compression`                                                                                            |                                                                                                                                                                                                                                                                                                                                                                                            |
-| Auth (future)  | `jsonwebtoken`, `bcryptjs`                                                                               | `bcryptjs` (pure JS) because npm install-script policy blocks native `bcrypt`.                                                                                                                                                                                                                                                                                                             |
+| Auth           | `jsonwebtoken`, `bcryptjs`                                                                               | `bcryptjs` (pure JS) because npm install-script policy blocks native `bcrypt`.                                                                                                                                                                                                                                                                                                             |
 | Testing        | `vitest`, `supertest`                                                                                    | Vitest supports ESM natively.                                                                                                                                                                                                                                                                                                                                                              |
 | Lint/format    | `eslint` (flat config), `@eslint/js`, `eslint-plugin-n`, `globals`, `eslint-config-prettier`, `prettier` |                                                                                                                                                                                                                                                                                                                                                                                            |
 | Git hooks      | `husky`, `lint-staged`                                                                                   |                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -748,8 +827,9 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
 - Relations: FK fields are `<entity>Id String @map("<entity>_id") @db.Uuid`, and the relation
   has an explicit `onDelete`. Add `@@index([<entity>Id])` for every FK.
 - On soft-delete models, uniqueness uses **partial unique indexes**
-  (`... WHERE deleted_at IS NULL`), written by hand in SQL. Case-insensitive uniqueness uses
-  `LOWER(col)`, also in SQL. Prisma `@unique` is only for columns that are unique across every
+  (`... WHERE deleted_at IS NULL`), written by hand in SQL. Case-insensitive uniqueness either
+  stores the value normalized (lowercase) with a `CHECK (col = LOWER(col))` and indexes `col`
+  (preferred, used for `users.email`), or uses a `LOWER(col)` index, also in SQL. Prisma `@unique` is only for columns that are unique across every
   row, deleted ones included.
 - Enum-like columns use a Prisma `enum` (a native Postgres enum, with `@@map` to a snake_case
   type name). Mirror the values in a constants file for joi schemas and role checks.
@@ -889,24 +969,30 @@ file storage service, metrics (`/metrics`, Prometheus), tracing (OpenTelemetry).
 
 These are **not** to be built until requested. When they are, follow §5 and the specifics below.
 
-### 14.1 `user` module
+### 14.1 `user` module (done, see §1 **Modules**)
 
-- Model `User` → table `users`: `id`, `firstName`, `lastName`, `email`, `passwordHash`, `role`
-  (Prisma `enum Role { admin instructor student }`, default `student`), `isActive` (default
-  true), `lastLoginAt`, timestamps, `deletedAt`. Partial unique index on `LOWER(email) WHERE
-deleted_at IS NULL`, hand-written in the migration SQL (§9).
-- `ROLES` / `ROLE_VALUES` in `common/constants/roles.constants.js`, matching the Prisma enum.
-- `USER_PUBLIC_SELECT` excludes `passwordHash`. `UserRepository` adds `findByEmail`,
-  `findByEmailWithPassword` (internal use only), `emailExists`, `touchLastLogin`, and `list`
-  with case-insensitive search over name and email (`contains` + `mode: 'insensitive'`).
-- Email schema: `Joi.string().trim().lowercase().email().max(255)`. Password schema: 8–72
-  chars (bcrypt limit), lowercase + uppercase + digit.
-- Routes: `GET/PATCH /users/me` (any authenticated user; can change only their name), plus
-  admin-only `GET /users`, `POST /users`, `GET/PATCH/DELETE /users/:id` (soft delete).
+- Model `User` → table `users`: `id`, `email`, `passwordHash`, `name`, `accountType` (Prisma
+  `enum AccountType { user admin }`, default `user`), `country`, `state`, `city`, `address`,
+  `postalCode`, `countryCode` (dialing code), `phoneNumber`, `isActive` (default true),
+  `lastLoginAt`, timestamps, `deletedAt`. Email is stored lowercase (CHECK) with a partial unique
+  index `WHERE deleted_at IS NULL`, hand-written in the migration SQL (§9).
+- `ACCOUNT_TYPES` / `ACCOUNT_TYPE_VALUES` in `common/constants/accountType.constants.js`,
+  matching the Prisma enum.
+- `USER_PUBLIC_SELECT` excludes `passwordHash`. `UserRepository` has `findByEmail`,
+  `emailExists`, and `list` with case-insensitive search over name and email (`contains` +
+  `mode: 'insensitive'`). The auth module adds `findByEmailWithPassword` (internal use only) and
+  `touchLastLogin` when it needs them.
+- Email schema: `Joi.string().trim().lowercase().email().max(255)`. Password schema: 8+ chars,
+  at most 72 bytes (bcrypt limit), lowercase + uppercase + digit.
+- Routes: `GET/PATCH /users/me` (any authenticated user; profile fields only), plus admin-only
+  `GET /users`, `POST /users`, `GET/PATCH/DELETE /users/:id` (soft delete).
 - A seed creates a dev admin.
 
 ### 14.2 `auth` module
 
+- Already in place (added with the `user` module): `TokenService`, `HashService`,
+  `authenticate`/`authorize`, the `auth` config group and env vars, `TOKEN_EXPIRED`/`TOKEN_INVALID`.
+  Still to build: the module and its endpoints below.
 - Depends on `userModule` through the registry (`new AuthModule({ userModule })`).
 - Shared `common/services/token.service.js` (`TokenService`): separate access and refresh
   secrets and expiries from config, a `type` claim (`access`/`refresh`) checked on verify, issuer
@@ -915,9 +1001,9 @@ deleted_at IS NULL`, hand-written in the migration SQL (§9).
   `{ accessToken, refreshToken, tokenType: 'Bearer', expiresIn }`.
 - Shared `common/services/hash.service.js` (`HashService`) wraps `bcryptjs` with
   `BCRYPT_SALT_ROUNDS`.
-- Middlewares `authenticate` (Bearer access token → `req.user = { id, role }`) and
-  `authorize(...roles)` (403 if the role is not allowed) in `common/middlewares/auth.middleware.js`.
-- `POST /auth/register` always creates a `student` and ignores any `role` sent.
+- Middlewares `authenticate` (Bearer access token → `req.user = { id, accountType }`) and
+  `authorize(...accountTypes)` (403 if the account type is not allowed) in `common/middlewares/auth.middleware.js`.
+- `POST /auth/register` always creates a `user` account and ignores any `accountType` sent.
   `POST /auth/login` runs a bcrypt compare even when the user doesn't exist (with a cached dummy
   hash), so timing doesn't reveal whether an email is registered. It returns the same 401
   `INVALID_CREDENTIALS` for an unknown email or a wrong password, 403 for an inactive account, and
@@ -931,7 +1017,8 @@ deleted_at IS NULL`, hand-written in the migration SQL (§9).
 `course`, `courseSection`/`lesson`, `enrollment`, `progress`, `assessment`/`quiz`,
 `submission`, `certificate`, `category`, `review`, `payment` (if needed). Each follows §5, with
 ownership and role checks in the **service** (e.g. only the course's instructor or an admin may
-edit it).
+edit it). Instructor-specific permissions would need a new `AccountType` value (or a separate
+role/permission model); raise it before building course authoring.
 
 ---
 
