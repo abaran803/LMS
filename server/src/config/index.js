@@ -70,6 +70,31 @@ const envSchema = Joi.object({
     .max(24 * 60 * 60 * 1000)
     .default(15 * 60 * 1000),
   RATE_LIMIT_MAX: Joi.number().integer().min(1).max(100_000).default(300),
+  // JWT secrets have no defaults and must differ, so an access token can never pass as a
+  // refresh token (or the other way round) even if the `type` claim check were skipped (§8.1).
+  JWT_ACCESS_SECRET: Joi.string().min(32).required(),
+  JWT_REFRESH_SECRET: Joi.string()
+    .min(32)
+    .required()
+    .invalid(Joi.ref('JWT_ACCESS_SECRET'))
+    .messages({ 'any.invalid': '"JWT_REFRESH_SECRET" must differ from "JWT_ACCESS_SECRET"' }),
+  // Lifetimes in seconds (the API also reports `expiresIn` in seconds).
+  JWT_ACCESS_EXPIRES_IN: Joi.number()
+    .integer()
+    .min(60)
+    .max(24 * 60 * 60)
+    .default(15 * 60),
+  JWT_REFRESH_EXPIRES_IN: Joi.number()
+    .integer()
+    .min(60 * 60)
+    .max(90 * 24 * 60 * 60)
+    .default(7 * 24 * 60 * 60),
+  // 4 is only acceptable in tests (fast); production should stay at 10 or more.
+  BCRYPT_SALT_ROUNDS: Joi.number().integer().min(4).max(15).default(12),
+  // Dev admin created by `npm run db:seed`. The password has no default: the seed refuses to run
+  // without it.
+  SEED_ADMIN_EMAIL: Joi.string().trim().lowercase().email().max(255).default('admin@example.com'),
+  SEED_ADMIN_PASSWORD: Joi.string().min(8).max(72),
 }).unknown(true); // process.env holds many unrelated variables (PATH, HOME, ...)
 
 const { value: env, error } = envSchema.validate(process.env, {
@@ -96,6 +121,9 @@ if (error) {
  * @property {{ origins: readonly string[] }} cors Empty means CORS is off.
  * @property {{ url: string, poolMax: number, ssl: boolean }} db
  * @property {{ windowMs: number, max: number }} rateLimit Global API limiter (§11).
+ * @property {{ accessSecret: string, accessExpiresIn: number, refreshSecret: string,
+ *   refreshExpiresIn: number, bcryptSaltRounds: number }} auth Lifetimes in seconds.
+ * @property {{ adminEmail: string, adminPassword: string | undefined }} seed Dev seed only.
  */
 
 /** @type {Readonly<Config>} */
@@ -121,6 +149,17 @@ const config = Object.freeze({
   rateLimit: Object.freeze({
     windowMs: env.RATE_LIMIT_WINDOW_MS,
     max: env.RATE_LIMIT_MAX,
+  }),
+  auth: Object.freeze({
+    accessSecret: env.JWT_ACCESS_SECRET,
+    accessExpiresIn: env.JWT_ACCESS_EXPIRES_IN,
+    refreshSecret: env.JWT_REFRESH_SECRET,
+    refreshExpiresIn: env.JWT_REFRESH_EXPIRES_IN,
+    bcryptSaltRounds: env.BCRYPT_SALT_ROUNDS,
+  }),
+  seed: Object.freeze({
+    adminEmail: env.SEED_ADMIN_EMAIL,
+    adminPassword: env.SEED_ADMIN_PASSWORD,
   }),
 });
 

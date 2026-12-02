@@ -15,10 +15,13 @@ Read it before adding code.
 ```bash
 cd server
 nvm use                     # Node version from .nvmrc
-cp .env.example .env        # must exist before npm install (postinstall loads the config)
+cp .env.example .env        # must exist before npm install (postinstall loads the config);
+                            # set JWT_*_SECRET and SEED_ADMIN_PASSWORD in it
 npm install                 # also runs `prisma generate`
 docker compose up -d        # PostgreSQL 18 on localhost:5432
-npm run db:migrate          # apply migrations (none exist yet)
+npm run db:migrate          # apply migrations
+npm run db:generate         # migrate dev no longer regenerates the client (Prisma 7)
+npm run db:seed             # dev admin from SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD
 npm run dev                 # http://localhost:3000, restarts on change, pretty logs
 ```
 
@@ -33,6 +36,7 @@ curl http://localhost:3000/health/ready  # readiness (checks the database)
 
 ```bash
 docker compose --profile full up -d --build   # postgres + migrate (one-shot) + api on :3000
+                                              # (JWT_*_SECRET come from the shell or ./.env)
 docker compose --profile full down            # stop (add -v to delete the database volume)
 ```
 
@@ -42,18 +46,25 @@ Every variable is listed with a safe placeholder in [.env.example](.env.example)
 at startup by `src/config/index.js`; the process exits with a readable error when one is invalid.
 Variables already set in the shell win over `.env`.
 
-| Variable               | Default       | Description                                           |
-| ---------------------- | ------------- | ----------------------------------------------------- |
-| `NODE_ENV`             | `development` | `development`, `production` or `test`                 |
-| `PORT`                 | `3000`        | HTTP port                                             |
-| `API_PREFIX`           | `/api/v1`     | Prefix for versioned API routes                       |
-| `LOG_LEVEL`            | `info`        | pino level, or `silent`                               |
-| `CORS_ORIGINS`         | _(empty)_     | Comma-separated allowed origins; empty turns CORS off |
-| `DATABASE_URL`         | _(required)_  | PostgreSQL connection string                          |
-| `DB_POOL_MAX`          | `10`          | Max connections in the pool (1-100)                   |
-| `DB_SSL`               | `false`       | `true` for TLS with certificate verification          |
-| `RATE_LIMIT_WINDOW_MS` | `900000`      | Global API rate-limit window in ms (15 min)           |
-| `RATE_LIMIT_MAX`       | `300`         | Requests per window per client IP                     |
+| Variable                 | Default             | Description                                            |
+| ------------------------ | ------------------- | ------------------------------------------------------ |
+| `NODE_ENV`               | `development`       | `development`, `production` or `test`                  |
+| `PORT`                   | `3000`              | HTTP port                                              |
+| `API_PREFIX`             | `/api/v1`           | Prefix for versioned API routes                        |
+| `LOG_LEVEL`              | `info`              | pino level, or `silent`                                |
+| `CORS_ORIGINS`           | _(empty)_           | Comma-separated allowed origins; empty turns CORS off  |
+| `DATABASE_URL`           | _(required)_        | PostgreSQL connection string                           |
+| `DB_POOL_MAX`            | `10`                | Max connections in the pool (1-100)                    |
+| `DB_SSL`                 | `false`             | `true` for TLS with certificate verification           |
+| `RATE_LIMIT_WINDOW_MS`   | `900000`            | Global API rate-limit window in ms (15 min)            |
+| `RATE_LIMIT_MAX`         | `300`               | Requests per window per client IP                      |
+| `JWT_ACCESS_SECRET`      | _(required)_        | Access token secret, 32+ chars                         |
+| `JWT_REFRESH_SECRET`     | _(required)_        | Refresh token secret, 32+ chars, differs from access   |
+| `JWT_ACCESS_EXPIRES_IN`  | `900`               | Access token lifetime in seconds                       |
+| `JWT_REFRESH_EXPIRES_IN` | `604800`            | Refresh token lifetime in seconds                      |
+| `BCRYPT_SALT_ROUNDS`     | `12`                | bcrypt cost (4-15)                                     |
+| `SEED_ADMIN_EMAIL`       | `admin@example.com` | Dev admin created by `npm run db:seed`                 |
+| `SEED_ADMIN_PASSWORD`    | _(none)_            | Dev admin password; the seed refuses to run without it |
 
 ## Scripts
 
@@ -73,6 +84,7 @@ Variables already set in the shell win over `.env`.
 | `npm run db:migrate:create` | Create a migration without applying it                    |
 | `npm run db:migrate:deploy` | Apply pending migrations (production / CI)                |
 | `npm run db:reset`          | Drop the database and re-apply every migration (dev only) |
+| `npm run db:seed`           | Create the dev admin (idempotent, refuses in production)  |
 | `npm run db:studio`         | Open Prisma Studio                                        |
 
 Prisma 7's `migrate dev` and `migrate reset` don't regenerate the client: run
@@ -83,12 +95,20 @@ Prisma 7's `migrate dev` and `migrate reset` don't regenerate the client: run
 Infrastructure endpoints are mounted at the root. Domain endpoints go under `API_PREFIX`
 (`/api/v1`) and are rate limited per client IP.
 
-| Method | Path            | Description                                                  |
-| ------ | --------------- | ------------------------------------------------------------ |
-| `GET`  | `/health`       | Liveness: 200 while the process is up. Checks no dependency  |
-| `GET`  | `/health/ready` | Readiness: 200 when the database answers, 503 when it's down |
+| Method   | Path                | Access      | Description                                                                        |
+| -------- | ------------------- | ----------- | ---------------------------------------------------------------------------------- |
+| `GET`    | `/health`           | Public      | Liveness: 200 while the process is up. Checks no dependency                        |
+| `GET`    | `/health/ready`     | Public      | Readiness: 200 when the database answers, 503 when it's down                       |
+| `GET`    | `/api/v1/users/me`  | Any account | Own profile                                                                        |
+| `PATCH`  | `/api/v1/users/me`  | Any account | Update own profile (name, address and phone fields)                                |
+| `GET`    | `/api/v1/users`     | Admin       | List (`page`, `limit`, `sortBy`, `sortOrder`, `search`, `accountType`, `isActive`) |
+| `POST`   | `/api/v1/users`     | Admin       | Create an account (201)                                                            |
+| `GET`    | `/api/v1/users/:id` | Admin       | Get one account                                                                    |
+| `PATCH`  | `/api/v1/users/:id` | Admin       | Update an account (not the password)                                               |
+| `DELETE` | `/api/v1/users/:id` | Admin       | Soft-delete an account (204)                                                       |
 
-No domain endpoints exist yet; the `user` and `auth` modules come next (CLAUDE.md §14).
+`/users` routes need `Authorization: Bearer <access token>`. The login endpoints arrive with the
+`auth` module (CLAUDE.md §14.2).
 
 Every response uses the same envelope, and every response carries an `X-Request-Id` header
 (an incoming valid one is reused):

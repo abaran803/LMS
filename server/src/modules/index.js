@@ -6,11 +6,13 @@
  * `apiModules` under `config.app.apiPrefix`. Every module exposes `path` and `router`.
  */
 import HealthModule from './health/health.module.js';
+import UserModule from './user/user.module.js';
 
 const healthModule = new HealthModule();
+const userModule = new UserModule();
 
 /** Mounted at the root, unversioned (infrastructure endpoints, §10). */
 export const rootModules = Object.freeze([healthModule]);
 
 /** Mounted under `API_PREFIX`. */
-export const apiModules = Object.freeze([]);
+export const apiModules = Object.freeze([userModule]);

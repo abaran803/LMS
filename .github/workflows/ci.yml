@@ -31,9 +31,11 @@ jobs:
         working-directory: server
     env:
       # `postinstall` runs `prisma generate`, which loads src/config, and config exits without
-      # DATABASE_URL. A placeholder is enough: generate never connects, and tests set their own
-      # env in tests/setup.js and mock the database.
+      # its required vars. Placeholders are enough: generate never connects or signs anything,
+      # and tests set their own env in tests/setup.js and mock the database.
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      JWT_ACCESS_SECRET: ci-placeholder-access-secret-not-used-0000
+      JWT_REFRESH_SECRET: ci-placeholder-refresh-secret-not-used-000
       # Git hooks are for local commits only.
       HUSKY: 0
 

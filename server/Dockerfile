@@ -15,9 +15,12 @@ FROM node:${NODE_VERSION}-alpine AS build
 WORKDIR /app
 
 # `postinstall` runs `prisma generate`, which loads prisma.config.js -> src/config, and config
-# exits without DATABASE_URL. A placeholder is enough: generate never connects. A real
-# DATABASE_URL set at run time (e.g. by compose) overrides it.
-ENV DATABASE_URL=postgresql://build:build@localhost:5432/build
+# exits without its required vars. Placeholders are enough: generate never connects and nothing
+# is signed. Real values set at run time (e.g. by compose) override them. These ENV lines exist
+# only in this stage; the runtime stage starts clean and gets its secrets from the environment.
+ENV DATABASE_URL=postgresql://build:build@localhost:5432/build \
+    JWT_ACCESS_SECRET=build-placeholder-access-secret-not-used-00 \
+    JWT_REFRESH_SECRET=build-placeholder-refresh-secret-not-used-0
 
 # Only what `npm ci` + `prisma generate` need, so this layer is cached until deps or schema change.
 COPY package.json package-lock.json prisma.config.js ./

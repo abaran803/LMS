@@ -1,3 +1,4 @@
+export { authenticate, authorize } from './auth.middleware.js';
 export { default as errorHandler } from './errorHandler.middleware.js';
 export { default as notFound } from './notFound.middleware.js';
 export { apiRateLimiter, authRateLimiter } from './rateLimiter.middleware.js';
