@@ -1,0 +1,23 @@
+export const AUTH_PATH = '/auth';
+export const AUTH_REGISTER_PATH = '/register';
+export const AUTH_LOGIN_PATH = '/login';
+export const AUTH_REFRESH_PATH = '/refresh';
+
+export const AUTH_LIMITS = Object.freeze({
+  /**
+   * Upper bound on the login password, only to cap the work per request. Login doesn't apply the
+   * registration rules (`passwordField`), so a password set under older rules still works.
+   */
+  LOGIN_PASSWORD_MAX: 1024,
+  /** A signed JWT is a few hundred characters; anything far longer is not one of ours. */
+  REFRESH_TOKEN_MAX: 2048,
+});
+
+/** Response and error messages of the auth endpoints. Token errors are in `AUTH_MESSAGES`. */
+export const AUTH_MODULE_MESSAGES = Object.freeze({
+  REGISTERED: 'Registered successfully',
+  LOGGED_IN: 'Logged in successfully',
+  REFRESHED: 'Tokens refreshed successfully',
+  INVALID_CREDENTIALS: 'Invalid email or password',
+  ACCOUNT_INACTIVE: 'This account has been deactivated',
+});

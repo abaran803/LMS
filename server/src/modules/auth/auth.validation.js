@@ -1,0 +1,26 @@
+import Joi from 'joi';
+
+import { emailField, nameField, passwordField } from '#modules/user/user.validation.js';
+
+import { AUTH_LIMITS } from './auth.constants.js';
+
+/**
+ * `POST /auth/register`. No `accountType` or `isActive`: unknown keys are stripped, and the
+ * service forces a `user` account anyway. Profile fields are set later with `PATCH /users/me`.
+ */
+export const registerBody = Joi.object({
+  email: emailField.required(),
+  password: passwordField.required(),
+  name: nameField.required(),
+});
+
+/** `POST /auth/login`. The password is only bounded, not checked against the current rules. */
+export const loginBody = Joi.object({
+  email: emailField.required(),
+  password: Joi.string().max(AUTH_LIMITS.LOGIN_PASSWORD_MAX).required(),
+});
+
+/** `POST /auth/refresh`. */
+export const refreshBody = Joi.object({
+  refreshToken: Joi.string().trim().max(AUTH_LIMITS.REFRESH_TOKEN_MAX).required(),
+});

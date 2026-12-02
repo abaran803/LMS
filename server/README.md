@@ -95,20 +95,24 @@ Prisma 7's `migrate dev` and `migrate reset` don't regenerate the client: run
 Infrastructure endpoints are mounted at the root. Domain endpoints go under `API_PREFIX`
 (`/api/v1`) and are rate limited per client IP.
 
-| Method   | Path                | Access      | Description                                                                        |
-| -------- | ------------------- | ----------- | ---------------------------------------------------------------------------------- |
-| `GET`    | `/health`           | Public      | Liveness: 200 while the process is up. Checks no dependency                        |
-| `GET`    | `/health/ready`     | Public      | Readiness: 200 when the database answers, 503 when it's down                       |
-| `GET`    | `/api/v1/users/me`  | Any account | Own profile                                                                        |
-| `PATCH`  | `/api/v1/users/me`  | Any account | Update own profile (name, address and phone fields)                                |
-| `GET`    | `/api/v1/users`     | Admin       | List (`page`, `limit`, `sortBy`, `sortOrder`, `search`, `accountType`, `isActive`) |
-| `POST`   | `/api/v1/users`     | Admin       | Create an account (201)                                                            |
-| `GET`    | `/api/v1/users/:id` | Admin       | Get one account                                                                    |
-| `PATCH`  | `/api/v1/users/:id` | Admin       | Update an account (not the password)                                               |
-| `DELETE` | `/api/v1/users/:id` | Admin       | Soft-delete an account (204)                                                       |
+| Method   | Path                    | Access      | Description                                                                        |
+| -------- | ----------------------- | ----------- | ---------------------------------------------------------------------------------- |
+| `GET`    | `/health`               | Public      | Liveness: 200 while the process is up. Checks no dependency                        |
+| `GET`    | `/health/ready`         | Public      | Readiness: 200 when the database answers, 503 when it's down                       |
+| `POST`   | `/api/v1/auth/register` | Public      | Create a `user` account (201), returns the user and tokens                         |
+| `POST`   | `/api/v1/auth/login`    | Public      | Sign in with email and password, returns the user and tokens                       |
+| `POST`   | `/api/v1/auth/refresh`  | Public      | Exchange a refresh token for a new token pair                                      |
+| `GET`    | `/api/v1/users/me`      | Any account | Own profile                                                                        |
+| `PATCH`  | `/api/v1/users/me`      | Any account | Update own profile (name, address and phone fields)                                |
+| `GET`    | `/api/v1/users`         | Admin       | List (`page`, `limit`, `sortBy`, `sortOrder`, `search`, `accountType`, `isActive`) |
+| `POST`   | `/api/v1/users`         | Admin       | Create an account (201)                                                            |
+| `GET`    | `/api/v1/users/:id`     | Admin       | Get one account                                                                    |
+| `PATCH`  | `/api/v1/users/:id`     | Admin       | Update an account (not the password)                                               |
+| `DELETE` | `/api/v1/users/:id`     | Admin       | Soft-delete an account (204)                                                       |
 
-`/users` routes need `Authorization: Bearer <access token>`. The login endpoints arrive with the
-`auth` module (CLAUDE.md §14.2).
+`/users` routes need `Authorization: Bearer <access token>`, from `/auth/login` or
+`/auth/register`. When it expires (401 `TOKEN_EXPIRED`), get a new pair from `/auth/refresh`.
+Register and login have a stricter rate limit (10 requests per 15 minutes per IP).
 
 Every response uses the same envelope, and every response carries an `X-Request-Id` header
 (an incoming valid one is reused):
