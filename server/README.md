@@ -101,8 +101,9 @@ Infrastructure endpoints are mounted at the root. Domain endpoints go under `API
 | `GET`    | `/health/ready`         | Public      | Readiness: 200 when the database answers, 503 when it's down                       |
 | `POST`   | `/api/v1/auth/register` | Public      | Create a `user` account (201), returns the user and tokens                         |
 | `POST`   | `/api/v1/auth/login`    | Public      | Sign in with email and password, returns the user and tokens                       |
-| `POST`   | `/api/v1/auth/refresh`  | Public      | Exchange a refresh token for a new token pair                                      |
-| `PATCH`  | `/api/v1/auth/password` | Any account | Change own password: `currentPassword`, `newPassword` (204)                        |
+| `POST`   | `/api/v1/auth/refresh`  | Public      | Exchange a refresh token for a new pair (the old refresh token stops working)      |
+| `POST`   | `/api/v1/auth/logout`   | Public      | Revoke the session of the given `refreshToken` (204)                               |
+| `PATCH`  | `/api/v1/auth/password` | Any account | Change own password (204); signs out every other session                           |
 | `GET`    | `/api/v1/users/me`      | Any account | Own profile                                                                        |
 | `PATCH`  | `/api/v1/users/me`      | Any account | Update own profile (name, address and phone fields)                                |
 | `GET`    | `/api/v1/users`         | Admin       | List (`page`, `limit`, `sortBy`, `sortOrder`, `search`, `accountType`, `isActive`) |
@@ -113,7 +114,8 @@ Infrastructure endpoints are mounted at the root. Domain endpoints go under `API
 
 `/users` routes and `/auth/password` need `Authorization: Bearer <access token>`, from
 `/auth/login` or `/auth/register`. When it expires (401 `TOKEN_EXPIRED`), get a new pair from
-`/auth/refresh`. Register, login and change password have a stricter rate limit (10 requests per
+`/auth/refresh`. Each refresh token works once: use the new one from the response. Presenting a
+used one again revokes that whole session. Register, login and change password have a stricter rate limit (10 requests per
 15 minutes per IP).
 
 Every response uses the same envelope, and every response carries an `X-Request-Id` header

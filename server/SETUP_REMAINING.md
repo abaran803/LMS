@@ -9,15 +9,12 @@ others. A new step gets the next free number (24, 25, …) and goes in the secti
 belongs.
 
 Setup (CLAUDE.md §13) is complete. The `user` module and the `auth` module (register, login,
-refresh, change password) are done.
+refresh with rotation, logout, change password) are done.
 
 ## Domain modules (CLAUDE.md §14)
 
 ### Auth
 
-- **3. Refresh token hardening + logout**: `refresh_tokens` table storing hashed tokens, rotation
-  on every refresh (reuse of an old token revokes the family), `POST /auth/logout`. Changing the
-  password (`PATCH /auth/password`) should then revoke the user's other refresh tokens.
 - **4. Email verification and password reset** (needs step 20, the email service, first):
   verification and reset tokens, `POST /auth/forgot-password`, `POST /auth/reset-password`,
   `POST /auth/verify-email`.
@@ -47,7 +44,8 @@ refresh, change password) are done.
 - **17. Request timeout middleware.**
 - **18. Redis cache** as `common/services/cache.service.js`. Also the shared store for the rate
   limiters before running more than one instance.
-- **19. Background jobs / queue.**
+- **19. Background jobs / queue.** First job: purge expired (and long-revoked) rows from
+  `refresh_tokens`, which nothing deletes yet.
 - **20. Email service** (`MailService`). Needed by step 4.
 - **21. File storage service** (`StorageService`), e.g. for course media and certificates.
 - **22. Metrics** (`/metrics`, Prometheus).

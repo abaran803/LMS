@@ -2,7 +2,8 @@
  * Authentication and authorization middlewares (§14.2).
  *
  * - `authenticate`: requires `Authorization: Bearer <access token>` and sets
- *   `req.user = { id, accountType }`. It trusts the token until it expires and does not re-read
+ *   `req.user = { id, accountType, sessionId }` (`sessionId`: the refresh token family the
+ *   access token was issued with, or `null`). It trusts the token until it expires and does not re-read
  *   the user, so a deactivated or deleted account keeps access for at most the access token
  *   lifetime (`JWT_ACCESS_EXPIRES_IN`).
  * - `authorize(...accountTypes)`: 403 unless `req.user.accountType` is one of them. Always put it

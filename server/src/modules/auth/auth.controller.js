@@ -27,8 +27,14 @@ export default class AuthController {
   };
 
   /** @type {import('express').RequestHandler} */
+  logout = async (req, res) => {
+    await this.authService.logout(req.validated.body);
+    return ApiResponse.noContent(res);
+  };
+
+  /** @type {import('express').RequestHandler} */
   changePassword = async (req, res) => {
-    await this.authService.changePassword(req.user.id, req.validated.body);
+    await this.authService.changePassword(req.user, req.validated.body);
     return ApiResponse.noContent(res);
   };
 }

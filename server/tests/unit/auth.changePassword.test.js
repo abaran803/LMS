@@ -6,6 +6,8 @@ import AuthService from '#modules/auth/auth.service.js';
 import { changePasswordBody } from '#modules/auth/auth.validation.js';
 
 const USER_ID = '6f1c1d2e-8a3b-4c5d-9e0f-112233445566';
+const SESSION_ID = '0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4d';
+const TX = { tx: true };
 const CURRENT = 'OldPassw0rd';
 const NEW = 'NewPassw0rd';
 
@@ -41,6 +43,7 @@ describe('changePasswordBody', () => {
 describe('AuthService.changePassword', () => {
   let userRepository;
   let hashService;
+  let refreshTokenRepository;
   let service;
 
   beforeEach(() => {
@@ -56,22 +59,33 @@ describe('AuthService.changePassword', () => {
       compare: vi.fn().mockResolvedValue(true),
       hash: vi.fn().mockResolvedValue('new-hash'),
     };
+    refreshTokenRepository = { revokeAllForUser: vi.fn().mockResolvedValue(1) };
     service = new AuthService({
       userService: {},
       userRepository,
+      refreshTokenRepository,
       hashService,
       tokenService: {},
+      database: { transaction: (fn) => fn(TX) },
     });
   });
 
   const change = () =>
-    service.changePassword(USER_ID, { currentPassword: CURRENT, newPassword: NEW });
+    service.changePassword(
+      { id: USER_ID, sessionId: SESSION_ID },
+      { currentPassword: CURRENT, newPassword: NEW },
+    );
 
   it('stores the hash of the new password', async () => {
     await expect(change()).resolves.toBeUndefined();
     expect(hashService.compare).toHaveBeenCalledWith(CURRENT, 'old-hash');
     expect(hashService.hash).toHaveBeenCalledWith(NEW);
-    expect(userRepository.updatePassword).toHaveBeenCalledWith(USER_ID, 'new-hash');
+    expect(userRepository.updatePassword).toHaveBeenCalledWith(USER_ID, 'new-hash', TX);
+    expect(refreshTokenRepository.revokeAllForUser).toHaveBeenCalledWith(
+      USER_ID,
+      { exceptFamilyId: SESSION_ID },
+      TX,
+    );
   });
 
   it('rejects a wrong current password with 400 and changes nothing', async () => {

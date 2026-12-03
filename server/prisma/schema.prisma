@@ -51,7 +51,33 @@ model User {
   updatedAt    DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt    DateTime?   @map("deleted_at") @db.Timestamptz(6)
 
+  refreshTokens RefreshToken[]
+
   @@index([accountType])
   @@index([createdAt])
   @@map("users")
+}
+
+/// One issued refresh token. Only its SHA-256 hash is stored, never the token itself (§14.2).
+/// Every login starts a family (`familyId`, also the `sid` claim of the access tokens issued with
+/// it); each refresh revokes the presented token and adds its successor to the same family. A
+/// revoked token presented again means it was stolen or replayed, so the whole family is revoked.
+/// Rows are never soft-deleted: revoked and expired ones are kept until a cleanup job purges them.
+model RefreshToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  familyId  String    @map("family_id") @db.Uuid
+  /// SHA-256 hex digest of the token. Never in a public `select` (§11).
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
 }

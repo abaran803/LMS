@@ -20,7 +20,7 @@ export const loginBody = Joi.object({
   password: Joi.string().max(AUTH_LIMITS.LOGIN_PASSWORD_MAX).required(),
 });
 
-/** `POST /auth/refresh`. */
+/** `POST /auth/refresh` and `POST /auth/logout`. */
 export const refreshBody = Joi.object({
   refreshToken: Joi.string().trim().max(AUTH_LIMITS.REFRESH_TOKEN_MAX).required(),
 });

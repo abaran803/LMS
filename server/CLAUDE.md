@@ -90,7 +90,8 @@ done: `.github/workflows/ci.yml` at the repo root. §13 item 17 (README) done: `
 scripts, env var and API tables in sync when those change. **Setup roadmap complete.** Domain
 modules (§14): `user` done, together with the shared auth building blocks it needs (`TokenService`,
 `HashService`, `authenticate`/`authorize`, JWT + bcrypt env vars) and the dev-admin seed. `auth`
-module done (register/login/refresh/change password). The remaining steps are in `SETUP_REMAINING.md`.
+module done (register/login/refresh/logout/change password, stored refresh tokens with rotation
+and reuse detection). The remaining steps are in `SETUP_REMAINING.md`.
 
 **Installed dependencies** (runtime / dev):
 
@@ -131,7 +132,8 @@ apiRateLimiter, authRateLimiter, authenticate, authorize } from '#common/middlew
   `App`; modules don't use them directly. Modules use `authenticate`/`authorize`, `validate` (and
   `authRateLimiter` on credential routes) in their routes.
   - `authenticate` (`auth.middleware.js`): needs `Authorization: Bearer <access token>`
-    (scheme case-insensitive) and sets `req.user = { id, accountType }`. Missing header → 401
+    (scheme case-insensitive) and sets `req.user = { id, accountType, sessionId }` (`sessionId`
+    = the token's `sid`, the refresh token family it was issued with, or `null`). Missing header → 401
     `UNAUTHORIZED`; malformed header or bad token → 401 `TOKEN_INVALID`; expired → 401
     `TOKEN_EXPIRED`. Trusts the token until it expires (does not re-read the user), so a
     deactivated/deleted account keeps access for at most `JWT_ACCESS_EXPIRES_IN`. A whole router
@@ -173,10 +175,13 @@ true }` (labels unquoted: `email is required`), a missing `req.body` is validate
     `hash(plain)`, `compare(plain, hash)` (bcryptjs, cost `BCRYPT_SALT_ROUNDS`). Passwords must
     be capped at 72 bytes by validation (`passwordField` in `user.validation.js`).
   - `import tokenService, { TokenService } from '#common/services/token.service.js'`:
-    `signAccessToken({ id, accountType })`, `signRefreshToken({ id })`,
-    `generateAuthTokens(user)` → `{ accessToken, refreshToken, tokenType: 'Bearer', expiresIn }`
-    (seconds), `verifyAccessToken(token)` → `{ id, accountType }`, `verifyRefreshToken(token)` →
-    `{ id }`. HS256 and issuer `lms-server` pinned on sign and verify, separate secrets, `type`
+    `signAccessToken({ id, accountType }, sessionId?)` (adds the `sid` claim),
+    `signRefreshToken({ id })` (random `jti`, so every token is unique),
+    `generateAuthTokens(user, sessionId)` → `{ accessToken, refreshToken, tokenType: 'Bearer',
+expiresIn }` (seconds), `verifyAccessToken(token)` → `{ id, accountType, sessionId }`
+    (`sessionId` `null` without `sid`), `verifyRefreshToken(token)` → `{ id }`,
+    `hashToken(token)` → SHA-256 hex (what `refresh_tokens` stores), `refreshExpiresIn` getter
+    (seconds). HS256 and issuer `lms-server` pinned on sign and verify, separate secrets, `type`
     claim checked, `sub` = user id. Failures throw 401 `TOKEN_EXPIRED` / `TOKEN_INVALID`.
 - Constants: `import { HTTP_STATUS, ERROR_CODES, SERVICE_NAME, REQUEST_ID_HEADER } from
 '#common/constants/index.js'` (always import from the barrel).
@@ -253,10 +258,20 @@ calls `start()` at module load, so never import it from other code.
     `data: { status: 'ok', checks: { database: 'up' } }`; when down, 503 `SERVICE_UNAVAILABLE`
     with `error.details: { checks: { database: 'down' } }`.
   - Constants in `health.constants.js`: `HEALTH_READY_PATH`, `HEALTH_STATUS`, `HEALTH_MESSAGES`.
-- `auth` (api, `/auth`): `AuthModule({ userModule, hashService?, tokenService? })`, no
-  repository of its own: `AuthService` uses `userModule.service` (to create accounts) and
-  `userModule.repository`. Register, login and refresh are public; register and login run
-  `authRateLimiter` before `validate()`.
+- `auth` (api, `/auth`): `AuthModule({ userModule, hashService?, tokenService?, database? })`.
+  `AuthService` uses `userModule.service` (to create accounts), `userModule.repository`, and its
+  own `RefreshTokenRepository` (`refreshToken.repository.js`, exposed as `authModule.repository`;
+  the file is named after its table, not the module). Register, login, refresh and logout are
+  public; register and login run `authRateLimiter` before `validate()`.
+  - Sessions: register/login start a refresh token **family** (a new UUID, also the `sid` claim
+    of the access tokens issued in it). Table `refresh_tokens` (model `RefreshToken`: `userId`
+    FK cascade, `familyId`, `tokenHash` unique SHA-256 hex, `expiresAt`, `revokedAt`) stores
+    only hashes. Revoked/expired rows are kept (no cleanup job yet). Access tokens stay
+    stateless: revoking a session doesn't cut off an access token already issued (at most
+    `JWT_ACCESS_EXPIRES_IN`).
+  - `RefreshTokenRepository`: `findByTokenHash`, `revokeIfActive(id)` → boolean,
+    `revokeFamily(familyId)`, `revokeAllForUser(userId, { exceptFamilyId })` → counts. Revokes
+    are conditional `updateMany`s (`revokedAt: null`), so concurrent requests can't both win.
   - `POST /auth/register` (201): body `email`, `password` (`passwordField`), `name`; anything
     else is stripped and the account is always `user`. Returns `data: { user, tokens }`. 409 if
     the email is taken.
@@ -265,15 +280,24 @@ calls `start()` at module load, so never import it from other code.
     lazily, with the same cost) when the email is unknown. Unknown email or wrong password → 401
     `INVALID_CREDENTIALS`; correct password on an inactive account → 403. Sets `lastLoginAt`
     and returns `data: { user, tokens }`.
-  - `POST /auth/refresh`: body `refreshToken`. Re-reads the user: missing/deleted → 401
-    `TOKEN_INVALID`, inactive → 403. Returns `data: { tokens }`. Refresh tokens are stateless
-    for now (no rotation or revocation).
+  - `POST /auth/refresh`: body `refreshToken`. **Rotation**: in one transaction the presented
+    token is revoked and a new pair is issued in the same family. Unknown token (or `sub` ≠ the
+    row's user) → 401 `TOKEN_INVALID`. **Reuse detection**: an already revoked token (including
+    the loser of two concurrent refreshes) revokes its whole family, logs a warning and → 401
+    `TOKEN_INVALID`. Re-reads the user: missing/deleted → 401 `TOKEN_INVALID`, inactive → 403.
+    Returns `data: { tokens }`.
+  - `POST /auth/logout` (204): body `refreshToken` (same `refreshBody`), no access token needed.
+    Revokes the token's family. Idempotent for unknown/revoked tokens; a JWT that doesn't verify
+    (bad signature, expired) → 401.
   - `PATCH /auth/password` (204): `authenticate`, then `authRateLimiter`, then `validate()`. Body
     `currentPassword` (only bounded, like login) and `newPassword` (`passwordField`, must differ
     from the current one → 422). Wrong current password → 400 `BAD_REQUEST` (not 401, so clients
     don't treat it as an expired session); account deleted → 401 `TOKEN_INVALID`; inactive → 403.
-    Tokens already issued stay valid until they expire.
-  - Constants in `auth.constants.js`: paths, `AUTH_LIMITS`, `AUTH_MODULE_MESSAGES` (the shared
+    In the same transaction as the update, every other session's refresh tokens are revoked
+    (the `sid` of the access token is kept; no `sid` → all revoked). Access tokens already issued
+    stay valid until they expire.
+  - Constants in `auth.constants.js`: paths, `REFRESH_TOKEN_MODEL`, `REFRESH_TOKEN_SELECT`,
+    `AUTH_LIMITS`, `AUTH_MODULE_MESSAGES` (the shared
     token messages stay in `common/constants` `AUTH_MESSAGES`).
 - `user` (api, `/users`): `UserModule({ hashService? })` exposes `service` and `repository` for
   other modules (used by `AuthModule`). Every route runs `authenticate`.
@@ -418,7 +442,7 @@ Both are committed so every developer gets the same setup.
   (not `firstName`/`lastName`) and `accountType` `user`/`admin` (not `role` with
   `admin`/`instructor`/`student`), plus `country`, `state`, `address`, `countryCode` (phone
   dialing code), `phoneNumber`, and `city`/`postalCode` added as standard address fields.
-  `req.user` is `{ id, accountType }`. §14 has been updated.
+  `req.user` is `{ id, accountType, sessionId }`. §14 has been updated.
 - Email uniqueness: stored lowercase with a CHECK constraint plus a partial unique index on
   `email`, instead of a `LOWER(email)` index (§9). Same guarantee, but plain `email = $1`
   lookups can use the index.
@@ -1034,8 +1058,9 @@ These are **not** to be built until requested. When they are, follow §5 and the
   `INVALID_CREDENTIALS` for an unknown email or a wrong password, 403 for an inactive account, and
   updates `last_login_at`. `POST /auth/refresh` checks the user still exists and is active.
 - Apply `authRateLimiter` to register and login.
-- Planned hardening: store hashed refresh tokens (table `refresh_tokens`) so they can be rotated
-  and revoked, plus logout.
+- Refresh tokens are stored hashed (SHA-256) in `refresh_tokens`, grouped in families (one per
+  login, id = access token `sid`). Refresh rotates; a reused revoked token revokes its family.
+  `POST /auth/logout` revokes the family; changing the password revokes every other family.
 
 ### 14.3 LMS domain modules (expected)
 

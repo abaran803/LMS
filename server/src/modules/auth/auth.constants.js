@@ -3,6 +3,19 @@ export const AUTH_REGISTER_PATH = '/register';
 export const AUTH_LOGIN_PATH = '/login';
 export const AUTH_REFRESH_PATH = '/refresh';
 export const AUTH_PASSWORD_PATH = '/password';
+export const AUTH_LOGOUT_PATH = '/logout';
+
+/** Prisma Client delegate name of `model RefreshToken`. */
+export const REFRESH_TOKEN_MODEL = 'refreshToken';
+
+/** Fields read back from `refresh_tokens`. Internal only: never sent to clients. */
+export const REFRESH_TOKEN_SELECT = Object.freeze({
+  id: true,
+  userId: true,
+  familyId: true,
+  expiresAt: true,
+  revokedAt: true,
+});
 
 export const AUTH_LIMITS = Object.freeze({
   /**
@@ -24,4 +37,6 @@ export const AUTH_MODULE_MESSAGES = Object.freeze({
   ACCOUNT_INACTIVE: 'This account has been deactivated',
   INCORRECT_CURRENT_PASSWORD: 'Current password is incorrect',
   PASSWORD_UNCHANGED: 'newPassword must differ from currentPassword',
+  /** Logged (not sent) when a revoked refresh token is presented again. */
+  REFRESH_TOKEN_REUSED: 'Revoked refresh token reused; session revoked',
 });
