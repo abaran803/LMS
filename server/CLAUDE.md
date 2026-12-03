@@ -90,7 +90,7 @@ done: `.github/workflows/ci.yml` at the repo root. §13 item 17 (README) done: `
 scripts, env var and API tables in sync when those change. **Setup roadmap complete.** Domain
 modules (§14): `user` done, together with the shared auth building blocks it needs (`TokenService`,
 `HashService`, `authenticate`/`authorize`, JWT + bcrypt env vars) and the dev-admin seed. `auth`
-module done (register/login/refresh). The remaining steps are in `SETUP_REMAINING.md`.
+module done (register/login/refresh/change password). The remaining steps are in `SETUP_REMAINING.md`.
 
 **Installed dependencies** (runtime / dev):
 
@@ -255,8 +255,8 @@ calls `start()` at module load, so never import it from other code.
   - Constants in `health.constants.js`: `HEALTH_READY_PATH`, `HEALTH_STATUS`, `HEALTH_MESSAGES`.
 - `auth` (api, `/auth`): `AuthModule({ userModule, hashService?, tokenService? })`, no
   repository of its own: `AuthService` uses `userModule.service` (to create accounts) and
-  `userModule.repository`. All routes are public; register and login run `authRateLimiter`
-  before `validate()`.
+  `userModule.repository`. Register, login and refresh are public; register and login run
+  `authRateLimiter` before `validate()`.
   - `POST /auth/register` (201): body `email`, `password` (`passwordField`), `name`; anything
     else is stripped and the account is always `user`. Returns `data: { user, tokens }`. 409 if
     the email is taken.
@@ -268,6 +268,11 @@ calls `start()` at module load, so never import it from other code.
   - `POST /auth/refresh`: body `refreshToken`. Re-reads the user: missing/deleted → 401
     `TOKEN_INVALID`, inactive → 403. Returns `data: { tokens }`. Refresh tokens are stateless
     for now (no rotation or revocation).
+  - `PATCH /auth/password` (204): `authenticate`, then `authRateLimiter`, then `validate()`. Body
+    `currentPassword` (only bounded, like login) and `newPassword` (`passwordField`, must differ
+    from the current one → 422). Wrong current password → 400 `BAD_REQUEST` (not 401, so clients
+    don't treat it as an expired session); account deleted → 401 `TOKEN_INVALID`; inactive → 403.
+    Tokens already issued stay valid until they expire.
   - Constants in `auth.constants.js`: paths, `AUTH_LIMITS`, `AUTH_MODULE_MESSAGES` (the shared
     token messages stay in `common/constants` `AUTH_MESSAGES`).
 - `user` (api, `/users`): `UserModule({ hashService? })` exposes `service` and `repository` for
@@ -283,8 +288,9 @@ calls `start()` at module load, so never import it from other code.
     still hits the unique index → P2002 → 409), `updateProfile`, `update(actorId, id, data)`,
     `delete(actorId, id)`. An admin can't delete their own account or change their own
     `accountType`/`isActive` (403), so the last admin can't lock everyone out.
-  - `UserRepository`: `findByEmail`, `findByEmailWithPassword` (adds `passwordHash`; auth only,
-    never returned to clients), `touchLastLogin(id)`, `emailExists(email, { excludeId })`, `list({ search,
+  - `UserRepository`: `findByEmail`, `findByEmailWithPassword` / `findByIdWithPassword` (add
+    `passwordHash`; auth only, never returned to clients), `updatePassword(id, passwordHash)`,
+    `touchLastLogin(id)`, `emailExists(email, { excludeId })`, `list({ search,
 accountType, isActive, limit, offset, orderBy })`. Emails are passed already lowercased.
   - Validation: `emailField` (trim, lowercase, email, max 255), `passwordField` (8+ chars,
     lower + upper + digit, at most 72 **bytes**) and `nameField` are exported for reuse (auth,
@@ -292,7 +298,6 @@ accountType, isActive, limit, offset, orderBy })`. Emails are passed already low
     profile fields: `null` clears, empty strings are rejected. `countryCode` (dialing code like
     `+91`) and `phoneNumber` (4-14 digits, national number) are sent together or not at all,
     and are both set or both `null`.
-  - Not built yet: password change (`SETUP_REMAINING.md` step 2).
 
 **Env vars** (also in `.env.example`): `NODE_ENV` (`development`|`production`|`test`, default
 `development`), `PORT` (default `3000`), `API_PREFIX` (default `/api/v1`; must start with `/`,
@@ -1000,8 +1005,8 @@ These are **not** to be built until requested. When they are, follow §5 and the
   matching the Prisma enum.
 - `USER_PUBLIC_SELECT` excludes `passwordHash`. `UserRepository` has `findByEmail`,
   `emailExists`, and `list` with case-insensitive search over name and email (`contains` +
-  `mode: 'insensitive'`). The auth module adds `findByEmailWithPassword` (internal use only) and
-  `touchLastLogin` when it needs them.
+  `mode: 'insensitive'`). The auth module adds `findByEmailWithPassword` / `findByIdWithPassword` (internal use
+  only), `updatePassword` and `touchLastLogin` when it needs them.
 - Email schema: `Joi.string().trim().lowercase().email().max(255)`. Password schema: 8+ chars,
   at most 72 bytes (bcrypt limit), lowercase + uppercase + digit.
 - Routes: `GET/PATCH /users/me` (any authenticated user; profile fields only), plus admin-only

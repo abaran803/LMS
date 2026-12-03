@@ -1,9 +1,14 @@
 import { Router } from 'express';
 
-import { authRateLimiter, validate } from '#common/middlewares/index.js';
+import { authenticate, authRateLimiter, validate } from '#common/middlewares/index.js';
 
-import { AUTH_LOGIN_PATH, AUTH_REFRESH_PATH, AUTH_REGISTER_PATH } from './auth.constants.js';
-import { loginBody, refreshBody, registerBody } from './auth.validation.js';
+import {
+  AUTH_LOGIN_PATH,
+  AUTH_PASSWORD_PATH,
+  AUTH_REFRESH_PATH,
+  AUTH_REGISTER_PATH,
+} from './auth.constants.js';
+import { changePasswordBody, loginBody, refreshBody, registerBody } from './auth.validation.js';
 
 /** @param {import('./auth.controller.js').default} controller */
 export default function createAuthRouter(controller) {
@@ -18,6 +23,15 @@ export default function createAuthRouter(controller) {
   );
   router.post(AUTH_LOGIN_PATH, authRateLimiter, validate({ body: loginBody }), controller.login);
   router.post(AUTH_REFRESH_PATH, validate({ body: refreshBody }), controller.refresh);
+
+  // Signed-in user. The limiter slows down guessing `currentPassword` with a stolen access token.
+  router.patch(
+    AUTH_PASSWORD_PATH,
+    authenticate,
+    authRateLimiter,
+    validate({ body: changePasswordBody }),
+    controller.changePassword,
+  );
 
   return router;
 }

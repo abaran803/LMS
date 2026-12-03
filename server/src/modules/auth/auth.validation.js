@@ -2,7 +2,7 @@ import Joi from 'joi';
 
 import { emailField, nameField, passwordField } from '#modules/user/user.validation.js';
 
-import { AUTH_LIMITS } from './auth.constants.js';
+import { AUTH_LIMITS, AUTH_MODULE_MESSAGES } from './auth.constants.js';
 
 /**
  * `POST /auth/register`. No `accountType` or `isActive`: unknown keys are stripped, and the
@@ -23,4 +23,16 @@ export const loginBody = Joi.object({
 /** `POST /auth/refresh`. */
 export const refreshBody = Joi.object({
   refreshToken: Joi.string().trim().max(AUTH_LIMITS.REFRESH_TOKEN_MAX).required(),
+});
+
+/**
+ * `PATCH /auth/password`. `currentPassword` is only bounded, like the login password; the new one
+ * must meet the current rules and differ from the old one.
+ */
+export const changePasswordBody = Joi.object({
+  currentPassword: Joi.string().max(AUTH_LIMITS.LOGIN_PASSWORD_MAX).required(),
+  newPassword: passwordField
+    .invalid(Joi.ref('currentPassword'))
+    .required()
+    .messages({ 'any.invalid': AUTH_MODULE_MESSAGES.PASSWORD_UNCHANGED }),
 });

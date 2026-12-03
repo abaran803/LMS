@@ -6,7 +6,7 @@ import { AUTH_PATH } from './auth.constants.js';
 import createAuthRouter from './auth.routes.js';
 import AuthService from './auth.service.js';
 
-/** Register, login and token refresh (§14.2), mounted under `API_PREFIX`. No repository. */
+/** Register, login, token refresh and password change (§14.2), mounted under `API_PREFIX`. No repository. */
 export default class AuthModule {
   path = AUTH_PATH;
 

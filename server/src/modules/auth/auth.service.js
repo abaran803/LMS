@@ -8,7 +8,7 @@ import { AUTH_MODULE_MESSAGES } from './auth.constants.js';
 /** @typedef {import('#common/services/token.service.js').AuthTokens} AuthTokens */
 
 /**
- * Registration, login and token refresh (§14.2). Accounts are created and read through the
+ * Registration, login, token refresh and password change (§14.2). Accounts are created and read through the
  * `user` module's service and repository; this service only adds the credential checks.
  */
 export default class AuthService {
@@ -86,6 +86,33 @@ export default class AuthService {
     if (!user.isActive) throw ApiError.forbidden(AUTH_MODULE_MESSAGES.ACCOUNT_INACTIVE);
 
     return { tokens: this.tokenService.generateAuthTokens(user) };
+  }
+
+  /**
+   * Changes the signed-in user's password after checking the current one. A wrong current
+   * password is a 400, not a 401, so clients don't mistake it for an expired session. Tokens
+   * already issued stay valid until they expire (stateless for now; revocation is step 3).
+   * @param {string} userId From the access token.
+   * @param {{ currentPassword: string, newPassword: string }} body Validated `changePasswordBody`.
+   * @returns {Promise<void>}
+   * @throws {ApiError} 400 wrong current password, 401 account gone, 403 inactive account.
+   */
+  async changePassword(userId, { currentPassword, newPassword }) {
+    const account = await this.userRepository.findByIdWithPassword(userId);
+    // The access token outlived the account (deleted after it was issued).
+    if (!account) {
+      throw ApiError.unauthorized(AUTH_MESSAGES.TOKEN_INVALID, ERROR_CODES.TOKEN_INVALID);
+    }
+    if (!account.isActive) throw ApiError.forbidden(AUTH_MODULE_MESSAGES.ACCOUNT_INACTIVE);
+
+    const isMatch = await this.hashService.compare(currentPassword, account.passwordHash);
+    if (!isMatch) throw ApiError.badRequest(AUTH_MODULE_MESSAGES.INCORRECT_CURRENT_PASSWORD);
+
+    const passwordHash = await this.hashService.hash(newPassword);
+    const user = await this.userRepository.updatePassword(userId, passwordHash);
+    if (!user) {
+      throw ApiError.unauthorized(AUTH_MESSAGES.TOKEN_INVALID, ERROR_CODES.TOKEN_INVALID);
+    }
   }
 
   /**

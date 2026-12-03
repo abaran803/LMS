@@ -25,4 +25,10 @@ export default class AuthController {
     const result = await this.authService.refresh(req.validated.body);
     return ApiResponse.ok(res, result, AUTH_MODULE_MESSAGES.REFRESHED);
   };
+
+  /** @type {import('express').RequestHandler} */
+  changePassword = async (req, res) => {
+    await this.authService.changePassword(req.user.id, req.validated.body);
+    return ApiResponse.noContent(res);
+  };
 }

@@ -9,16 +9,15 @@ others. A new step gets the next free number (24, 25, …) and goes in the secti
 belongs.
 
 Setup (CLAUDE.md §13) is complete. The `user` module and the `auth` module (register, login,
-refresh) are done.
+refresh, change password) are done.
 
 ## Domain modules (CLAUDE.md §14)
 
 ### Auth
 
-- **2. Change password**: `PATCH /auth/password` (or `/users/me/password`) for a signed-in
-  user. Requires the current password; uses `passwordField` for the new one.
 - **3. Refresh token hardening + logout**: `refresh_tokens` table storing hashed tokens, rotation
-  on every refresh (reuse of an old token revokes the family), `POST /auth/logout`.
+  on every refresh (reuse of an old token revokes the family), `POST /auth/logout`. Changing the
+  password (`PATCH /auth/password`) should then revoke the user's other refresh tokens.
 - **4. Email verification and password reset** (needs step 20, the email service, first):
   verification and reset tokens, `POST /auth/forgot-password`, `POST /auth/reset-password`,
   `POST /auth/verify-email`.
