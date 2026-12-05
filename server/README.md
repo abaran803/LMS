@@ -46,25 +46,29 @@ Every variable is listed with a safe placeholder in [.env.example](.env.example)
 at startup by `src/config/index.js`; the process exits with a readable error when one is invalid.
 Variables already set in the shell win over `.env`.
 
-| Variable                 | Default             | Description                                            |
-| ------------------------ | ------------------- | ------------------------------------------------------ |
-| `NODE_ENV`               | `development`       | `development`, `production` or `test`                  |
-| `PORT`                   | `3000`              | HTTP port                                              |
-| `API_PREFIX`             | `/api/v1`           | Prefix for versioned API routes                        |
-| `LOG_LEVEL`              | `info`              | pino level, or `silent`                                |
-| `CORS_ORIGINS`           | _(empty)_           | Comma-separated allowed origins; empty turns CORS off  |
-| `DATABASE_URL`           | _(required)_        | PostgreSQL connection string                           |
-| `DB_POOL_MAX`            | `10`                | Max connections in the pool (1-100)                    |
-| `DB_SSL`                 | `false`             | `true` for TLS with certificate verification           |
-| `RATE_LIMIT_WINDOW_MS`   | `900000`            | Global API rate-limit window in ms (15 min)            |
-| `RATE_LIMIT_MAX`         | `300`               | Requests per window per client IP                      |
-| `JWT_ACCESS_SECRET`      | _(required)_        | Access token secret, 32+ chars                         |
-| `JWT_REFRESH_SECRET`     | _(required)_        | Refresh token secret, 32+ chars, differs from access   |
-| `JWT_ACCESS_EXPIRES_IN`  | `900`               | Access token lifetime in seconds                       |
-| `JWT_REFRESH_EXPIRES_IN` | `604800`            | Refresh token lifetime in seconds                      |
-| `BCRYPT_SALT_ROUNDS`     | `12`                | bcrypt cost (4-15)                                     |
-| `SEED_ADMIN_EMAIL`       | `admin@example.com` | Dev admin created by `npm run db:seed`                 |
-| `SEED_ADMIN_PASSWORD`    | _(none)_            | Dev admin password; the seed refuses to run without it |
+| Variable                 | Default                      | Description                                             |
+| ------------------------ | ---------------------------- | ------------------------------------------------------- |
+| `NODE_ENV`               | `development`                | `development`, `production` or `test`                   |
+| `PORT`                   | `3000`                       | HTTP port                                               |
+| `API_PREFIX`             | `/api/v1`                    | Prefix for versioned API routes                         |
+| `LOG_LEVEL`              | `info`                       | pino level, or `silent`                                 |
+| `CORS_ORIGINS`           | _(empty)_                    | Comma-separated allowed origins; empty turns CORS off   |
+| `DATABASE_URL`           | _(required)_                 | PostgreSQL connection string                            |
+| `DB_POOL_MAX`            | `10`                         | Max connections in the pool (1-100)                     |
+| `DB_SSL`                 | `false`                      | `true` for TLS with certificate verification            |
+| `RATE_LIMIT_WINDOW_MS`   | `900000`                     | Global API rate-limit window in ms (15 min)             |
+| `RATE_LIMIT_MAX`         | `300`                        | Requests per window per client IP                       |
+| `JWT_ACCESS_SECRET`      | _(required)_                 | Access token secret, 32+ chars                          |
+| `JWT_REFRESH_SECRET`     | _(required)_                 | Refresh token secret, 32+ chars, differs from access    |
+| `JWT_ACCESS_EXPIRES_IN`  | `900`                        | Access token lifetime in seconds                        |
+| `JWT_REFRESH_EXPIRES_IN` | `604800`                     | Refresh token lifetime in seconds                       |
+| `BCRYPT_SALT_ROUNDS`     | `12`                         | bcrypt cost (4-15)                                      |
+| `CLIENT_URL`             | `http://localhost:5173`      | Web client base URL, used for the links in emails       |
+| `MAIL_PROVIDER`          | `log`                        | `log` (write emails to the log, don't send) or `resend` |
+| `MAIL_FROM`              | `LMS <no-reply@example.com>` | Sender; its domain must be verified with the provider   |
+| `RESEND_API_KEY`         | _(none)_                     | Resend API key; required when `MAIL_PROVIDER=resend`    |
+| `SEED_ADMIN_EMAIL`       | `admin@example.com`          | Dev admin created by `npm run db:seed`                  |
+| `SEED_ADMIN_PASSWORD`    | _(none)_                     | Dev admin password; the seed refuses to run without it  |
 
 ## Scripts
 
@@ -95,20 +99,47 @@ Prisma 7's `migrate dev` and `migrate reset` don't regenerate the client: run
 Infrastructure endpoints are mounted at the root. Domain endpoints go under `API_PREFIX`
 (`/api/v1`) and are rate limited per client IP.
 
-| Method   | Path                | Access      | Description                                                                        |
-| -------- | ------------------- | ----------- | ---------------------------------------------------------------------------------- |
-| `GET`    | `/health`           | Public      | Liveness: 200 while the process is up. Checks no dependency                        |
-| `GET`    | `/health/ready`     | Public      | Readiness: 200 when the database answers, 503 when it's down                       |
-| `GET`    | `/api/v1/users/me`  | Any account | Own profile                                                                        |
-| `PATCH`  | `/api/v1/users/me`  | Any account | Update own profile (name, address and phone fields)                                |
-| `GET`    | `/api/v1/users`     | Admin       | List (`page`, `limit`, `sortBy`, `sortOrder`, `search`, `accountType`, `isActive`) |
-| `POST`   | `/api/v1/users`     | Admin       | Create an account (201)                                                            |
-| `GET`    | `/api/v1/users/:id` | Admin       | Get one account                                                                    |
-| `PATCH`  | `/api/v1/users/:id` | Admin       | Update an account (not the password)                                               |
-| `DELETE` | `/api/v1/users/:id` | Admin       | Soft-delete an account (204)                                                       |
+| Method   | Path                               | Access                        | Description                                                                        |
+| -------- | ---------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------- |
+| `GET`    | `/health`                          | Public                        | Liveness: 200 while the process is up. Checks no dependency                        |
+| `GET`    | `/health/ready`                    | Public                        | Readiness: 200 when the database answers, 503 when it's down                       |
+| `POST`   | `/api/v1/auth/register`            | Public                        | Create a `user` account (201), returns the user and tokens                         |
+| `POST`   | `/api/v1/auth/login`               | Public                        | Sign in with email and password, returns the user and tokens                       |
+| `POST`   | `/api/v1/auth/refresh`             | Public                        | Exchange a refresh token for a new pair (the old refresh token stops working)      |
+| `POST`   | `/api/v1/auth/logout`              | Public                        | Revoke the session of the given `refreshToken` (204)                               |
+| `PATCH`  | `/api/v1/auth/password`            | Verified                      | Change own password (204); signs out every other session                           |
+| `POST`   | `/api/v1/auth/verify-email`        | Public                        | Verify the email with the `token` from the emailed link                            |
+| `POST`   | `/api/v1/auth/verify-email/resend` | Public                        | Email a new verification link to `email` (same answer whether or not it exists)    |
+| `POST`   | `/api/v1/auth/forgot-password`     | Public                        | Email a password reset link to `email` (same answer whether or not it exists)      |
+| `POST`   | `/api/v1/auth/reset-password`      | Public                        | Set a new `password` with the reset link's `token` (204); signs out every session  |
+| `GET`    | `/api/v1/users/me`                 | Any account (also unverified) | Own profile, with `emailVerification` (status and grace period countdown)          |
+| `PATCH`  | `/api/v1/users/me`                 | Verified                      | Update own profile (name, address and phone fields)                                |
+| `GET`    | `/api/v1/users`                    | Admin                         | List (`page`, `limit`, `sortBy`, `sortOrder`, `search`, `accountType`, `isActive`) |
+| `POST`   | `/api/v1/users`                    | Admin                         | Create an account (201)                                                            |
+| `GET`    | `/api/v1/users/:id`                | Admin                         | Get one account                                                                    |
+| `PATCH`  | `/api/v1/users/:id`                | Admin                         | Update an account (not the password)                                               |
+| `DELETE` | `/api/v1/users/:id`                | Admin                         | Soft-delete an account (204)                                                       |
 
-`/users` routes need `Authorization: Bearer <access token>`. The login endpoints arrive with the
-`auth` module (CLAUDE.md §14.2).
+`/users` routes and `/auth/password` need `Authorization: Bearer <access token>`, from
+`/auth/login` or `/auth/register`. When it expires (401 `TOKEN_EXPIRED`), get a new pair from
+`/auth/refresh`. Each refresh token works once: use the new one from the response. Presenting a
+used one again revokes that whole session. Register, login, change password and the four email-link
+endpoints have a stricter rate limit (10 requests per 15 minutes per IP).
+
+**Email verification.** Registering sends a verification link (to
+`<CLIENT_URL>/verify-email?token=…`, valid 24 hours). An unverified account can still sign in for
+3 days after registering, but its access token only works on `GET /users/me`: every other
+protected route answers 403 `EMAIL_NOT_VERIFIED`. The user object from register, login and
+`/users/me` has `emailVerification: { isVerified, verifiedAt, deadline, secondsRemaining,
+isGracePeriodOver }` for showing a countdown. After the 3 days, login and refresh answer 403
+`EMAIL_NOT_VERIFIED` (with `details.deadline`) until the email is verified. After verifying, call
+`/auth/refresh` to get a token that works everywhere. Password reset links go to
+`<CLIENT_URL>/reset-password?token=…` and are valid for 1 hour. Every link works once, and only the
+latest one of each kind works. A link that is invalid, used or expired gives 400
+`ACCOUNT_TOKEN_INVALID`.
+
+With `MAIL_PROVIDER=log` (the default) nothing is sent. In development the email, link included,
+appears in the server log.
 
 Every response uses the same envelope, and every response carries an `X-Request-Id` header
 (an incoming valid one is reused):

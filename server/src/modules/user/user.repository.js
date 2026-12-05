@@ -24,6 +24,65 @@ export default class UserRepository extends BaseRepository {
   }
 
   /**
+   * Like `findByEmail`, plus `passwordHash`. For credential checks inside the auth module only:
+   * never return its result to a client (§11).
+   * @param {string} email Lowercase.
+   * @param {TransactionClient} [tx]
+   * @returns {Promise<object | null>}
+   */
+  findByEmailWithPassword(email, tx) {
+    return this.model(tx).findFirst({
+      where: this.scope({ email }),
+      select: { ...this.select, passwordHash: true },
+    });
+  }
+
+  /**
+   * Like `findById`, plus `passwordHash`. For credential checks inside the auth module only:
+   * never return its result to a client (§11).
+   * @param {string} id
+   * @param {TransactionClient} [tx]
+   * @returns {Promise<object | null>}
+   */
+  findByIdWithPassword(id, tx) {
+    return this.model(tx).findFirst({
+      where: this.scope({ id }),
+      select: { ...this.select, passwordHash: true },
+    });
+  }
+
+  /**
+   * Replaces the stored password hash.
+   * @param {string} id
+   * @param {string} passwordHash Already hashed.
+   * @param {TransactionClient} [tx]
+   * @returns {Promise<object | null>} The updated user, or `null` if missing / deleted.
+   */
+  updatePassword(id, passwordHash, tx) {
+    return this.updateById(id, { passwordHash }, tx);
+  }
+
+  /**
+   * Sets `emailVerifiedAt` to now.
+   * @param {string} id
+   * @param {TransactionClient} [tx]
+   * @returns {Promise<object | null>} The updated user, or `null` if missing / deleted.
+   */
+  markEmailVerified(id, tx) {
+    return this.updateById(id, { emailVerifiedAt: new Date() }, tx);
+  }
+
+  /**
+   * Sets `lastLoginAt` to now.
+   * @param {string} id
+   * @param {TransactionClient} [tx]
+   * @returns {Promise<object | null>} The updated user, or `null` if missing / deleted.
+   */
+  touchLastLogin(id, tx) {
+    return this.updateById(id, { lastLoginAt: new Date() }, tx);
+  }
+
+  /**
    * Whether a non-deleted account uses `email`, optionally ignoring one user (for updates).
    * @param {string} email Lowercase.
    * @param {{ excludeId?: string }} [options]

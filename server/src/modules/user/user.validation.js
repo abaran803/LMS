@@ -32,7 +32,7 @@ export const passwordField = Joi.string()
     'password.maxBytes': `{#label} must be at most ${USER_LIMITS.PASSWORD_MAX_BYTES} bytes`,
   });
 
-const nameField = Joi.string().trim().min(1).max(USER_LIMITS.NAME_MAX);
+export const nameField = Joi.string().trim().min(1).max(USER_LIMITS.NAME_MAX);
 
 /** Optional free-text profile field. `null` clears it; an empty string is rejected. */
 const optionalText = (max) => Joi.string().trim().min(1).max(max).allow(null);

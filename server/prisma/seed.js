@@ -26,7 +26,14 @@ async function seedAdmin({ service, repository }) {
     return;
   }
 
-  await service.create({ email, password, name: 'Admin', accountType: ACCOUNT_TYPES.ADMIN });
+  // Verified up front: there is no inbox to click a link in for a dev account.
+  await service.create({
+    email,
+    password,
+    name: 'Admin',
+    accountType: ACCOUNT_TYPES.ADMIN,
+    emailVerifiedAt: new Date(),
+  });
   logger.info({ email }, 'Seed: admin created');
 }
 
