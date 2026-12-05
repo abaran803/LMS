@@ -10,7 +10,7 @@ export default class UserController {
 
   /** @type {import('express').RequestHandler} */
   getMe = async (req, res) => {
-    const user = await this.userService.getById(req.user.id);
+    const user = await this.userService.getMe(req.user.id);
     return ApiResponse.ok(res, user, USER_MESSAGES.PROFILE_FETCHED);
   };
 

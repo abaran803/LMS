@@ -23,9 +23,11 @@ ENV DATABASE_URL=postgresql://build:build@localhost:5432/build \
     JWT_REFRESH_SECRET=build-placeholder-refresh-secret-not-used-0
 
 # Only what `npm ci` + `prisma generate` need, so this layer is cached until deps or schema change.
+# src/config imports from src/common/constants (e.g. the MAIL_PROVIDER values), so that comes too.
 COPY package.json package-lock.json prisma.config.js ./
 COPY prisma ./prisma
 COPY src/config ./src/config
+COPY src/common/constants ./src/common/constants
 
 RUN npm ci && npm cache clean --force
 

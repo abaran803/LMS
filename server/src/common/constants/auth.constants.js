@@ -17,8 +17,16 @@ export const BEARER_SCHEME = 'Bearer';
  */
 export const JWT_ALGORITHM = 'HS256';
 
+/**
+ * How long after registration an unverified account may still sign in (3 days). During it the
+ * access tokens are restricted (`authenticate` rejects them, `authenticateAllowUnverified`
+ * accepts them); after it, login and refresh are refused until the email is verified.
+ */
+export const EMAIL_VERIFICATION_GRACE_PERIOD_MS = 3 * 24 * 60 * 60 * 1000;
+
 export const AUTH_MESSAGES = Object.freeze({
   TOKEN_MISSING: 'Authentication required',
   TOKEN_EXPIRED: 'Token has expired',
   TOKEN_INVALID: 'Token is invalid',
+  EMAIL_NOT_VERIFIED: 'Verify your email address to continue',
 });

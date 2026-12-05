@@ -61,6 +61,12 @@ services:
       # for every command, including the postgres-only `docker compose up -d`.
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-}
+      CLIENT_URL: ${CLIENT_URL:-http://localhost:5173}
+      # `log` by default, so the stack starts without a mail account (emails are logged without
+      # their body in production mode). Set MAIL_PROVIDER=resend and RESEND_API_KEY to send.
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-log}
+      MAIL_FROM: ${MAIL_FROM:-LMS <no-reply@example.com>}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
     ports:
       - '3000:3000'
     depends_on:

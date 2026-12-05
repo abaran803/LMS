@@ -30,28 +30,33 @@ enum AccountType {
 ///   which keeps uniqueness case-insensitive while plain `email = $1` lookups use the index.
 /// - `users_phone_pair_check`: `countryCode` and `phoneNumber` are both set or both null.
 model User {
-  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email        String      @db.VarChar(255)
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email           String      @db.VarChar(255)
   /// bcrypt hash. Never in a public `select` (§11).
-  passwordHash String      @map("password_hash") @db.VarChar(255)
-  name         String      @db.VarChar(100)
-  accountType  AccountType @default(user) @map("account_type")
-  country      String?     @db.VarChar(100)
-  state        String?     @db.VarChar(100)
-  city         String?     @db.VarChar(100)
-  address      String?     @db.VarChar(500)
-  postalCode   String?     @map("postal_code") @db.VarChar(20)
+  passwordHash    String      @map("password_hash") @db.VarChar(255)
+  name            String      @db.VarChar(100)
+  accountType     AccountType @default(user) @map("account_type")
+  country         String?     @db.VarChar(100)
+  state           String?     @db.VarChar(100)
+  city            String?     @db.VarChar(100)
+  address         String?     @db.VarChar(500)
+  postalCode      String?     @map("postal_code") @db.VarChar(20)
   /// International dialing code, e.g. "+91". Set together with `phoneNumber`.
-  countryCode  String?     @map("country_code") @db.VarChar(4)
+  countryCode     String?     @map("country_code") @db.VarChar(4)
   /// National number, digits only (no country code).
-  phoneNumber  String?     @map("phone_number") @db.VarChar(15)
-  isActive     Boolean     @default(true) @map("is_active")
-  lastLoginAt  DateTime?   @map("last_login_at") @db.Timestamptz(6)
-  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt    DateTime?   @map("deleted_at") @db.Timestamptz(6)
+  phoneNumber     String?     @map("phone_number") @db.VarChar(15)
+  isActive        Boolean     @default(true) @map("is_active")
+  /// When the user proved they own `email` (verification or password reset link). `null` =
+  /// unverified: sign-in is allowed for a grace period after `createdAt`, with a restricted token.
+  /// Cleared when the email changes.
+  emailVerifiedAt DateTime?   @map("email_verified_at") @db.Timestamptz(6)
+  lastLoginAt     DateTime?   @map("last_login_at") @db.Timestamptz(6)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt       DateTime?   @map("deleted_at") @db.Timestamptz(6)
 
   refreshTokens RefreshToken[]
+  accountTokens AccountToken[]
 
   @@index([accountType])
   @@index([createdAt])
@@ -80,4 +85,36 @@ model RefreshToken {
   @@index([familyId])
   @@index([expiresAt])
   @@map("refresh_tokens")
+}
+
+/// Mirrored in src/modules/auth/auth.constants.js (`ACCOUNT_TOKEN_TYPES`): change both together.
+enum AccountTokenType {
+  email_verification
+  password_reset
+
+  @@map("account_token_type")
+}
+
+/// One-time token sent by email as a link (email verification, password reset). Only its SHA-256
+/// hash is stored. `email` is the address the link was sent to: the token only works while the
+/// user's email is still that address. Issuing a new token deletes the unused ones of the same
+/// type, so only the latest link works. Used and expired rows are kept until a cleanup job purges
+/// them.
+model AccountToken {
+  id        String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  type      AccountTokenType
+  /// SHA-256 hex digest of the token. Never in a public `select` (§11).
+  tokenHash String           @unique @map("token_hash") @db.Char(64)
+  email     String           @db.VarChar(255)
+  expiresAt DateTime         @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime?        @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([expiresAt])
+  @@map("account_tokens")
 }

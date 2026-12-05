@@ -2,7 +2,14 @@ import Joi from 'joi';
 
 import { emailField, nameField, passwordField } from '#modules/user/user.validation.js';
 
-import { AUTH_LIMITS, AUTH_MODULE_MESSAGES } from './auth.constants.js';
+import { ACCOUNT_TOKEN_PATTERN, AUTH_LIMITS, AUTH_MODULE_MESSAGES } from './auth.constants.js';
+
+/** The one-time token from an email link (opaque, base64url). */
+const accountTokenField = Joi.string()
+  .trim()
+  .max(AUTH_LIMITS.ACCOUNT_TOKEN_MAX)
+  .pattern(ACCOUNT_TOKEN_PATTERN)
+  .messages({ 'string.pattern.base': AUTH_MODULE_MESSAGES.INVALID_TOKEN_FORMAT });
 
 /**
  * `POST /auth/register`. No `accountType` or `isActive`: unknown keys are stripped, and the
@@ -35,4 +42,20 @@ export const changePasswordBody = Joi.object({
     .invalid(Joi.ref('currentPassword'))
     .required()
     .messages({ 'any.invalid': AUTH_MODULE_MESSAGES.PASSWORD_UNCHANGED }),
+});
+
+/** `POST /auth/verify-email`. */
+export const verifyEmailBody = Joi.object({
+  token: accountTokenField.required(),
+});
+
+/** `POST /auth/verify-email/resend` and `POST /auth/forgot-password`. */
+export const emailBody = Joi.object({
+  email: emailField.required(),
+});
+
+/** `POST /auth/reset-password`. The new password must meet the current rules. */
+export const resetPasswordBody = Joi.object({
+  token: accountTokenField.required(),
+  password: passwordField.required(),
 });

@@ -63,6 +63,16 @@ export default class UserRepository extends BaseRepository {
   }
 
   /**
+   * Sets `emailVerifiedAt` to now.
+   * @param {string} id
+   * @param {TransactionClient} [tx]
+   * @returns {Promise<object | null>} The updated user, or `null` if missing / deleted.
+   */
+  markEmailVerified(id, tx) {
+    return this.updateById(id, { emailVerifiedAt: new Date() }, tx);
+  }
+
+  /**
    * Sets `lastLoginAt` to now.
    * @param {string} id
    * @param {TransactionClient} [tx]

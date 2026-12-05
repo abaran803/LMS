@@ -22,6 +22,7 @@ export const USER_PUBLIC_SELECT = Object.freeze({
   countryCode: true,
   phoneNumber: true,
   isActive: true,
+  emailVerifiedAt: true,
   lastLoginAt: true,
   createdAt: true,
   updatedAt: true,

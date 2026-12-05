@@ -37,4 +37,28 @@ export default class AuthController {
     await this.authService.changePassword(req.user, req.validated.body);
     return ApiResponse.noContent(res);
   };
+
+  /** @type {import('express').RequestHandler} */
+  verifyEmail = async (req, res) => {
+    await this.authService.verifyEmail(req.validated.body);
+    return ApiResponse.ok(res, null, AUTH_MODULE_MESSAGES.EMAIL_VERIFIED);
+  };
+
+  /** @type {import('express').RequestHandler} */
+  resendVerification = async (req, res) => {
+    await this.authService.resendVerification(req.validated.body);
+    return ApiResponse.ok(res, null, AUTH_MODULE_MESSAGES.VERIFICATION_EMAIL_REQUESTED);
+  };
+
+  /** @type {import('express').RequestHandler} */
+  forgotPassword = async (req, res) => {
+    await this.authService.forgotPassword(req.validated.body);
+    return ApiResponse.ok(res, null, AUTH_MODULE_MESSAGES.PASSWORD_RESET_REQUESTED);
+  };
+
+  /** @type {import('express').RequestHandler} */
+  resetPassword = async (req, res) => {
+    await this.authService.resetPassword(req.validated.body);
+    return ApiResponse.noContent(res);
+  };
 }

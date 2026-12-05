@@ -17,4 +17,8 @@ export const ERROR_CODES = Object.freeze({
   TOKEN_EXPIRED: 'TOKEN_EXPIRED',
   TOKEN_INVALID: 'TOKEN_INVALID',
   INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
+  /** Access token of an unverified account, or sign-in after the verification grace period. */
+  EMAIL_NOT_VERIFIED: 'EMAIL_NOT_VERIFIED',
+  /** Email verification / password reset link that is unknown, used, expired or outdated. */
+  ACCOUNT_TOKEN_INVALID: 'ACCOUNT_TOKEN_INVALID',
 });

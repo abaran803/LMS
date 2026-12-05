@@ -1,4 +1,5 @@
 import { SORT_ORDER } from '#common/constants/index.js';
+import { withEmailVerification } from '#common/helpers/emailVerification.helper.js';
 import { getPaginationParams, buildPaginationMeta } from '#common/helpers/pagination.helper.js';
 import { pick } from '#common/helpers/object.helper.js';
 import ApiError from '#common/utils/ApiError.js';
@@ -31,6 +32,17 @@ export default class UserService {
     const user = await this.userRepository.findById(id);
     if (!user) throw ApiError.notFound(USER_MESSAGES.NOT_FOUND);
     return user;
+  }
+
+  /**
+   * The signed-in user's own profile, with its `emailVerification` status (grace period
+   * deadline and countdown while unverified).
+   * @param {string} id
+   * @returns {Promise<object>}
+   * @throws {ApiError} 404 when missing or deleted.
+   */
+  async getMe(id) {
+    return withEmailVerification(await this.getById(id));
   }
 
   /**
@@ -86,7 +98,7 @@ export default class UserService {
   }
 
   /**
-   * Admin update of any account.
+   * Admin update of any account. A new email address is unverified until its owner verifies it.
    * @param {string} actorId The admin making the change.
    * @param {string} id
    * @param {Record<string, unknown>} data Validated `updateUserBody`.
@@ -98,9 +110,12 @@ export default class UserService {
     if (actorId === id && changesAccess) {
       throw ApiError.forbidden(USER_MESSAGES.CANNOT_CHANGE_OWN_ACCESS);
     }
-    if (data.email !== undefined) await this.#assertEmailAvailable(data.email, id);
+    if (data.email === undefined) return this.#updateOrThrow(id, data);
 
-    return this.#updateOrThrow(id, data);
+    await this.#assertEmailAvailable(data.email, id);
+    const current = await this.getById(id);
+    const isNewEmail = current.email !== data.email;
+    return this.#updateOrThrow(id, isNewEmail ? { ...data, emailVerifiedAt: null } : data);
   }
 
   /**

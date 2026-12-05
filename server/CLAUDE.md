@@ -91,7 +91,9 @@ scripts, env var and API tables in sync when those change. **Setup roadmap compl
 modules (§14): `user` done, together with the shared auth building blocks it needs (`TokenService`,
 `HashService`, `authenticate`/`authorize`, JWT + bcrypt env vars) and the dev-admin seed. `auth`
 module done (register/login/refresh/logout/change password, stored refresh tokens with rotation
-and reuse detection). The remaining steps are in `SETUP_REMAINING.md`.
+and reuse detection, email verification with a 3-day sign-in grace period, password reset), with
+the email service (`MailService`, optional infra "email service") it needs. The remaining steps
+are in `SETUP_REMAINING.md`.
 
 **Installed dependencies** (runtime / dev):
 
@@ -103,11 +105,13 @@ and reuse detection). The remaining steps are in `SETUP_REMAINING.md`.
   `@vitest/coverage-v8` 5, `supertest` 7
 
 **Config:** `import config from '#config/index.js'`, a frozen object:
-`config.env`, `config.isProduction`, `config.isTest`, `config.app.{port, apiPrefix}`,
+`config.env`, `config.isProduction`, `config.isTest`, `config.app.{port, apiPrefix, clientUrl}`
+(`clientUrl`: web client base URL for links in emails),
 `config.log.level`, `config.cors.origins` (frozen array, empty = CORS off),
 `config.db.{url, poolMax, ssl}`, `config.rateLimit.{windowMs, max}` (global API limiter),
 `config.auth.{accessSecret, accessExpiresIn, refreshSecret, refreshExpiresIn, bcryptSaltRounds}`
-(lifetimes in seconds), `config.seed.{adminEmail, adminPassword}` (dev seed only). Later steps add
+(lifetimes in seconds), `config.mail.{provider, from, resendApiKey}`,
+`config.seed.{adminEmail, adminPassword}` (dev seed only). Later steps add
 their own groups together with their env vars.
 
 **Available shared code** (`src/common/…`, with import path):
@@ -127,17 +131,22 @@ their own groups together with their env vars.
 message, data, meta })`, `ok(res, data, message?, meta?)`, `created(res, data, message?)`,
   `noContent(res)`. `data` defaults to `null`; `meta` is left out of the body when not given.
 - Middlewares: `import { requestId, requestLogger, notFound, errorHandler, validate,
-apiRateLimiter, authRateLimiter, authenticate, authorize } from '#common/middlewares/index.js'`
+apiRateLimiter, authRateLimiter, authenticate, authenticateAllowUnverified, authorize } from
+'#common/middlewares/index.js'`
   (always import from the barrel). The first four and `apiRateLimiter` are already wired into
   `App`; modules don't use them directly. Modules use `authenticate`/`authorize`, `validate` (and
   `authRateLimiter` on credential routes) in their routes.
   - `authenticate` (`auth.middleware.js`): needs `Authorization: Bearer <access token>`
-    (scheme case-insensitive) and sets `req.user = { id, accountType, sessionId }` (`sessionId`
-    = the token's `sid`, the refresh token family it was issued with, or `null`). Missing header → 401
+    (scheme case-insensitive) of a **verified** account and sets
+    `req.user = { id, accountType, sessionId, emailVerified }` (`sessionId` = the token's `sid`,
+    the refresh token family it was issued with, or `null`). Missing header → 401
     `UNAUTHORIZED`; malformed header or bad token → 401 `TOKEN_INVALID`; expired → 401
-    `TOKEN_EXPIRED`. Trusts the token until it expires (does not re-read the user), so a
+    `TOKEN_EXPIRED`; token with `ev: false` (unverified email, or no `ev` claim) → 403
+    `EMAIL_NOT_VERIFIED`. Trusts the token until it expires (does not re-read the user), so a
     deactivated/deleted account keeps access for at most `JWT_ACCESS_EXPIRES_IN`. A whole router
-    can use it with `router.use(authenticate)`.
+    can use it with `router.use(authenticate)`. Use it by default.
+  - `authenticateAllowUnverified`: the same without the verification check. Only for the routes
+    an unverified account may use during its grace period (today only `GET /users/me`).
   - `authorize(...accountTypes)`: route factory, put after `authenticate`. Throws a `TypeError`
     when built with no or unknown account types. 403 `FORBIDDEN` when `req.user.accountType` is
     not allowed, 401 if `req.user` is missing.
@@ -181,8 +190,28 @@ true }` (labels unquoted: `email is required`), a missing `req.body` is validate
 expiresIn }` (seconds), `verifyAccessToken(token)` → `{ id, accountType, sessionId }`
     (`sessionId` `null` without `sid`), `verifyRefreshToken(token)` → `{ id }`,
     `hashToken(token)` → SHA-256 hex (what `refresh_tokens` stores), `refreshExpiresIn` getter
-    (seconds). HS256 and issuer `lms-server` pinned on sign and verify, separate secrets, `type`
+    (seconds), `generateOneTimeToken()` → 43 base64url chars (32 random bytes) for email links,
+    stored with `hashToken`. Access tokens carry `ev` (email verified when signed, from
+    `user.emailVerifiedAt`); `verifyAccessToken` returns it as `emailVerified` (missing claim →
+    `false`). HS256 and issuer `lms-server` pinned on sign and verify, separate secrets, `type`
     claim checked, `sub` = user id. Failures throw 401 `TOKEN_EXPIRED` / `TOKEN_INVALID`.
+  - `import mailService, { MailService } from '#common/services/mail.service.js'`:
+    provider-agnostic email. `send({ to, subject, text, html?, replyTo?, from? })` →
+    `{ id }` (throws on failure; `from` defaults to `MAIL_FROM`), `trySend(message, context?)` →
+    boolean, never rejects, logs success/failure with `context` (never the body), safe to start
+    without awaiting. `providerName` getter. Constructor `{ provider?, from?, logger? }`; warns at
+    startup when `MAIL_PROVIDER=log` in production. No queue yet: sends run in the request
+    process.
+  - Mail providers (`src/common/services/mailProviders/`): each a class with `name` and
+    `send(outgoingMail) → Promise<{ id }>` (the `MailProvider` typedef in `mail.service.js`).
+    `createMailProvider(config.mail, { logger, isDevelopment })` in `index.js` picks one by
+    `MAIL_PROVIDER`. `LogMailProvider` (`log.provider.js`): sends nothing, logs the email; the
+    text body (with its links) only when `NODE_ENV=development`. `ResendMailProvider`
+    (`resend.provider.js`): Resend HTTP API with the built-in `fetch` (no SDK),
+    `MAIL_SEND_TIMEOUT_MS` timeout, throws on non-2xx with the status and the start of the body;
+    `fetch` injectable for tests. **To switch or add a provider**: new class in this folder, value
+    in `MAIL_PROVIDERS`, its env vars in config, a `case` in `createMailProvider`. Callers don't
+    change.
 - Constants: `import { HTTP_STATUS, ERROR_CODES, SERVICE_NAME, REQUEST_ID_HEADER } from
 '#common/constants/index.js'` (always import from the barrel).
   - `HTTP_STATUS` (`http.constants.js`): `OK`, `CREATED`, `NO_CONTENT`, `BAD_REQUEST`,
@@ -190,13 +219,18 @@ expiresIn }` (seconds), `verifyAccessToken(token)` → `{ id, accountType, sessi
     `UNPROCESSABLE_ENTITY`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`, `SERVICE_UNAVAILABLE`.
   - `ERROR_CODES` (`error.constants.js`): `BAD_REQUEST`, `VALIDATION_ERROR`, `UNAUTHORIZED`,
     `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `INTERNAL_ERROR`,
-    `SERVICE_UNAVAILABLE`, `TOKEN_EXPIRED`, `TOKEN_INVALID`, `INVALID_CREDENTIALS` (login).
+    `SERVICE_UNAVAILABLE`, `TOKEN_EXPIRED`, `TOKEN_INVALID`, `INVALID_CREDENTIALS` (login),
+    `EMAIL_NOT_VERIFIED` (403: unverified token, or sign-in past the grace period),
+    `ACCOUNT_TOKEN_INVALID` (400: email link token unknown, used, expired or outdated).
     Other domain-specific codes are
     added with their module.
   - `accountType.constants.js`: `ACCOUNT_TYPES` (`USER` `'user'`, `ADMIN` `'admin'`) and
     `ACCOUNT_TYPE_VALUES`, mirroring the Prisma `enum AccountType`.
   - `auth.constants.js`: `TOKEN_TYPES` (`ACCESS`, `REFRESH`), `BEARER_SCHEME` (`'Bearer'`),
-    `JWT_ALGORITHM` (`'HS256'`), `AUTH_MESSAGES`.
+    `JWT_ALGORITHM` (`'HS256'`), `EMAIL_VERIFICATION_GRACE_PERIOD_MS` (3 days), `AUTH_MESSAGES`.
+  - `mail.constants.js`: `MAIL_PROVIDERS` (`LOG` `'log'`, `RESEND` `'resend'`),
+    `MAIL_PROVIDER_VALUES`, `RESEND_API_URL`, `MAIL_SEND_TIMEOUT_MS` (10s). Also imported by
+    `src/config` for the `MAIL_PROVIDER` schema.
   - `app.constants.js`: `SERVICE_NAME` (`'lms-server'`, used by the logger), `REQUEST_ID_HEADER`
     (`'X-Request-Id'`), `SHUTDOWN_TIMEOUT_MS` (10s), `KEEP_ALIVE_TIMEOUT_MS` (65s),
     `HEADERS_TIMEOUT_MS` (66s), `REQUEST_ID_PATTERN` (`/^[\w-]{1,128}$/`), `BODY_LIMIT`
@@ -214,6 +248,12 @@ expiresIn }` (seconds), `verifyAccessToken(token)` → `{ id, accountType, sessi
     `{ page, limit, offset }` (invalid or missing values fall back to the defaults, `limit` is
     capped at `MAX_LIMIT`). `buildPaginationMeta({ page, limit, total })` → the §8.3 `meta`
     (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
+  - `import { getEmailVerificationStatus, withEmailVerification } from
+'#common/helpers/emailVerification.helper.js'`. `getEmailVerificationStatus({ emailVerifiedAt,
+createdAt }, now?)` → `{ isVerified, verifiedAt, deadline, secondsRemaining,
+isGracePeriodOver }` (`deadline` = `createdAt` + grace period, `null` once verified).
+    `withEmailVerification(user, now?)` → a copy of `user` with `emailVerification` added (the
+    shape sent by register, login and `GET /users/me`).
 - `BaseRepository`: `import BaseRepository from '#common/base/BaseRepository.js'`, extended by
   every module repository (§6.1). Throws a `TypeError` at construction for an unknown Prisma
   model name or a missing/empty `select`. Exposes `this.select` for subclass queries.
@@ -258,11 +298,13 @@ calls `start()` at module load, so never import it from other code.
     `data: { status: 'ok', checks: { database: 'up' } }`; when down, 503 `SERVICE_UNAVAILABLE`
     with `error.details: { checks: { database: 'down' } }`.
   - Constants in `health.constants.js`: `HEALTH_READY_PATH`, `HEALTH_STATUS`, `HEALTH_MESSAGES`.
-- `auth` (api, `/auth`): `AuthModule({ userModule, hashService?, tokenService?, database? })`.
-  `AuthService` uses `userModule.service` (to create accounts), `userModule.repository`, and its
-  own `RefreshTokenRepository` (`refreshToken.repository.js`, exposed as `authModule.repository`;
-  the file is named after its table, not the module). Register, login, refresh and logout are
-  public; register and login run `authRateLimiter` before `validate()`.
+- `auth` (api, `/auth`): `AuthModule({ userModule, hashService?, tokenService?, mailService?,
+database?, clientUrl? })`. `AuthService` uses `userModule.service` (to create accounts),
+  `userModule.repository`, its own `RefreshTokenRepository` (`refreshToken.repository.js`,
+  exposed as `authModule.repository`) and `AccountTokenRepository` (`accountToken.repository.js`,
+  exposed as `authModule.accountTokenRepository`); repository files are named after their table,
+  not the module. Register, login, refresh, logout and the four email-link routes are public;
+  register, login and the email-link routes run `authRateLimiter` before `validate()`.
   - Sessions: register/login start a refresh token **family** (a new UUID, also the `sid` claim
     of the access tokens issued in it). Table `refresh_tokens` (model `RefreshToken`: `userId`
     FK cascade, `familyId`, `tokenHash` unique SHA-256 hex, `expiresAt`, `revokedAt`) stores
@@ -273,22 +315,59 @@ calls `start()` at module load, so never import it from other code.
     `revokeFamily(familyId)`, `revokeAllForUser(userId, { exceptFamilyId })` → counts. Revokes
     are conditional `updateMany`s (`revokedAt: null`), so concurrent requests can't both win.
   - `POST /auth/register` (201): body `email`, `password` (`passwordField`), `name`; anything
-    else is stripped and the account is always `user`. Returns `data: { user, tokens }`. 409 if
-    the email is taken.
+    else is stripped and the account is always `user`. Returns `data: { user, tokens }` (`user`
+    with `emailVerification`; the access token has `ev: false`) and emails a verification link
+    in the background. 409 if the email is taken.
   - `POST /auth/login`: body `email`, `password` (only bounded, max 1024 chars, so passwords set
     under older rules still work). A bcrypt compare always runs, against a dummy hash (made once,
     lazily, with the same cost) when the email is unknown. Unknown email or wrong password → 401
-    `INVALID_CREDENTIALS`; correct password on an inactive account → 403. Sets `lastLoginAt`
-    and returns `data: { user, tokens }`.
+    `INVALID_CREDENTIALS`; correct password on an inactive account → 403; unverified past the
+    grace period → 403 `EMAIL_NOT_VERIFIED` with `details.deadline`. Sets `lastLoginAt` and
+    returns `data: { user, tokens }` (`user` with `emailVerification`).
   - `POST /auth/refresh`: body `refreshToken`. **Rotation**: in one transaction the presented
     token is revoked and a new pair is issued in the same family. Unknown token (or `sub` ≠ the
     row's user) → 401 `TOKEN_INVALID`. **Reuse detection**: an already revoked token (including
     the loser of two concurrent refreshes) revokes its whole family, logs a warning and → 401
-    `TOKEN_INVALID`. Re-reads the user: missing/deleted → 401 `TOKEN_INVALID`, inactive → 403.
-    Returns `data: { tokens }`.
+    `TOKEN_INVALID`. Re-reads the user: missing/deleted → 401 `TOKEN_INVALID`, inactive → 403,
+    unverified past the grace period → 403 `EMAIL_NOT_VERIFIED`. Returns `data: { tokens }`;
+    the new access token's `ev` reflects the current verification (how a client gets an
+    unrestricted token after verifying).
   - `POST /auth/logout` (204): body `refreshToken` (same `refreshBody`), no access token needed.
     Revokes the token's family. Idempotent for unknown/revoked tokens; a JWT that doesn't verify
     (bad signature, expired) → 401.
+  - **Email verification**: `users.email_verified_at` (`null` = unverified). An unverified
+    account may sign in during `EMAIL_VERIFICATION_GRACE_PERIOD_MS` (3 days) after `createdAt`,
+    with restricted access tokens (`ev: false`, rejected by `authenticate`); after it, login and
+    refresh are refused until verified. Verified by a verification link, or implicitly by a
+    password reset. An admin changing a user's email clears it (`UserService#update`).
+  - **One-time email link tokens**: table `account_tokens` (model `AccountToken`: `userId` FK
+    cascade, `type` enum `email_verification`/`password_reset`, `tokenHash` unique SHA-256 hex,
+    `email` the link was sent to, `expiresAt`, `usedAt`). Valid for `ACCOUNT_TOKEN_TTL_MS` (24h
+    verification, 1h reset), once, and only while the user's email still equals `email`.
+    Issuing one deletes the unused ones of that type (only the latest link works); using one
+    deletes the rest. Links: `<CLIENT_URL><CLIENT_LINK_PATHS.*>?token=…` (`/verify-email`,
+    `/reset-password`, client pages). Issue + send run in the background
+    (`#emailAccountTokenInBackground`, never rejects, failures logged), so the request doesn't
+    wait for the provider and the public endpoints take the same time whether or not the account
+    exists. Resend/forgot skip silently within `ACCOUNT_TOKEN_RESEND_COOLDOWN_MS` (60s) of the
+    previous email of that type (stops inbox flooding from many IPs). Email content in
+    `auth.emails.js` (`buildVerificationEmail`, `buildPasswordResetEmail`; text + HTML, values
+    HTML-escaped). Used/expired rows are kept (no cleanup job yet).
+  - `AccountTokenRepository`: `findUsable(tokenHash, type)` (unused, unexpired),
+    `findLatest(userId, type)`, `consumeIfUnused(id)` → boolean (conditional `updateMany`),
+    `deleteUnused(userId, type)` → count.
+  - `POST /auth/verify-email`: body `token`. Marks the email verified (no-op if it already is)
+    and uses up the token; 200, `data: null`. Bad/used/expired/outdated token → 400
+    `ACCOUNT_TOKEN_INVALID`. The client then refreshes to get `ev: true`.
+  - `POST /auth/verify-email/resend`: body `email`. Public (works past the grace period, when
+    the user can't sign in). Emails a new link if the account exists, is active and unverified;
+    always 200 with the same message.
+  - `POST /auth/forgot-password`: body `email`. Emails a reset link if the account exists and is
+    active; always 200 with the same message.
+  - `POST /auth/reset-password` (204): body `token`, `password` (`passwordField`). Token checked
+    before hashing. Inactive account → 403 (token not used up). In one transaction: uses the
+    token, sets the password, marks the email verified if it wasn't, revokes **every** refresh
+    token family. Access tokens already issued stay valid until they expire.
   - `PATCH /auth/password` (204): `authenticate`, then `authRateLimiter`, then `validate()`. Body
     `currentPassword` (only bounded, like login) and `newPassword` (`passwordField`, must differ
     from the current one → 422). Wrong current password → 400 `BAD_REQUEST` (not 401, so clients
@@ -296,25 +375,32 @@ calls `start()` at module load, so never import it from other code.
     In the same transaction as the update, every other session's refresh tokens are revoked
     (the `sid` of the access token is kept; no `sid` → all revoked). Access tokens already issued
     stay valid until they expire.
-  - Constants in `auth.constants.js`: paths, `REFRESH_TOKEN_MODEL`, `REFRESH_TOKEN_SELECT`,
-    `AUTH_LIMITS`, `AUTH_MODULE_MESSAGES` (the shared
-    token messages stay in `common/constants` `AUTH_MESSAGES`).
+  - Constants in `auth.constants.js`: paths, `CLIENT_LINK_PATHS`, `CLIENT_LINK_TOKEN_PARAM`,
+    `REFRESH_TOKEN_MODEL`, `REFRESH_TOKEN_SELECT`, `ACCOUNT_TOKEN_MODEL`, `ACCOUNT_TOKEN_TYPES`
+    (mirrors the Prisma enum), `ACCOUNT_TOKEN_SELECT`, `ACCOUNT_TOKEN_TTL_MS`,
+    `ACCOUNT_TOKEN_RESEND_COOLDOWN_MS`, `ACCOUNT_TOKEN_PATTERN`, `AUTH_LIMITS`,
+    `AUTH_MODULE_MESSAGES` (the shared token messages stay in `common/constants`
+    `AUTH_MESSAGES`).
 - `user` (api, `/users`): `UserModule({ hashService? })` exposes `service` and `repository` for
-  other modules (used by `AuthModule`). Every route runs `authenticate`.
-  - `GET /users/me`, `PATCH /users/me` (any account): own profile. The PATCH accepts only
+  other modules (used by `AuthModule`). Every route runs `authenticate` except `GET /users/me`,
+  which runs `authenticateAllowUnverified` (registered before `router.use(authenticate)`).
+  - `GET /users/me` (any account, also unverified): own profile plus `emailVerification`
+    (`UserService#getMe`). `PATCH /users/me` (verified): own profile. The PATCH accepts only
     `USER_PROFILE_FIELDS` (`name`, `country`, `state`, `city`, `address`, `postalCode`,
     `countryCode`, `phoneNumber`).
   - Admin only: `GET /users` (pagination, `sortBy` from `USER_SORTABLE_FIELDS`, `sortOrder`,
     `search` on name/email, filters `accountType`, `isActive`), `POST /users` (201, any account
     type), `GET /users/:id`, `PATCH /users/:id` (also `email`, `accountType`, `isActive`; no
     password), `DELETE /users/:id` (204, soft delete).
-  - `UserService`: `getById`, `list`, `create` (409 `EMAIL_TAKEN` check + bcrypt hash; a race
-    still hits the unique index → P2002 → 409), `updateProfile`, `update(actorId, id, data)`,
+  - `UserService`: `getById`, `getMe` (with `emailVerification`), `list`, `create` (409
+    `EMAIL_TAKEN` check + bcrypt hash; a race still hits the unique index → P2002 → 409; accounts
+    it creates are unverified unless `emailVerifiedAt` is passed, as the seed does),
+    `updateProfile`, `update(actorId, id, data)` (a changed email clears `emailVerifiedAt`),
     `delete(actorId, id)`. An admin can't delete their own account or change their own
     `accountType`/`isActive` (403), so the last admin can't lock everyone out.
   - `UserRepository`: `findByEmail`, `findByEmailWithPassword` / `findByIdWithPassword` (add
     `passwordHash`; auth only, never returned to clients), `updatePassword(id, passwordHash)`,
-    `touchLastLogin(id)`, `emailExists(email, { excludeId })`, `list({ search,
+    `markEmailVerified(id)`, `touchLastLogin(id)`, `emailExists(email, { excludeId })`, `list({ search,
 accountType, isActive, limit, offset, orderBy })`. Emails are passed already lowercased.
   - Validation: `emailField` (trim, lowercase, email, max 255), `passwordField` (8+ chars,
     lower + upper + digit, at most 72 **bytes**) and `nameField` are exported for reuse (auth,
@@ -333,10 +419,14 @@ password), `DB_POOL_MAX` (1-100, default `10`), `DB_SSL` (boolean, default `fals
 (requests per window per IP, 1-100000, default `300`), `JWT_ACCESS_SECRET` and
 `JWT_REFRESH_SECRET` (required, no default, 32+ chars, must differ), `JWT_ACCESS_EXPIRES_IN`
 (seconds, 60-86400, default `900`), `JWT_REFRESH_EXPIRES_IN` (seconds, 3600-7776000, default
-`604800`), `BCRYPT_SALT_ROUNDS` (4-15, default `12`), `SEED_ADMIN_EMAIL` (default
+`604800`), `BCRYPT_SALT_ROUNDS` (4-15, default `12`), `CLIENT_URL` (http(s) URL, optional path,
+no trailing `/`/query/fragment, default `http://localhost:5173`), `MAIL_PROVIDER` (`log`|`resend`,
+default `log`), `MAIL_FROM` (default `LMS <no-reply@example.com>`), `RESEND_API_KEY` (no default,
+required when `MAIL_PROVIDER=resend`, empty = unset), `SEED_ADMIN_EMAIL` (default
 `admin@example.com`), `SEED_ADMIN_PASSWORD` (no default; the seed refuses to run without it).
 CI, the Dockerfile `build` stage and tests set placeholder JWT secrets, because `prisma generate`
-loads the config. The compose `api` service takes the secrets from the shell or `./.env`.
+loads the config. The compose `api` service takes the secrets, `CLIENT_URL` and the `MAIL_*` /
+`RESEND_API_KEY` values from the shell or `./.env` (default `MAIL_PROVIDER=log`).
 
 **Local DB:** `docker compose up -d` starts `postgres:18-alpine` (user/password/db `lms`, port
 5432, `pg_isready` healthcheck, named volume `postgres-data`), matching `DATABASE_URL` in
@@ -350,7 +440,7 @@ instead (a placeholder is enough for `prisma generate`, it doesn't connect).
 - `Dockerfile`, two stages on `node:24-alpine` (`NODE_VERSION` build arg, matches `.nvmrc`):
   - `build`: `npm ci` with all deps and a placeholder `DATABASE_URL`, so `postinstall`
     (`prisma generate`) writes `src/generated/`. Only `package*.json`, `prisma.config.js`,
-    `prisma/` and `src/config/` are copied first, so the install layer stays cached until deps
+    `prisma/`, `src/config/` and `src/common/constants/` (imported by config) are copied first, so the install layer stays cached until deps
     or the schema change.
   - `runtime`: `npm ci --omit=dev --omit=optional --ignore-scripts` (`postinstall` needs the
     dev-only Prisma CLI, `prepare` needs husky), then `src/` plus `src/generated/` copied from
@@ -399,19 +489,27 @@ Prisma 7's `migrate dev` and `migrate reset` no longer run `generate` or the see
 `db:generate` yourself after them.
 
 **Seed** (`prisma/seed.js`): refuses to run in production; creates the dev admin
-(`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`, name `Admin`, `accountType: admin`) through
+(`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`, name `Admin`, `accountType: admin`, email already
+verified) through
 `UserModule`'s service, skipping it if the email already exists. It can use the `#` aliases.
 
 **Models & migrations** (`prisma/schema.prisma`, `prisma/migrations/`):
 
 - `enum AccountType { user admin }` → Postgres type `account_type`.
+- `enum AccountTokenType { email_verification password_reset }` → `account_token_type`.
 - `User` → `users`: `id`, `email`, `passwordHash`, `name`, `accountType` (default `user`),
   `country`, `state`, `city`, `address`, `postalCode`, `countryCode`, `phoneNumber`, `isActive`
-  (default true), `lastLoginAt`, timestamps, `deletedAt`. Indexes on `account_type` and
+  (default true), `emailVerifiedAt`, `lastLoginAt`, timestamps, `deletedAt`. Indexes on `account_type` and
   `created_at`. Hand-written SQL: partial unique index `users_email_active_key` on `email` WHERE
   `deleted_at IS NULL`, CHECK `users_email_lowercase_check` (`email = LOWER(email)`), CHECK
   `users_phone_pair_check` (`country_code` and `phone_number` both null or both set).
-- Migrations: `20261201192332_create_users_table`.
+- `RefreshToken` → `refresh_tokens` and `AccountToken` → `account_tokens` (see **Modules** →
+  `auth`).
+- Migrations: `20261201192332_create_users_table`, `20261203190000_create_refresh_tokens_table`,
+  `20261205120000_add_email_verification` (adds `users.email_verified_at`, the
+  `account_token_type` enum and `account_tokens`; hand-written backfill sets `email_verified_at =
+created_at` for existing users so they aren't locked out). It was generated with
+  `prisma migrate diff` (no database was running) and not yet applied anywhere.
 
 **Editor:** repo-root `.vscode/settings.json` formats with Prettier and runs `eslint --fix` on
 save. Auto-imports use the `#` aliases from `package.json` `imports` and end in `.js`
@@ -449,6 +547,12 @@ Both are committed so every developer gets the same setup.
 - Auth building blocks (`TokenService`, `HashService`, `authenticate`/`authorize`, JWT/bcrypt
   env vars) were added with the `user` module, because its routes need them. The `auth` module
   (endpoints) came after.
+- Email service: built together with the auth email flows (SETUP_REMAINING steps 20 and 4) in
+  one change, since step 4 was its only user. Delivery goes through a provider interface; the
+  first real provider is **Resend**, called with the built-in `fetch` instead of an SDK (no new
+  dependency). `resend.provider.js` disables `n/no-unsupported-features/node-builtins` on that
+  line: `fetch` is only labelled experimental before Node 21 and `engines` still allows 20.11,
+  though the project runs on 24.
 - App order: `#registerLogging` runs **first**, before security and parsers (§8.6). Express skips
   normal middleware once a parser has called `next(err)`, so with logging after the parsers a
   malformed or oversized body would get no request id and no log line.
@@ -481,6 +585,7 @@ Install each library only when its roadmap item is implemented.
 | Security       | `helmet`, `cors`, `express-rate-limit`                                                                   |                                                                                                                                                                                                                                                                                                                                                                                            |
 | Perf           | `compression`                                                                                            |                                                                                                                                                                                                                                                                                                                                                                                            |
 | Auth           | `jsonwebtoken`, `bcryptjs`                                                                               | `bcryptjs` (pure JS) because npm install-script policy blocks native `bcrypt`.                                                                                                                                                                                                                                                                                                             |
+| Email          | Resend HTTP API via built-in `fetch` (no library)                                                        | Behind `MailService` + a provider class per service (`common/services/mailProviders/`), chosen by `MAIL_PROVIDER`; `log` provider for dev/tests. Adding another provider (SES, Postmark, SMTP…) is one class.                                                                                                                                                                              |
 | Testing        | `vitest`, `supertest`                                                                                    | Vitest supports ESM natively.                                                                                                                                                                                                                                                                                                                                                              |
 | Lint/format    | `eslint` (flat config), `@eslint/js`, `eslint-plugin-n`, `globals`, `eslint-config-prettier`, `prettier` |                                                                                                                                                                                                                                                                                                                                                                                            |
 | Git hooks      | `husky`, `lint-staged`                                                                                   |                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -1009,8 +1114,8 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
 - [x] **17. README**: quick start, scripts table, API table, link to this file.
 
 Later / optional infra (add when needed): OpenAPI/Swagger docs, request timeout middleware,
-caching (Redis) as `common/services/cache.service.js`, background jobs/queue, email service,
-file storage service, metrics (`/metrics`, Prometheus), tracing (OpenTelemetry).
+caching (Redis) as `common/services/cache.service.js`, background jobs/queue, ~~email service~~
+(done: `MailService`, see §1), file storage service, metrics (`/metrics`, Prometheus), tracing (OpenTelemetry).
 
 ---
 
@@ -1050,7 +1155,8 @@ These are **not** to be built until requested. When they are, follow §5 and the
   `{ accessToken, refreshToken, tokenType: 'Bearer', expiresIn }`.
 - Shared `common/services/hash.service.js` (`HashService`) wraps `bcryptjs` with
   `BCRYPT_SALT_ROUNDS`.
-- Middlewares `authenticate` (Bearer access token → `req.user = { id, accountType }`) and
+- Middlewares `authenticate` (Bearer access token → `req.user = { id, accountType, sessionId,
+emailVerified }`) and
   `authorize(...accountTypes)` (403 if the account type is not allowed) in `common/middlewares/auth.middleware.js`.
 - `POST /auth/register` always creates a `user` account and ignores any `accountType` sent.
   `POST /auth/login` runs a bcrypt compare even when the user doesn't exist (with a cached dummy
@@ -1061,6 +1167,11 @@ These are **not** to be built until requested. When they are, follow §5 and the
 - Refresh tokens are stored hashed (SHA-256) in `refresh_tokens`, grouped in families (one per
   login, id = access token `sid`). Refresh rotates; a reused revoked token revokes its family.
   `POST /auth/logout` revokes the family; changing the password revokes every other family.
+- Email verification and password reset (done, see §1 **Modules** → `auth`): one-time link
+  tokens stored hashed in `account_tokens`; unverified accounts get a 3-day sign-in grace period
+  with restricted (`ev: false`) access tokens; `authenticate` requires a verified email by
+  default, `authenticateAllowUnverified` is the opt-out. Reset revokes every session. Emails go
+  through `MailService`.
 
 ### 14.3 LMS domain modules (expected)
 

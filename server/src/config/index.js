@@ -10,6 +10,8 @@ import process from 'node:process';
 import dotenv from 'dotenv';
 import Joi from 'joi';
 
+import { MAIL_PROVIDERS, MAIL_PROVIDER_VALUES } from '#common/constants/mail.constants.js';
+
 // Variables already set in the environment win over `.env` (dotenv never overrides).
 dotenv.config({ quiet: true });
 
@@ -42,6 +44,18 @@ const corsOrigins = Joi.string()
   .messages({
     'cors.origin':
       '"CORS_ORIGINS" entry "{#origin}" must be an http(s) origin like https://app.example.com (no path, no trailing "/", no "*")',
+  });
+
+/**
+ * Base URL of the web client, used to build the links in emails (`<CLIENT_URL>/verify-email?…`).
+ * An http(s) URL with an optional path and no trailing `/`, query or fragment.
+ */
+const clientUrl = Joi.string()
+  .uri({ scheme: ['http', 'https'] })
+  .pattern(/^[^?#]*[^/?#]$/)
+  .default('http://localhost:5173')
+  .messages({
+    'string.pattern.base': '"CLIENT_URL" must not end with "/" or contain a query or fragment',
   });
 
 const envSchema = Joi.object({
@@ -95,6 +109,24 @@ const envSchema = Joi.object({
   // without it.
   SEED_ADMIN_EMAIL: Joi.string().trim().lowercase().email().max(255).default('admin@example.com'),
   SEED_ADMIN_PASSWORD: Joi.string().min(8).max(72),
+  CLIENT_URL: clientUrl,
+  // Email delivery. `log` only writes emails to the logger (dev/tests); a real provider needs its
+  // API key, which has no default (§8.1).
+  MAIL_PROVIDER: Joi.string()
+    .valid(...MAIL_PROVIDER_VALUES)
+    .default(MAIL_PROVIDERS.LOG),
+  // `Name <address>` or a bare address. With a real provider the domain must be verified there.
+  MAIL_FROM: Joi.string().trim().max(320).default('LMS <no-reply@example.com>'),
+  // Empty counts as unset, so the blank line in `.env.example` (and compose) is fine with `log`.
+  RESEND_API_KEY: Joi.string()
+    .trim()
+    .empty('')
+    .when('MAIL_PROVIDER', {
+      is: MAIL_PROVIDERS.RESEND,
+      then: Joi.required(),
+      otherwise: Joi.optional(),
+    })
+    .messages({ 'any.required': '"RESEND_API_KEY" is required when MAIL_PROVIDER=resend' }),
 }).unknown(true); // process.env holds many unrelated variables (PATH, HOME, ...)
 
 const { value: env, error } = envSchema.validate(process.env, {
@@ -116,13 +148,15 @@ if (error) {
  * @property {'development' | 'production' | 'test'} env
  * @property {boolean} isProduction
  * @property {boolean} isTest
- * @property {{ port: number, apiPrefix: string }} app
+ * @property {{ port: number, apiPrefix: string, clientUrl: string }} app `clientUrl`: web
+ *   client base URL for links in emails.
  * @property {{ level: string }} log
  * @property {{ origins: readonly string[] }} cors Empty means CORS is off.
  * @property {{ url: string, poolMax: number, ssl: boolean }} db
  * @property {{ windowMs: number, max: number }} rateLimit Global API limiter (§11).
  * @property {{ accessSecret: string, accessExpiresIn: number, refreshSecret: string,
  *   refreshExpiresIn: number, bcryptSaltRounds: number }} auth Lifetimes in seconds.
+ * @property {{ provider: string, from: string, resendApiKey: string | undefined }} mail
  * @property {{ adminEmail: string, adminPassword: string | undefined }} seed Dev seed only.
  */
 
@@ -134,6 +168,7 @@ const config = Object.freeze({
   app: Object.freeze({
     port: env.PORT,
     apiPrefix: env.API_PREFIX,
+    clientUrl: env.CLIENT_URL,
   }),
   log: Object.freeze({
     level: env.LOG_LEVEL,
@@ -156,6 +191,11 @@ const config = Object.freeze({
     refreshSecret: env.JWT_REFRESH_SECRET,
     refreshExpiresIn: env.JWT_REFRESH_EXPIRES_IN,
     bcryptSaltRounds: env.BCRYPT_SALT_ROUNDS,
+  }),
+  mail: Object.freeze({
+    provider: env.MAIL_PROVIDER,
+    from: env.MAIL_FROM,
+    resendApiKey: env.RESEND_API_KEY,
   }),
   seed: Object.freeze({
     adminEmail: env.SEED_ADMIN_EMAIL,

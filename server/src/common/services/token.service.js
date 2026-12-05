@@ -8,9 +8,13 @@
  *
  * Every refresh token gets a random `jti`, so two tokens signed for the same user in the same
  * second still differ (their hashes are unique in `refresh_tokens`). Access tokens carry the
- * session (refresh token family) they were issued with as `sid`.
+ * session (refresh token family) they were issued with as `sid`, and whether the account's email
+ * was verified when they were signed as `ev`.
+ *
+ * It also makes the opaque one-time tokens sent in email links (`generateOneTimeToken`), which
+ * are stored hashed like refresh tokens.
  */
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import jwt from 'jsonwebtoken';
 
@@ -29,8 +33,12 @@ import config from '#config/index.js';
 /** `jsonwebtoken` error thrown when `exp` is in the past. Matched by name, like Prisma errors. */
 const TOKEN_EXPIRED_ERROR = 'TokenExpiredError';
 
-/** Digest of stored refresh tokens. Tokens are long and random, so a fast hash is enough. */
+/** Digest of stored tokens. Tokens are long and random, so a fast hash is enough. */
 const TOKEN_HASH_ALGORITHM = 'sha256';
+
+/** 256 bits of randomness per one-time token, encoded as 43 base64url characters. */
+const ONE_TIME_TOKEN_BYTES = 32;
+const ONE_TIME_TOKEN_ENCODING = 'base64url';
 
 /**
  * @typedef {object} TokenServiceOptions
@@ -49,13 +57,18 @@ const TOKEN_HASH_ALGORITHM = 'sha256';
  * @property {number} expiresIn Access token lifetime in seconds.
  */
 
-/** @typedef {{ id: string, accountType: string }} TokenSubject */
+/**
+ * @typedef {{ id: string, accountType: string, emailVerifiedAt?: Date | null }} TokenSubject
+ *   A user as the repositories return it.
+ */
 
 /**
  * @typedef {object} AccessTokenPayload
  * @property {string} id User id.
  * @property {string} accountType
  * @property {string | null} sessionId Refresh token family, `null` for a token without `sid`.
+ * @property {boolean} emailVerified The `ev` claim. A token without it (signed before the claim
+ *   existed) counts as unverified; a refresh issues a correct one.
  */
 
 export class TokenService {
@@ -91,7 +104,11 @@ export class TokenService {
    * @returns {string}
    */
   signAccessToken(user, sessionId) {
-    const claims = { type: TOKEN_TYPES.ACCESS, accountType: user.accountType };
+    const claims = {
+      type: TOKEN_TYPES.ACCESS,
+      accountType: user.accountType,
+      ev: Boolean(user.emailVerifiedAt),
+    };
     if (sessionId) claims.sid = sessionId;
     return this.#sign(claims, user.id, this.#accessSecret, this.#accessExpiresIn);
   }
@@ -135,7 +152,13 @@ export class TokenService {
     const payload = this.#verify(token, this.#accessSecret, TOKEN_TYPES.ACCESS);
     if (!ACCOUNT_TYPE_VALUES.includes(payload.accountType)) throw invalidToken();
     if (payload.sid !== undefined && typeof payload.sid !== 'string') throw invalidToken();
-    return { id: payload.sub, accountType: payload.accountType, sessionId: payload.sid ?? null };
+    if (payload.ev !== undefined && typeof payload.ev !== 'boolean') throw invalidToken();
+    return {
+      id: payload.sub,
+      accountType: payload.accountType,
+      sessionId: payload.sid ?? null,
+      emailVerified: payload.ev === true,
+    };
   }
 
   /**
@@ -149,7 +172,17 @@ export class TokenService {
   }
 
   /**
-   * Digest stored in `refresh_tokens.token_hash`, so a leaked table can't be replayed.
+   * A random opaque token for an email link (verification, password reset). Store only its
+   * `hashToken`.
+   * @returns {string} 43 base64url characters.
+   */
+  generateOneTimeToken() {
+    return randomBytes(ONE_TIME_TOKEN_BYTES).toString(ONE_TIME_TOKEN_ENCODING);
+  }
+
+  /**
+   * Digest stored in `refresh_tokens.token_hash` and `account_tokens.token_hash`, so a leaked
+   * table can't be replayed.
    * @param {string} token
    * @returns {string} 64 hex characters.
    */
