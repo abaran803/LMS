@@ -21,6 +21,10 @@ source of truth: any code added — by a human or by Claude — must follow it.
   `package-lock.json`.
 - **Never commit or push.** Claude only makes the changes, then suggests a Conventional Commit
   message (§15) in the reply. The developer reviews, commits and pushes themselves.
+- **Every API change updates the Swagger docs, without being asked (§8.7).** A route that is
+  added, removed or changed (path, method, auth, params, body fields, response shape, a new
+  error case or message) gets its `<module>.docs.js` updated in the same task, and a new module
+  ships with its `<module>.docs.js` (startup fails without it). The docs are part of "done".
 - **Do not write test cases unless explicitly asked.** Don't add test files, test setup or test
   dependencies on your own initiative, even for new features. §12 describes how tests should look
   _when_ they are requested.
@@ -38,6 +42,8 @@ same task without being asked**:
   templates, §12.1, §13, §14).
 - If it's a reusable building block (helper, service, middleware, base class, constant), list it
   in **§1** with its import path, so future code reuses it instead of re-implementing it.
+- If it changes an endpoint (new route, field, enum value, status, error case, message), update
+  the module's `<module>.docs.js` (§8.7) and the README API table.
 - Tick the matching item in **§13**, or add a new item if it wasn't on the roadmap.
 - **Delete the finished step from `SETUP_REMAINING.md`** in the same commit (keep the other
   numbers unchanged). If a step is added to §13, add it there too.
@@ -92,14 +98,16 @@ modules (§14): `user` done, together with the shared auth building blocks it ne
 `HashService`, `authenticate`/`authorize`, JWT + bcrypt env vars) and the dev-admin seed. `auth`
 module done (register/login/refresh/logout/change password, stored refresh tokens with rotation
 and reuse detection, email verification with a 3-day sign-in grace period, password reset), with
-the email service (`MailService`, optional infra "email service") it needs. The remaining steps
-are in `SETUP_REMAINING.md`.
+the email service (`MailService`, optional infra "email service") it needs. Optional infra
+"OpenAPI / Swagger docs" done: Swagger UI at `/docs`, the OpenAPI 3.0 document at
+`/docs/openapi.json`, built from a `<module>.docs.js` per module (see **API docs** below and
+§8.7). The remaining steps are in `SETUP_REMAINING.md`.
 
 **Installed dependencies** (runtime / dev):
 
 - runtime: `@prisma/adapter-pg` 7, `@prisma/client` 7, `bcryptjs` 3, `compression` 1, `cors` 2,
   `dotenv` 18, `express` 5, `express-rate-limit` 8, `helmet` 8, `joi` 18, `jsonwebtoken` 9, `pg` 8,
-  `pino` 10, `pino-http` 11
+  `pino` 10, `pino-http` 11, `swagger-ui-express` 5 (brings `swagger-ui-dist` 5)
 - dev: `eslint` 10, `@eslint/js` 10, `eslint-plugin-n` 18, `globals` 17, `eslint-config-prettier`
   10, `prettier` 3, `nodemon` 3, `pino-pretty` 13, `prisma` 7 (CLI), `vitest` 5,
   `@vitest/coverage-v8` 5, `supertest` 7
@@ -108,6 +116,7 @@ are in `SETUP_REMAINING.md`.
 `config.env`, `config.isProduction`, `config.isTest`, `config.app.{port, apiPrefix, clientUrl}`
 (`clientUrl`: web client base URL for links in emails),
 `config.log.level`, `config.cors.origins` (frozen array, empty = CORS off),
+`config.docs.enabled` (serve `/docs`),
 `config.db.{url, poolMax, ssl}`, `config.rateLimit.{windowMs, max}` (global API limiter),
 `config.auth.{accessSecret, accessExpiresIn, refreshSecret, refreshExpiresIn, bcryptSaltRounds}`
 (lifetimes in seconds), `config.mail.{provider, from, resendApiKey}`,
@@ -214,7 +223,7 @@ expiresIn }` (seconds), `verifyAccessToken(token)` → `{ id, accountType, sessi
     change.
 - Constants: `import { HTTP_STATUS, ERROR_CODES, SERVICE_NAME, REQUEST_ID_HEADER } from
 '#common/constants/index.js'` (always import from the barrel).
-  - `HTTP_STATUS` (`http.constants.js`): `OK`, `CREATED`, `NO_CONTENT`, `BAD_REQUEST`,
+  - `HTTP_STATUS` (`http.constants.js`): `OK`, `CREATED`, `NO_CONTENT`, `MOVED_PERMANENTLY`, `BAD_REQUEST`,
     `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE`,
     `UNPROCESSABLE_ENTITY`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`, `SERVICE_UNAVAILABLE`.
   - `ERROR_CODES` (`error.constants.js`): `BAD_REQUEST`, `VALIDATION_ERROR`, `UNAUTHORIZED`,
@@ -237,6 +246,10 @@ expiresIn }` (seconds), `verifyAccessToken(token)` → `{ id, accountType, sessi
     (`'1mb'`), `HEALTH_PATH` (`'/health'`), `AUTH_RATE_LIMIT_WINDOW_MS` (15 min),
     `AUTH_RATE_LIMIT_MAX` (10). The auth preset is a constant, not an env var, so a deploy can't
     loosen it by accident.
+  - `docs.constants.js`: `DOCS_PATH` (`'/docs'`), `DOCS_SPEC_PATH` (`'/openapi.json'`),
+    `OPENAPI_VERSION` (`'3.0.3'`), `API_DOCS_INFO` (`TITLE`, `VERSION`: the API contract
+    version, bump it with the `API_PREFIX` version), `BEARER_SECURITY_SCHEME` (`'bearerAuth'`),
+    `DOCS_CONTENT_TYPES` (`JSON`, `FORM`).
   - `pagination.constants.js`: `PAGINATION` (`DEFAULT_PAGE` 1, `DEFAULT_LIMIT` 20,
     `MAX_LIMIT` 100) and `SORT_ORDER` (`ASC` `'asc'`, `DESC` `'desc'`, also Prisma's `orderBy`
     directions). Use them in list query schemas too.
@@ -254,6 +267,28 @@ createdAt }, now?)` → `{ isVerified, verifiedAt, deadline, secondsRemaining,
 isGracePeriodOver }` (`deadline` = `createdAt` + grace period, `null` once verified).
     `withEmailVerification(user, now?)` → a copy of `user` with `emailVerification` added (the
     shape sent by register, login and `GET /users/me`).
+- API docs building blocks (`src/common/docs/`, used by every `<module>.docs.js`, §8.7):
+  - `import { operation, DOCS_AUTH, successResponse, noContentResponse, requestBody, pathParam,
+queryParam, errorCase, validationCase, errorResponses, schemaRef, successEnvelope } from
+'#common/docs/openapi.helper.js'` (pure builders). `operation({ summary, description?, auth,
+parameters?, requestBody?, responses, errors? })` builds one route: `auth` is `DOCS_AUTH.NONE`
+    or `DOCS_AUTH.BEARER` (lock icon, uses the "Authorize" token); `responses` holds the success
+    response(s) by status; `errors` is a list of `ErrorCase`s, grouped by status, each one a
+    named example (full error envelope) in Swagger UI. `successResponse({ description, message,
+dataSchema?, data?, meta? })` wraps `data` in the §8.3 envelope with an example;
+    `requestBody({ schema, example })` offers form fields first (one input per field, enums as
+    dropdowns) and JSON second. `errorCase(status, code, message, summary, details?)`,
+    `validationCase(summary, details[])` (422).
+  - `import { COMMON_COMPONENTS, COMMON_ERRORS, API_ERRORS, AUTH_LIMITED_API_ERRORS, BODY_ERRORS,
+TOKEN_ERRORS, VERIFIED_TOKEN_ERRORS, ADMIN_TOKEN_ERRORS } from
+'#common/docs/openapi.components.js'`. `COMMON_COMPONENTS`: the `bearerAuth` scheme, the
+    `ErrorResponse`, `ValidationErrorDetail` and `PaginationMeta` schemas, the `RequestId` and
+    `RateLimit*` headers. The error-case lists match the common middlewares: `API_ERRORS`
+    (global 429 + 500, every `/api` route), `AUTH_LIMITED_API_ERRORS` (adds the
+    `authRateLimiter` 429), `BODY_ERRORS` (400 malformed JSON, 413), `TOKEN_ERRORS`
+    (`authenticateAllowUnverified`), `VERIFIED_TOKEN_ERRORS` (`authenticate`),
+    `ADMIN_TOKEN_ERRORS` (+ `authorize(ADMIN)`). Their messages copy the ones in
+    `rateLimiter`, `errorHandler` and `ApiError`: change both together.
 - `BaseRepository`: `import BaseRepository from '#common/base/BaseRepository.js'`, extended by
   every module repository (§6.1). Throws a `TypeError` at construction for an unknown Prisma
   model name or a missing/empty `select`. Exposes `this.select` for subclass queries.
@@ -288,8 +323,27 @@ calls `start()` at module load, so never import it from other code.
 - Registry `src/modules/index.js`: creates every module once (dependency order, deps passed
   through constructors) and exports frozen `rootModules` (mounted by `App#registerRoutes` at
   their `path` from `/`) and `apiModules` (mounted at their `path` on one router under
-  `config.app.apiPrefix`). Add a new module there, never in `App`. Unknown paths under the
-  prefix still get the standard 404.
+  `config.app.apiPrefix`). Add a new module there, never in `App`, and add it to
+  `documentedRootModules` / `documentedApiModules` so the docs include it. Unknown paths under
+  the prefix still get the standard 404.
+- Every module except `docs` sets `this.docs` to its `<module>.docs.js` default export
+  (`{ tag, paths, schemas? }`, §8.7).
+- `docs` (root, `DOCS_PATH` = `/docs`): created **last** in the registry, and only when
+  `config.docs.enabled`. `DocsModule({ rootModules, apiModules, apiPrefix })`; `DocsService`
+  builds the OpenAPI document once at startup from every module's `docs` (paths prefixed with
+  the mount path, the module's tag added to each operation, `components.schemas` merged into
+  `COMMON_COMPONENTS`) and throws a `TypeError` when a module has no `docs`, an operation has no
+  `summary`/`responses`, or two modules declare the same path or schema name.
+  - `GET /docs` → 301 to `/docs/` (the page's assets are relative); `GET /docs/` Swagger UI
+    (`SWAGGER_UI_OPTIONS` in `docs.constants.js`: persisted "Authorize" token, filter box,
+    request duration); static UI files below it. The page loads the document from
+    `./openapi.json` (`swaggerUrl`), never embedded: `swaggerUi.serveFiles()` in
+    swagger-ui-express 5 defaults `swaggerUrl` to `{}`, which overrides an embedded document and
+    leaves the page empty. `GET /docs/openapi.json`: the bare document (not in the
+    `ApiResponse` envelope, so tools can import it).
+  - `info.description` (`DOCS_DESCRIPTION`) explains auth, bodies, envelope, lists, rate limits
+    and the request id. `servers: [{ url: '/' }]`, so "Try it out" calls the serving host. Not
+    rate limited (outside the API prefix); helmet's default CSP works with it.
 - `health` (root, `HEALTH_PATH` = `/health`): no repository; `HealthService` takes `{ database }`
   (defaults to the shared instance in `HealthModule`, override it in tests).
   - `GET /health`: liveness, 200 `data: { status: 'ok', uptime, timestamp }`. Checks no
@@ -298,6 +352,7 @@ calls `start()` at module load, so never import it from other code.
     `data: { status: 'ok', checks: { database: 'up' } }`; when down, 503 `SERVICE_UNAVAILABLE`
     with `error.details: { checks: { database: 'down' } }`.
   - Constants in `health.constants.js`: `HEALTH_READY_PATH`, `HEALTH_STATUS`, `HEALTH_MESSAGES`.
+  - Docs in `health.docs.js`.
 - `auth` (api, `/auth`): `AuthModule({ userModule, hashService?, tokenService?, mailService?,
 database?, clientUrl? })`. `AuthService` uses `userModule.service` (to create accounts),
   `userModule.repository`, its own `RefreshTokenRepository` (`refreshToken.repository.js`,
@@ -381,6 +436,7 @@ database?, clientUrl? })`. `AuthService` uses `userModule.service` (to create ac
     `ACCOUNT_TOKEN_RESEND_COOLDOWN_MS`, `ACCOUNT_TOKEN_PATTERN`, `AUTH_LIMITS`,
     `AUTH_MODULE_MESSAGES` (the shared token messages stay in `common/constants`
     `AUTH_MESSAGES`).
+  - Docs in `auth.docs.js` (schemas `AuthTokens`, `AuthSession`).
 - `user` (api, `/users`): `UserModule({ hashService? })` exposes `service` and `repository` for
   other modules (used by `AuthModule`). Every route runs `authenticate` except `GET /users/me`,
   which runs `authenticateAllowUnverified` (registered before `router.use(authenticate)`).
@@ -402,6 +458,10 @@ database?, clientUrl? })`. `AuthService` uses `userModule.service` (to create ac
     `passwordHash`; auth only, never returned to clients), `updatePassword(id, passwordHash)`,
     `markEmailVerified(id)`, `touchLastLogin(id)`, `emailExists(email, { excludeId })`, `list({ search,
 accountType, isActive, limit, offset, orderBy })`. Emails are passed already lowercased.
+  - Docs in `user.docs.js`. It also exports what the auth docs reuse: `USER_FIELD_DOCS` (email,
+    password, name, accountType, isActive), `USER_DOC_SCHEMAS` (`User`, `EmailVerification`,
+    `UserWithEmailVerification`) and the `USER_EXAMPLE` / `NEW_USER_EXAMPLE` /
+    `VERIFIED_STATUS_EXAMPLE` / `UNVERIFIED_STATUS_EXAMPLE` examples.
   - Validation: `emailField` (trim, lowercase, email, max 255), `passwordField` (8+ chars,
     lower + upper + digit, at most 72 **bytes**) and `nameField` are exported for reuse (auth,
     seed). Optional
@@ -413,6 +473,7 @@ accountType, isActive, limit, offset, orderBy })`. Emails are passed already low
 `development`), `PORT` (default `3000`), `API_PREFIX` (default `/api/v1`; must start with `/`,
 no trailing `/`), `LOG_LEVEL` (pino level or `silent`, default `info`), `CORS_ORIGINS`
 (comma-separated exact http(s) origins, no path/trailing `/`/`*`; default empty = CORS off),
+`API_DOCS_ENABLED` (boolean; empty = default: `true`, `false` when `NODE_ENV=production`),
 `DATABASE_URL` (required, `postgres://` or `postgresql://`; no default because it holds the
 password), `DB_POOL_MAX` (1-100, default `10`), `DB_SSL` (boolean, default `false`),
 `RATE_LIMIT_WINDOW_MS` (1000 to 86400000 ms, default `900000` = 15 min), `RATE_LIMIT_MAX`
@@ -553,6 +614,13 @@ Both are committed so every developer gets the same setup.
   dependency). `resend.provider.js` disables `n/no-unsupported-features/node-builtins` on that
   line: `fetch` is only labelled experimental before Node 21 and `engines` still allows 20.11,
   though the project runs on 24.
+- API docs: the OpenAPI document is **written by hand** per module (`<module>.docs.js` with the
+  `common/docs` builders), not generated from the joi schemas or from JSDoc comments. Joi→OpenAPI
+  converters drop the custom rules (`passwordField` bytes, the phone pair, `.invalid(ref)`) and
+  can't describe the error cases, which the docs must list. Limits, patterns and enums are read
+  from the same constants the joi schemas use, so those can't drift. `swagger-ui-dist` depends on
+  `@scarf/scarf` (install telemetry); its postinstall script is blocked by npm's install-script
+  policy, so it never runs.
 - App order: `#registerLogging` runs **first**, before security and parsers (§8.6). Express skips
   normal middleware once a parser has called `next(err)`, so with logging after the parsers a
   malformed or oversized body would get no request id and no log line.
@@ -569,7 +637,7 @@ Both are committed so every developer gets the same setup.
 | Database     | **PostgreSQL**.                                                                                                                                                                                         |
 | Architecture | **Modular** — one folder per domain module that holds all of that module's files (§5).                                                                                                                  |
 | Style        | **Class-based** for modules, controllers, services, repositories, shared services, errors and app/server bootstrap. Plain functions only for pure helpers, route factories, middleware and joi schemas. |
-| Shared code  | Lives in `src/common/` under `utils/`, `helpers/`, `services/`, `constants/`, `middlewares/`, `base/` (§6).                                                                                             |
+| Shared code  | Lives in `src/common/` under `utils/`, `helpers/`, `services/`, `constants/`, `middlewares/`, `base/`, `docs/` (§6).                                                                                    |
 
 ## 3. Chosen stack
 
@@ -586,6 +654,7 @@ Install each library only when its roadmap item is implemented.
 | Perf           | `compression`                                                                                            |                                                                                                                                                                                                                                                                                                                                                                                            |
 | Auth           | `jsonwebtoken`, `bcryptjs`                                                                               | `bcryptjs` (pure JS) because npm install-script policy blocks native `bcrypt`.                                                                                                                                                                                                                                                                                                             |
 | Email          | Resend HTTP API via built-in `fetch` (no library)                                                        | Behind `MailService` + a provider class per service (`common/services/mailProviders/`), chosen by `MAIL_PROVIDER`; `log` provider for dev/tests. Adding another provider (SES, Postmark, SMTP…) is one class.                                                                                                                                                                              |
+| API docs       | `swagger-ui-express` (OpenAPI 3.0, hand-written per module)                                              | Swagger UI at `/docs`, document at `/docs/openapi.json` (§8.7). No spec generator: each module writes `<module>.docs.js` with the `common/docs` builders.                                                                                                                                                                                                                                  |
 | Testing        | `vitest`, `supertest`                                                                                    | Vitest supports ESM natively.                                                                                                                                                                                                                                                                                                                                                              |
 | Lint/format    | `eslint` (flat config), `@eslint/js`, `eslint-plugin-n`, `globals`, `eslint-config-prettier`, `prettier` |                                                                                                                                                                                                                                                                                                                                                                                            |
 | Git hooks      | `husky`, `lint-staged`                                                                                   |                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -610,6 +679,7 @@ server/
 │   ├── common/
 │   │   ├── base/                 # BaseRepository (+ other base classes if justified)
 │   │   ├── constants/            # *.constants.js + index.js barrel
+│   │   ├── docs/                 # OpenAPI builders (openapi.helper.js) + shared components/error cases
 │   │   ├── helpers/              # *.helper.js — pure, stateless functions
 │   │   ├── services/             # *.service.js — shared stateful classes (TokenService, HashService…)
 │   │   ├── middlewares/          # *.middleware.js + index.js barrel
@@ -668,7 +738,8 @@ modules/course/
 ├── course.service.js       # class CourseService — business logic
 ├── course.repository.js    # class CourseRepository extends BaseRepository — data access
 ├── course.validation.js    # joi schemas for params/query/body
-└── course.constants.js     # Prisma model name, public `select`, sortable fields, messages
+├── course.constants.js     # Prisma model name, public `select`, sortable fields, messages
+└── course.docs.js          # OpenAPI docs of every route (§8.7); the module sets `this.docs`
 ```
 
 Optional files, added only when needed: `course.events.js`, `course.jobs.js`, `course.mapper.js`
@@ -707,6 +778,7 @@ export default class CourseModule {
     this.service = new CourseService({ courseRepository: this.repository });
     this.controller = new CourseController({ courseService: this.service });
     this.router = createCourseRouter(this.controller);
+    this.docs = courseDocs; // import courseDocs from './course.docs.js' (§8.7)
   }
 }
 ```
@@ -784,6 +856,7 @@ third module or into `common/services`.
 | `services/`    | Shared, **stateful/configured** capabilities used by many modules       | `*.service.js` — export the **class** (named) and a **default singleton** | `TokenService`, `HashService`, later `MailService`, `StorageService`, `CacheService`            |
 | `middlewares/` | Cross-cutting Express middleware, re-exported by `index.js`             | `*.middleware.js`                                                         | `requestId`, `validate`, `authenticate`, `authorize`, rate limiters, `notFound`, `errorHandler` |
 | `utils/`       | Core primitives every layer uses                                        | Classes / singletons                                                      | `ApiError`, `ApiResponse`, `logger`                                                             |
+| `docs/`        | OpenAPI builders and the components/error cases shared by module docs   | `openapi.helper.js` (pure builders), `openapi.components.js` (data)       | `operation`, `successResponse`, `errorCase`, `COMMON_COMPONENTS`, `ADMIN_TOKEN_ERRORS`          |
 
 Rules:
 
@@ -953,6 +1026,45 @@ Static methods `send(res, { statusCode, message, data, meta })`, `ok(res, data, 
 - Set `keepAliveTimeout = 65s` and `headersTimeout = 66s`, slightly above typical load-balancer
   idle timeouts.
 
+### 8.7 API documentation (Swagger / OpenAPI)
+
+The docs at `/docs` must always match the code. **Whenever a route is added, removed or changed,
+update the module's `<module>.docs.js` in the same task, without being asked.** That includes a
+new or renamed field, a changed limit/pattern/default, a new enum value, a new status or error
+case, a changed message, and a changed auth requirement. A new module adds `<module>.docs.js`,
+sets `this.docs` in its module class and is added to `documentedRootModules` /
+`documentedApiModules` in the registry (startup throws otherwise).
+
+Each `<module>.docs.js` default-exports `Object.freeze({ tag: { name, description }, schemas?,
+paths })`. `paths` keys are relative to the module's mount path in OpenAPI form (`/`, `/me`,
+`/{id}`); each method is built with `operation()` from `#common/docs/openapi.helper.js`. For
+every route document:
+
+- **Auth**: `auth: DOCS_AUTH.BEARER` for any route behind `authenticate` /
+  `authenticateAllowUnverified` (shows the lock and uses the "Authorize" token at the top), else
+  `DOCS_AUTH.NONE`. Say in `description` who may call it (admin only, unverified allowed, …).
+- **Every input field** with its type and rules: `pathParam()` / `queryParam()` for params,
+  `requestBody({ schema, example })` for bodies. Copy each joi rule: `required`, `minLength`/
+  `maxLength`, `minimum`/`maximum`, `pattern` (`REGEX.source`), `format` (`email`, `uuid`,
+  `date-time`, `password`), `default`, `nullable`. Read limits, patterns and values from the
+  module's constants, never retype them.
+- **Fixed value lists as `enum`** (built from the constants, e.g. `[...ACCOUNT_TYPE_VALUES]`,
+  `Object.values(SORT_ORDER)`, `Object.keys(*_SORTABLE_FIELDS)`), so Swagger UI shows a
+  dropdown. Booleans get a true/false dropdown on their own.
+- **The output structure with an example**: `successResponse({ description, message,
+dataSchema, data, meta? })` with the real `message` constant, a `dataSchema` (reusable shapes
+  go in the module's `schemas` and are referenced with `schemaRef('Name')`) and a realistic
+  `data` example; `noContentResponse()` for 204.
+- **Every failure** as `errors`: start from the common lists (`API_ERRORS` or
+  `AUTH_LIMITED_API_ERRORS` for `/api` routes, `BODY_ERRORS` when the route reads a body, and
+  `TOKEN_ERRORS` / `VERIFIED_TOKEN_ERRORS` / `ADMIN_TOKEN_ERRORS` matching its middlewares), then
+  add one `errorCase()` per `ApiError` the service can throw (real code and message constant, a
+  `summary` saying when it happens, `details` when sent) and `validationCase()` examples with the
+  real joi messages (`location`, `field`, `message`).
+
+After a change, start the app and open `/docs` (or fetch `/docs/openapi.json`) to check the
+route renders, then mention the docs update in the reply. Also update the README API table.
+
 ---
 
 ## 9. Database standards (PostgreSQL + Prisma)
@@ -1113,7 +1225,8 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
       `npm audit --audit-level=high`).
 - [x] **17. README**: quick start, scripts table, API table, link to this file.
 
-Later / optional infra (add when needed): OpenAPI/Swagger docs, request timeout middleware,
+Later / optional infra (add when needed): ~~OpenAPI/Swagger docs~~ (done: `/docs`, see §1 and
+§8.7), request timeout middleware,
 caching (Redis) as `common/services/cache.service.js`, background jobs/queue, ~~email service~~
 (done: `MailService`, see §1), file storage service, metrics (`/metrics`, Prometheus), tracing (OpenTelemetry).
 
@@ -1191,6 +1304,6 @@ role/permission model); raise it before building course authoring.
 - **Conventional Commits**: `feat:`, `fix:`, `chore:`, `refactor:`, `test:`, `docs:`, `ci:`,
   e.g. `chore: add eslint and prettier setup`.
 - Each commit is small, builds, and passes lint (and tests, if any exist). It includes the
-  matching updates to this file (§1, §3, §13 and any affected standards) for whatever it
-  changed (see §0.1).
+  matching updates to this file (§1, §3, §13 and any affected standards) and to the module's
+  `<module>.docs.js` (§8.7) for whatever it changed (see §0.1).
 - Never commit `.env`, secrets, `node_modules`, or `coverage/`.

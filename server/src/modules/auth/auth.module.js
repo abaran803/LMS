@@ -6,6 +6,7 @@ import sharedDatabase from '#database/index.js';
 
 import AccountTokenRepository from './accountToken.repository.js';
 import AuthController from './auth.controller.js';
+import authDocs from './auth.docs.js';
 import { AUTH_PATH } from './auth.constants.js';
 import createAuthRouter from './auth.routes.js';
 import AuthService from './auth.service.js';
@@ -52,5 +53,6 @@ export default class AuthModule {
     });
     this.controller = new AuthController({ authService: this.service });
     this.router = createAuthRouter(this.controller);
+    this.docs = authDocs;
   }
 }

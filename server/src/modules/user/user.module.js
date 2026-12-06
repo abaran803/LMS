@@ -1,6 +1,7 @@
 import sharedHashService from '#common/services/hash.service.js';
 
 import UserController from './user.controller.js';
+import userDocs from './user.docs.js';
 import UserRepository from './user.repository.js';
 import createUserRouter from './user.routes.js';
 import { USER_PATH } from './user.constants.js';
@@ -16,5 +17,6 @@ export default class UserModule {
     this.service = new UserService({ userRepository: this.repository, hashService });
     this.controller = new UserController({ userService: this.service });
     this.router = createUserRouter(this.controller);
+    this.docs = userDocs;
   }
 }

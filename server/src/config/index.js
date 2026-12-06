@@ -69,6 +69,15 @@ const envSchema = Joi.object({
     .valid('fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent')
     .default('info'),
   CORS_ORIGINS: corsOrigins,
+  // Swagger UI at `/docs`. On by default except in production, where the docs would advertise
+  // every endpoint and field to anyone. Empty counts as unset (the default applies).
+  API_DOCS_ENABLED: Joi.boolean()
+    .empty('')
+    .when('NODE_ENV', {
+      is: 'production',
+      then: Joi.boolean().default(false),
+      otherwise: Joi.boolean().default(true),
+    }),
   // Holds the DB password, so it has no default (§8.1).
   DATABASE_URL: Joi.string()
     .uri({ scheme: ['postgres', 'postgresql'] })
@@ -152,6 +161,7 @@ if (error) {
  *   client base URL for links in emails.
  * @property {{ level: string }} log
  * @property {{ origins: readonly string[] }} cors Empty means CORS is off.
+ * @property {{ enabled: boolean }} docs Swagger UI / OpenAPI spec at `/docs`.
  * @property {{ url: string, poolMax: number, ssl: boolean }} db
  * @property {{ windowMs: number, max: number }} rateLimit Global API limiter (§11).
  * @property {{ accessSecret: string, accessExpiresIn: number, refreshSecret: string,
@@ -175,6 +185,9 @@ const config = Object.freeze({
   }),
   cors: Object.freeze({
     origins: Object.freeze(env.CORS_ORIGINS),
+  }),
+  docs: Object.freeze({
+    enabled: env.API_DOCS_ENABLED,
   }),
   db: Object.freeze({
     url: env.DATABASE_URL,

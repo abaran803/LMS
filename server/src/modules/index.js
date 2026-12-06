@@ -3,9 +3,13 @@
  *
  * Create modules in dependency order and pass dependencies through constructors, e.g.
  * `new EnrollmentModule({ courseModule, userModule })`. `App` mounts `rootModules` at `/` and
- * `apiModules` under `config.app.apiPrefix`. Every module exposes `path` and `router`.
+ * `apiModules` under `config.app.apiPrefix`. Every module exposes `path` and `router`, and every
+ * module except `docs` exposes `docs` (its `<module>.docs.js`, §8.7).
  */
+import config from '#config/index.js';
+
 import AuthModule from './auth/auth.module.js';
+import DocsModule from './docs/docs.module.js';
 import HealthModule from './health/health.module.js';
 import UserModule from './user/user.module.js';
 
@@ -13,8 +17,22 @@ const healthModule = new HealthModule();
 const userModule = new UserModule();
 const authModule = new AuthModule({ userModule });
 
+const documentedRootModules = [healthModule];
+const documentedApiModules = [authModule, userModule];
+
+// Last: it documents every module above, and fails at startup if one has no docs.
+const docsModule = config.docs.enabled
+  ? new DocsModule({
+      rootModules: documentedRootModules,
+      apiModules: documentedApiModules,
+      apiPrefix: config.app.apiPrefix,
+    })
+  : null;
+
 /** Mounted at the root, unversioned (infrastructure endpoints, §10). */
-export const rootModules = Object.freeze([healthModule]);
+export const rootModules = Object.freeze(
+  docsModule ? [...documentedRootModules, docsModule] : documentedRootModules,
+);
 
 /** Mounted under `API_PREFIX`. */
-export const apiModules = Object.freeze([authModule, userModule]);
+export const apiModules = Object.freeze(documentedApiModules);
