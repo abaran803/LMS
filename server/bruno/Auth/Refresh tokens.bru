@@ -1,0 +1,52 @@
+meta {
+  name: Refresh tokens
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/refresh
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "refreshToken": "{{refreshToken}}"
+  }
+}
+
+docs {
+  # Refresh tokens
+
+  `POST /api/v1/auth/refresh`. Auth: none.
+
+  Exchanges a refresh token for a new pair; the one sent stops working (rotation). Sending an already used refresh token again revokes the whole session. The new access token reflects the current email verification status.
+
+  ### Body (JSON)
+
+  | Field | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | refreshToken | string | yes | max length 2048 | The `tokens.refreshToken` from login, register or the last refresh. |
+
+  ### Responses
+
+  - **200**: A new token pair.
+    - message: `Tokens refreshed successfully`
+  - **400**: Bad request: Body is not valid JSON
+    - `BAD_REQUEST` `Malformed JSON body`: Body is not valid JSON
+  - **401**: Unauthenticated: Not a valid refresh token, unknown, already used (the session is then revoked), or the account was deleted; Refresh token expired: log in again
+    - `TOKEN_INVALID` `Token is invalid`: Not a valid refresh token, unknown, already used (the session is then revoked), or the account was deleted
+    - `TOKEN_EXPIRED` `Token has expired`: Refresh token expired: log in again
+  - **403**: Forbidden: Account deactivated; Email unverified and the 3-day grace period is over
+    - `FORBIDDEN` `This account has been deactivated`: Account deactivated
+    - `EMAIL_NOT_VERIFIED` `Verify your email address to sign in: the verification period has ended`: Email unverified and the 3-day grace period is over
+  - **413**: Payload too large: Body over 1mb
+    - `PAYLOAD_TOO_LARGE` `Request body is too large`: Body over 1mb
+  - **422**: Validation failed: `refreshToken` missing
+    - `VALIDATION_ERROR` `Validation failed`: `refreshToken` missing
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

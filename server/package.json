@@ -33,7 +33,8 @@
     "prepare": "cd .. && husky server/.husky || true",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "docs:bruno": "node scripts/generate-bruno.js"
   },
   "lint-staged": {
     "*.js": [

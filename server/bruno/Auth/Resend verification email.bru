@@ -1,0 +1,47 @@
+meta {
+  name: Resend verification email
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/verify-email/resend
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "jane.doe@example.com"
+  }
+}
+
+docs {
+  # Resend verification email
+
+  `POST /api/v1/auth/verify-email/resend`. Auth: none.
+
+  Emails a new link if the account exists, is active and unverified (at most one per minute; the previous link stops working). Always the same answer, so it does not reveal whether the email is registered.
+
+  ### Body (JSON)
+
+  | Field | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | email | string | yes | format email; max length 255 | Trimmed and lowercased. |
+
+  ### Responses
+
+  - **200**: Request accepted (whether or not an email was sent).
+    - message: `If an unverified account exists for this email, a verification link has been sent`
+  - **400**: Bad request: Body is not valid JSON
+    - `BAD_REQUEST` `Malformed JSON body`: Body is not valid JSON
+  - **413**: Payload too large: Body over 1mb
+    - `PAYLOAD_TOO_LARGE` `Request body is too large`: Body over 1mb
+  - **422**: Validation failed: Missing or invalid email
+    - `VALIDATION_ERROR` `Validation failed`: Missing or invalid email
+  - **429**: Rate limited: Credential route limit: 10 per 15 minutes per IP; Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many attempts, please try again later`: Credential route limit: 10 per 15 minutes per IP
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

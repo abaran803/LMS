@@ -1,0 +1,26 @@
+meta {
+  name: Readiness
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/health/ready
+  body: none
+  auth: none
+}
+
+docs {
+  # Readiness
+
+  `GET /health/ready`. Auth: none.
+
+  Ready to serve traffic: the database answers.
+
+  ### Responses
+
+  - **200**: Every dependency is up.
+    - message: `Service is ready`
+  - **503**: Service unavailable: The database does not answer
+    - `SERVICE_UNAVAILABLE` `Service is not ready`: The database does not answer
+}

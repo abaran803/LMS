@@ -17,8 +17,10 @@ const healthModule = new HealthModule();
 const userModule = new UserModule();
 const authModule = new AuthModule({ userModule });
 
-const documentedRootModules = [healthModule];
-const documentedApiModules = [authModule, userModule];
+/** Root modules with `docs` (the Swagger docs and the Bruno collection are built from them). */
+export const documentedRootModules = Object.freeze([healthModule]);
+/** API modules with `docs`. */
+export const documentedApiModules = Object.freeze([authModule, userModule]);
 
 // Last: it documents every module above, and fails at startup if one has no docs.
 const docsModule = config.docs.enabled

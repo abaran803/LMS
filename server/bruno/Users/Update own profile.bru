@@ -1,0 +1,69 @@
+meta {
+  name: Update own profile
+  type: http
+  seq: 2
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/users/me
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "name": "Jane Doe",
+    "city": "Bengaluru",
+    "countryCode": "+91",
+    "phoneNumber": "9876543210"
+  }
+}
+
+docs {
+  # Update own profile
+
+  `PATCH /api/v1/users/me`. Auth: Bearer access token (collection auth).
+
+  Only `name` and the address/phone fields. Email, password and account type are not accepted here (unknown fields are dropped). Send at least one field.
+
+  ### Body (JSON)
+
+  Send at least 1 field(s).
+
+  | Field | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | name | string | no | min length 1; max length 100 | Trimmed. |
+  | country | string | no | min length 1; max length 100; nullable | Trimmed; `null` clears it. |
+  | state | string | no | min length 1; max length 100; nullable | Trimmed; `null` clears it. |
+  | city | string | no | min length 1; max length 100; nullable | Trimmed; `null` clears it. |
+  | address | string | no | min length 1; max length 500; nullable | Trimmed; `null` clears it. |
+  | postalCode | string | no | min length 1; max length 20; pattern `^[\dA-Za-z][\dA-Za-z -]*$`; nullable | Letters, digits, spaces and `-`; uppercased. Trimmed; `null` clears it. |
+  | countryCode | string | no | pattern `^\+[1-9]\d{0,2}$`; nullable | Dialing code like `+91`. Send together with `phoneNumber`: both set, both `null`, or neither. |
+  | phoneNumber | string | no | pattern `^\d{4,14}$`; nullable | 4-14 digits, without the country code. Send together with `countryCode`. |
+
+  ### Responses
+
+  - **200**: The updated profile.
+    - message: `Profile updated successfully`
+  - **400**: Bad request: Body is not valid JSON
+    - `BAD_REQUEST` `Malformed JSON body`: Body is not valid JSON
+  - **401**: Unauthenticated: No `Authorization` header; Malformed header, bad signature or not an access token; Access token expired: call `/auth/refresh`
+    - `UNAUTHORIZED` `Authentication required`: No `Authorization` header
+    - `TOKEN_INVALID` `Token is invalid`: Malformed header, bad signature or not an access token
+    - `TOKEN_EXPIRED` `Token has expired`: Access token expired: call `/auth/refresh`
+  - **403**: Forbidden: Access token of an unverified account
+    - `EMAIL_NOT_VERIFIED` `Verify your email address to continue`: Access token of an unverified account
+  - **404**: Not found: Own account was deleted while the access token is still valid
+    - `NOT_FOUND` `User not found`: Own account was deleted while the access token is still valid
+  - **413**: Payload too large: Body over 1mb
+    - `PAYLOAD_TOO_LARGE` `Request body is too large`: Body over 1mb
+  - **422**: Validation failed: Empty body; Empty string (use `null` to clear); Only one of `countryCode` / `phoneNumber` sent; One of `countryCode` / `phoneNumber` is `null`, the other set
+    - `VALIDATION_ERROR` `Validation failed`: Empty body
+    - `VALIDATION_ERROR` `Validation failed`: Empty string (use `null` to clear)
+    - `VALIDATION_ERROR` `Validation failed`: Only one of `countryCode` / `phoneNumber` sent
+    - `VALIDATION_ERROR` `Validation failed`: One of `countryCode` / `phoneNumber` is `null`, the other set
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

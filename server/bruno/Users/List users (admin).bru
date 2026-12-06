@@ -1,0 +1,59 @@
+meta {
+  name: List users (admin)
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/v1/users?page=1&limit=20&sortBy=createdAt&sortOrder=desc
+  body: none
+  auth: inherit
+}
+
+params:query {
+  page: 1
+  limit: 20
+  sortBy: createdAt
+  sortOrder: desc
+  ~search: 
+  ~accountType: 
+  ~isActive: 
+}
+
+docs {
+  # List users (admin)
+
+  `GET /api/v1/users`. Auth: Bearer access token (collection auth).
+
+  Paginated, sortable, searchable. Deleted accounts are never listed.
+
+  ### Query params
+
+  | Name | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | page | integer | no | min 1; default `1` | Page number, from 1. |
+  | limit | integer | no | min 1; max 100; default `20` | Page size. |
+  | sortBy | string | no | one of `createdAt`, `updatedAt`, `name`, `email`, `lastLoginAt`; default `createdAt` | Sort field (ties broken by id). |
+  | sortOrder | string | no | one of `asc`, `desc`; default `desc` | Sort direction. |
+  | search | string | no | max length 100 | Case-insensitive match on name or email. |
+  | accountType | string | no | one of `user`, `admin` | Only this account type. |
+  | isActive | boolean | no |  | Only active (`true`) or inactive accounts. |
+
+  ### Responses
+
+  - **200**: One page of users, with pagination `meta`.
+    - message: `Users fetched successfully`
+  - **401**: Unauthenticated: No `Authorization` header; Malformed header, bad signature or not an access token; Access token expired: call `/auth/refresh`
+    - `UNAUTHORIZED` `Authentication required`: No `Authorization` header
+    - `TOKEN_INVALID` `Token is invalid`: Malformed header, bad signature or not an access token
+    - `TOKEN_EXPIRED` `Token has expired`: Access token expired: call `/auth/refresh`
+  - **403**: Forbidden: Access token of an unverified account; Account is not an admin
+    - `EMAIL_NOT_VERIFIED` `Verify your email address to continue`: Access token of an unverified account
+    - `FORBIDDEN` `You do not have permission to perform this action`: Account is not an admin
+  - **422**: Validation failed: Bad query values
+    - `VALIDATION_ERROR` `Validation failed`: Bad query values
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

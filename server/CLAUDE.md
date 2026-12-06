@@ -25,6 +25,10 @@ source of truth: any code added — by a human or by Claude — must follow it.
   added, removed or changed (path, method, auth, params, body fields, response shape, a new
   error case or message) gets its `<module>.docs.js` updated in the same task, and a new module
   ships with its `<module>.docs.js` (startup fails without it). The docs are part of "done".
+- **Every API change regenerates the Bruno collection, without being asked (§8.7).** After the
+  `<module>.docs.js` change, run `npm run docs:bruno` and ship the updated `bruno/` files in the
+  same task. Never hand-edit `bruno/`: change the docs (or `scripts/generate-bruno.js`) and
+  regenerate.
 - **Do not write test cases unless explicitly asked.** Don't add test files, test setup or test
   dependencies on your own initiative, even for new features. §12 describes how tests should look
   _when_ they are requested.
@@ -43,7 +47,8 @@ same task without being asked**:
 - If it's a reusable building block (helper, service, middleware, base class, constant), list it
   in **§1** with its import path, so future code reuses it instead of re-implementing it.
 - If it changes an endpoint (new route, field, enum value, status, error case, message), update
-  the module's `<module>.docs.js` (§8.7) and the README API table.
+  the module's `<module>.docs.js` (§8.7), regenerate the Bruno collection
+  (`npm run docs:bruno`) and update the README API table.
 - Tick the matching item in **§13**, or add a new item if it wasn't on the roadmap.
 - **Delete the finished step from `SETUP_REMAINING.md`** in the same commit (keep the other
   numbers unchanged). If a step is added to §13, add it there too.
@@ -101,7 +106,9 @@ and reuse detection, email verification with a 3-day sign-in grace period, passw
 the email service (`MailService`, optional infra "email service") it needs. Optional infra
 "OpenAPI / Swagger docs" done: Swagger UI at `/docs`, the OpenAPI 3.0 document at
 `/docs/openapi.json`, built from a `<module>.docs.js` per module (see **API docs** below and
-§8.7). The remaining steps are in `SETUP_REMAINING.md`.
+§8.7). A **Bruno collection** (`bruno/`, committed) is generated from that same OpenAPI document
+by `npm run docs:bruno` (see **API docs** → Bruno below). The remaining steps are in
+`SETUP_REMAINING.md`.
 
 **Installed dependencies** (runtime / dev):
 
@@ -324,7 +331,8 @@ calls `start()` at module load, so never import it from other code.
   through constructors) and exports frozen `rootModules` (mounted by `App#registerRoutes` at
   their `path` from `/`) and `apiModules` (mounted at their `path` on one router under
   `config.app.apiPrefix`). Add a new module there, never in `App`, and add it to
-  `documentedRootModules` / `documentedApiModules` so the docs include it. Unknown paths under
+  `documentedRootModules` / `documentedApiModules` (both exported, frozen; the Bruno generator
+  reads them) so the docs include it. Unknown paths under
   the prefix still get the standard 404.
 - Every module except `docs` sets `this.docs` to its `<module>.docs.js` default export
   (`{ tag, paths, schemas? }`, §8.7).
@@ -344,6 +352,23 @@ calls `start()` at module load, so never import it from other code.
   - `info.description` (`DOCS_DESCRIPTION`) explains auth, bodies, envelope, lists, rate limits
     and the request id. `servers: [{ url: '/' }]`, so "Try it out" calls the serving host. Not
     rate limited (outside the API prefix); helmet's default CSP works with it.
+- **Bruno collection** (`bruno/`, generated, committed; `scripts/generate-bruno.js`, run with
+  `npm run docs:bruno`): builds the OpenAPI document with `DocsService` from
+  `documentedRootModules` / `documentedApiModules` (the same one `/docs` serves, so it works
+  even with `API_DOCS_ENABLED=false`) and converts it to `.bru` files. No new dependency. Output:
+  `bruno.json`, `collection.bru` (Bearer auth `{{accessToken}}` inherited by every lock route,
+  a post-response script that stores `data.tokens.accessToken`/`refreshToken` as runtime
+  variables, the API description as docs), `environments/Local.bru` (`baseUrl`
+  `http://localhost:3000`, fixed so the output doesn't depend on `.env`), one folder per tag
+  (`folder.bru` with the tag description) and one request per operation, named after its
+  `summary` (unique per tag, else the script throws), in docs order. Requests: JSON body = the
+  docs' JSON example, with `refreshToken`/`accessToken` fields replaced by `{{…}}`; query params
+  with a default are enabled, the others disabled; path params use the schema `example`; public
+  routes `auth: none`. Each request's Docs tab holds its auth, params and body field tables
+  (type, required, rules) and every response status with its message / error examples. A run
+  deletes everything in `bruno/` except `environments/` (only `Local.bru` is rewritten, other
+  environments are kept) and `.env` (git-ignored, Bruno secrets). Output is deterministic, so
+  an unchanged API gives no diff. `bruno/` is in `.prettierignore` and `.dockerignore`.
 - `health` (root, `HEALTH_PATH` = `/health`): no repository; `HealthService` takes `{ database }`
   (defaults to the shared instance in `HealthModule`, override it in tests).
   - `GET /health`: liveness, 200 `data: { status: 'ok', uptime, timestamp }`. Checks no
@@ -545,7 +570,8 @@ watches `src/` and `.env`, restarts with SIGTERM so the graceful shutdown runs),
 (`prisma migrate dev --create-only`), `db:migrate:deploy` (`prisma migrate deploy`), `db:reset`
 (`prisma migrate reset`), `db:seed` (`prisma db seed` → `node prisma/seed.js`, set in
 `prisma.config.js` `migrations.seed`), `db:studio` (`prisma studio`), `postinstall` (`prisma generate`),
-`test` (`vitest run`), `test:watch` (`vitest`), `test:coverage` (`vitest run --coverage`).
+`test` (`vitest run`), `test:watch` (`vitest`), `test:coverage` (`vitest run --coverage`),
+`docs:bruno` (`node scripts/generate-bruno.js`).
 Prisma 7's `migrate dev` and `migrate reset` no longer run `generate` or the seed for you: run
 `db:generate` yourself after them.
 
@@ -621,6 +647,11 @@ Both are committed so every developer gets the same setup.
   from the same constants the joi schemas use, so those can't drift. `swagger-ui-dist` depends on
   `@scarf/scarf` (install telemetry); its postinstall script is blocked by npm's install-script
   policy, so it never runs.
+- Bruno collection: **generated** from the OpenAPI document (`scripts/generate-bruno.js`), not
+  hand-written and not imported through the Bruno app or `@usebruno/cli`. One source of truth
+  (`<module>.docs.js`), no new dependency, and the generator adds what an import can't: the
+  token-capturing collection script, `{{refreshToken}}` in bodies and per-request docs with
+  every error case. It replaced a git-ignored, hand-written Postman export.
 - App order: `#registerLogging` runs **first**, before security and parsers (§8.6). Express skips
   normal middleware once a parser has called `next(err)`, so with logging after the parsers a
   malformed or oversized body would get no request id and no log line.
@@ -654,7 +685,7 @@ Install each library only when its roadmap item is implemented.
 | Perf           | `compression`                                                                                            |                                                                                                                                                                                                                                                                                                                                                                                            |
 | Auth           | `jsonwebtoken`, `bcryptjs`                                                                               | `bcryptjs` (pure JS) because npm install-script policy blocks native `bcrypt`.                                                                                                                                                                                                                                                                                                             |
 | Email          | Resend HTTP API via built-in `fetch` (no library)                                                        | Behind `MailService` + a provider class per service (`common/services/mailProviders/`), chosen by `MAIL_PROVIDER`; `log` provider for dev/tests. Adding another provider (SES, Postmark, SMTP…) is one class.                                                                                                                                                                              |
-| API docs       | `swagger-ui-express` (OpenAPI 3.0, hand-written per module)                                              | Swagger UI at `/docs`, document at `/docs/openapi.json` (§8.7). No spec generator: each module writes `<module>.docs.js` with the `common/docs` builders.                                                                                                                                                                                                                                  |
+| API docs       | `swagger-ui-express` (OpenAPI 3.0, hand-written per module)                                              | Swagger UI at `/docs`, document at `/docs/openapi.json` (§8.7). No spec generator: each module writes `<module>.docs.js` with the `common/docs` builders. The Bruno collection in `bruno/` is generated from the same document (`npm run docs:bruno`).                                                                                                                                     |
 | Testing        | `vitest`, `supertest`                                                                                    | Vitest supports ESM natively.                                                                                                                                                                                                                                                                                                                                                              |
 | Lint/format    | `eslint` (flat config), `@eslint/js`, `eslint-plugin-n`, `globals`, `eslint-config-prettier`, `prettier` |                                                                                                                                                                                                                                                                                                                                                                                            |
 | Git hooks      | `husky`, `lint-staged`                                                                                   |                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -696,6 +727,9 @@ server/
 │   ├── migrations/               # generated by Prisma Migrate: YYYYMMDDHHmmss_verb_object/migration.sql
 │   └── seed.js                   # dev/test only, idempotent
 ├── prisma.config.js              # Prisma CLI config; builds the DB URL from src/config (JS, never .ts)
+├── scripts/
+│   └── generate-bruno.js         # OpenAPI docs → Bruno collection (`npm run docs:bruno`)
+├── bruno/                        # generated Bruno collection (committed, never hand-edited)
 ├── .env.example                  # every env var, with safe placeholder values
 ├── CLAUDE.md, README.md
 └── tooling: package.json, jsconfig.json, eslint.config.js, .prettierrc.json, vitest.config.js, nodemon.json,
@@ -1065,6 +1099,15 @@ dataSchema, data, meta? })` with the real `message` constant, a `dataSchema` (re
 After a change, start the app and open `/docs` (or fetch `/docs/openapi.json`) to check the
 route renders, then mention the docs update in the reply. Also update the README API table.
 
+**Then regenerate the Bruno collection, without being asked:** `npm run docs:bruno`, and ship the
+changed `bruno/` files in the same task (a new route appears as a new `.bru` file, a removed one
+disappears). The collection is built from the OpenAPI document only, so it is correct exactly
+when the `<module>.docs.js` is: never edit `bruno/` by hand. Things the docs feed into Bruno:
+`summary` (request name and file name, unique per tag), the JSON `example` of `requestBody()`
+(the request body), param `default` (enabled query param) / `example` (path param value). If a
+route needs something the generator doesn't produce (e.g. another variable captured from a
+response), extend `scripts/generate-bruno.js` and update the Bruno entry in §1.
+
 ---
 
 ## 9. Database standards (PostgreSQL + Prisma)
@@ -1175,6 +1218,7 @@ start, dev, lint, lint:fix, format, format:check, test, test:watch, test:coverag
 db:generate (prisma generate), db:migrate (prisma migrate dev),
 db:migrate:create (prisma migrate dev --create-only), db:migrate:deploy (prisma migrate deploy),
 db:reset (prisma migrate reset), db:seed (prisma db seed), db:studio (prisma studio),
+docs:bruno (node scripts/generate-bruno.js — regenerate bruno/ from the OpenAPI docs),
 postinstall (prisma generate), prepare (cd .. && husky server/.husky || true — the git root is
 the parent folder, so hooks live in server/.husky; `|| true` keeps installs without husky/git working)
 ```
@@ -1226,7 +1270,7 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
 - [x] **17. README**: quick start, scripts table, API table, link to this file.
 
 Later / optional infra (add when needed): ~~OpenAPI/Swagger docs~~ (done: `/docs`, see §1 and
-§8.7), request timeout middleware,
+§8.7), ~~Bruno collection~~ (done: generated from the docs, `npm run docs:bruno`), request timeout middleware,
 caching (Redis) as `common/services/cache.service.js`, background jobs/queue, ~~email service~~
 (done: `MailService`, see §1), file storage service, metrics (`/metrics`, Prometheus), tracing (OpenTelemetry).
 

@@ -1,0 +1,34 @@
+meta {
+  name: Get own profile
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/users/me
+  body: none
+  auth: inherit
+}
+
+docs {
+  # Get own profile
+
+  `GET /api/v1/users/me`. Auth: Bearer access token (collection auth).
+
+  Works for **any** signed-in account, also an unverified one during its grace period (the only route that does), so the client can show the verification countdown.
+
+  ### Responses
+
+  - **200**: Own profile with its email verification status.
+    - message: `Profile fetched successfully`
+  - **401**: Unauthenticated: No `Authorization` header; Malformed header, bad signature or not an access token; Access token expired: call `/auth/refresh`
+    - `UNAUTHORIZED` `Authentication required`: No `Authorization` header
+    - `TOKEN_INVALID` `Token is invalid`: Malformed header, bad signature or not an access token
+    - `TOKEN_EXPIRED` `Token has expired`: Access token expired: call `/auth/refresh`
+  - **404**: Not found: Own account was deleted while the access token is still valid
+    - `NOT_FOUND` `User not found`: Own account was deleted while the access token is still valid
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

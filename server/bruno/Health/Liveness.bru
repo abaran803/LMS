@@ -1,0 +1,24 @@
+meta {
+  name: Liveness
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/health
+  body: none
+  auth: none
+}
+
+docs {
+  # Liveness
+
+  `GET /health`. Auth: none.
+
+  Answers while the process is up. Checks no dependency.
+
+  ### Responses
+
+  - **200**: The process is alive.
+    - message: `Service is alive`
+}

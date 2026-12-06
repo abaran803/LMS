@@ -91,6 +91,7 @@ Variables already set in the shell win over `.env`.
 | `npm run db:reset`          | Drop the database and re-apply every migration (dev only) |
 | `npm run db:seed`           | Create the dev admin (idempotent, refuses in production)  |
 | `npm run db:studio`         | Open Prisma Studio                                        |
+| `npm run docs:bruno`        | Regenerate the Bruno collection in `bruno/` from the docs |
 
 Prisma 7's `migrate dev` and `migrate reset` don't regenerate the client: run
 `npm run db:generate` after them.
@@ -105,6 +106,13 @@ Infrastructure endpoints are mounted at the root. Domain endpoints go under `API
 protected routes. Each route lists its fields (with dropdowns for fixed values) and an example
 for every success and error case. The docs are on by default except in production
 (`API_DOCS_ENABLED`).
+
+**Bruno collection:** open the `bruno/` folder in [Bruno](https://www.usebruno.com/) and pick
+the **Local** environment. Run **Auth / Register** or **Auth / Log in** first: the tokens are
+kept as runtime variables and sent by every protected request (and by refresh/logout). Every
+request's **Docs** tab lists its fields, rules and responses. The collection is generated from
+the same OpenAPI docs as `/docs` (`npm run docs:bruno`), so don't edit it by hand; add your own
+environments next to `Local.bru` (they are kept) and secrets in `bruno/.env` (git-ignored).
 
 | Method   | Path                               | Access                        | Description                                                                        |
 | -------- | ---------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------- |
@@ -182,6 +190,8 @@ src/
 ├── common/        # shared base classes, constants, docs builders, helpers, middlewares, utils
 └── modules/       # one folder per domain (incl. its <module>.docs.js) + the registry (index.js)
 prisma/            # schema.prisma and migrations
+scripts/           # dev scripts (generate-bruno.js)
+bruno/             # Bruno collection, generated from the OpenAPI docs
 tests/             # unit/ and integration/ (Vitest + Supertest)
 ```
 
