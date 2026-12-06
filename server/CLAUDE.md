@@ -50,8 +50,10 @@ same task without being asked**:
   the module's `<module>.docs.js` (§8.7), regenerate the Bruno collection
   (`npm run docs:bruno`) and update the README API table.
 - Tick the matching item in **§13**, or add a new item if it wasn't on the roadmap.
-- **Delete the finished step from `SETUP_REMAINING.md`** in the same commit (keep the other
-  numbers unchanged). If a step is added to §13, add it there too.
+- **Delete the finished part from `SETUP_REMAINING.md`** in the same commit, and the whole
+  module once all its parts are done (domain modules are lettered A, B, …, their parts numbered
+  from 1; an optional infra step keeps its number). Don't re-letter or renumber what's left. If a
+  step is added to §13, add it there too.
 - If the developer's code establishes a new pattern that differs from what's written here, adopt
   the developer's pattern as the standard and rewrite the affected section. Mention the change in
   the reply.
@@ -1330,13 +1332,15 @@ emailVerified }`) and
   default, `authenticateAllowUnverified` is the opt-out. Reset revokes every session. Emails go
   through `MailService`.
 
-### 14.3 LMS domain modules (expected)
+### 14.3 Library domain modules (expected)
 
-`course`, `courseSection`/`lesson`, `enrollment`, `progress`, `assessment`/`quiz`,
-`submission`, `certificate`, `category`, `review`, `payment` (if needed). Each follows §5, with
-ownership and role checks in the **service** (e.g. only the course's instructor or an admin may
-edit it). Instructor-specific permissions would need a new `AccountType` value (or a separate
-role/permission model); raise it before building course authoring.
+LMS here is a library management system. The modules, their parts and the library rules (loan
+length, renewals, borrow limit, fines, reservations) are listed in `SETUP_REMAINING.md`: `book`,
+`borrow`, `reservation`, borrowing history and fines, and `payment` (coming soon). Each module
+gets its own branch (`feat/<module>-module`) and one commit per part. Each follows §5, with
+ownership and role checks in the **service** (e.g. book management is admin only). Admin user
+management is already covered by the `user` module. Schemas come from the developer before each
+module is built.
 
 ---
 

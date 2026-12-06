@@ -1,12 +1,16 @@
 # Remaining work
 
-Everything still to build for the LMS server, in the order to do it. Each step is one commit.
-The standards for each step are in [CLAUDE.md](CLAUDE.md) (§14 for domain modules, end of §13
-for optional infra).
+Everything still to build for the LMS server, in the order to do it. The standards are in
+[CLAUDE.md](CLAUDE.md) (§14 for domain modules, end of §13 for optional infra).
 
-**When a step is finished, delete it from this file in the same commit.** Don't renumber the
-others. A new step gets the next free number (24, 25, …) and goes in the section where it
-belongs.
+**Domain modules** are lettered (A, B, …). Each module gets its own branch
+(`feat/<module>-module`), and each numbered part inside it is one commit. Part numbers start at 1
+in every module.
+
+**When a part is finished, delete it from this file in the same commit**, and delete the module
+once all its parts are gone. Don't re-letter or renumber what's left. A new module takes the next
+free letter; a new part takes the next free number in its module. Optional infra steps keep
+their own numbers (a new one gets 24, 25, …).
 
 Setup (CLAUDE.md §13) is complete. The `user` module and the `auth` module (register, login,
 refresh with rotation, logout, change password, email verification with a 3-day grace period,
@@ -14,24 +18,52 @@ password reset) are done, together with the email service (`MailService`, Resend
 
 ## Domain modules (CLAUDE.md §14)
 
-### Access model
+LMS here means a library management system. Each module follows §5, with ownership and role
+checks in the service. The developer provides the schemas before each module is built.
 
-- **5. Decide how instructors are represented** before course authoring (§14.3): add
-  `instructor` to `AccountType`, or a separate role/permission model. A decision for the
-  developer, then a migration plus updates to `ACCOUNT_TYPES` and CLAUDE.md.
+Admin user management (list users, update user details, delete a user, all admin only) is
+already done in the `user` module (`GET /users`, `PATCH /users/:id`, `DELETE /users/:id`).
 
-### LMS (§14.3, each follows §5; ownership and role checks in the service)
+### Library rules
 
-- **6. `category`**: course categories (admin-managed).
-- **7. `course`**: courses with an owner/instructor, publish status, category.
-- **8. `courseSection` / `lesson`**: course content, nested under `/courses/:courseId`.
-- **9. `enrollment`**: a user joins a course.
-- **10. `progress`**: lesson completion per enrolled user.
-- **11. `assessment` / `quiz`**: quizzes attached to courses or lessons.
-- **12. `submission`**: quiz/assignment attempts and grading.
-- **13. `certificate`**: issued on course completion.
-- **14. `review`**: course ratings and reviews by enrolled users.
-- **15. `payment`** _(only if paid courses are needed)_.
+- Each book is a single copy. A book only tracks whether it is available.
+- A user can hold at most **3 books** at a time, and they must be 3 different books.
+- A loan lasts **15 days**. It can be renewed **up to 3 times**, 15 more days each time.
+- A book kept past its due date costs a fine of **Rs 20 per day**.
+- A user with unpaid fines can't borrow a new book until they've paid all of them.
+- A borrowed book (renewed or not) can't be borrowed by anyone else until it's returned.
+- Reserving a book sets it aside for that user only, so nobody else can borrow it. A reservation
+  expires if the user doesn't collect the book within **30 days**.
+
+### A. `book`: book management
+
+1. Add a book (admin only).
+2. List books.
+3. Get a book by id.
+4. Update a book by id (admin only).
+5. Delete a book by id (admin only).
+
+### B. `borrow`: borrowing and returning
+
+1. Borrow a book.
+2. Return a borrowed book.
+3. Renew a borrowed book.
+
+### C. `reservation`: reservation management
+
+1. Reserve a book.
+2. Cancel a reservation.
+
+### D. History and fines
+
+1. Get the borrowing history.
+2. Get fines.
+3. Pay fines. Needs module E, so it waits until payment exists; until then fines can only be
+   viewed.
+
+### E. `payment`
+
+Coming soon. Details to be decided.
 
 ## Optional infra (end of CLAUDE.md §13, add when a step needs it)
 
@@ -42,6 +74,6 @@ password reset) are done, together with the email service (`MailService`, Resend
   `refresh_tokens`, and used or expired rows from `account_tokens`, which nothing deletes yet.
   Then move the auth emails (`AuthService#emailAccountTokenInBackground`, now an un-awaited
   promise in the request process) onto the queue, so they survive a restart and get retries.
-- **21. File storage service** (`StorageService`), e.g. for course media and certificates.
+- **21. File storage service** (`StorageService`), e.g. for book cover images.
 - **22. Metrics** (`/metrics`, Prometheus).
 - **23. Tracing** (OpenTelemetry).
