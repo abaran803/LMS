@@ -2,5 +2,6 @@ node_modules/
 coverage/
 package-lock.json
 src/generated/
+bruno/
 prisma/generated/
 prisma/migrations/

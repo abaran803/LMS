@@ -17,6 +17,8 @@ coverage/
 .vscode/
 .idea/
 tests/
+bruno/
+scripts/
 *.md
 .editorconfig
 .prettierrc.json

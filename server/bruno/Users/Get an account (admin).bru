@@ -1,0 +1,47 @@
+meta {
+  name: Get an account (admin)
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/v1/users/:id
+  body: none
+  auth: inherit
+}
+
+params:path {
+  id: 9b2f6c1e-4a7d-4e2b-8f3a-1c5d7e9a0b24
+}
+
+docs {
+  # Get an account (admin)
+
+  `GET /api/v1/users/{id}`. Auth: Bearer access token (collection auth).
+
+  ### Path params
+
+  | Name | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | id | string | yes | format uuid | User id. |
+
+  ### Responses
+
+  - **200**: The account.
+    - message: `User fetched successfully`
+  - **401**: Unauthenticated: No `Authorization` header; Malformed header, bad signature or not an access token; Access token expired: call `/auth/refresh`
+    - `UNAUTHORIZED` `Authentication required`: No `Authorization` header
+    - `TOKEN_INVALID` `Token is invalid`: Malformed header, bad signature or not an access token
+    - `TOKEN_EXPIRED` `Token has expired`: Access token expired: call `/auth/refresh`
+  - **403**: Forbidden: Access token of an unverified account; Account is not an admin
+    - `EMAIL_NOT_VERIFIED` `Verify your email address to continue`: Access token of an unverified account
+    - `FORBIDDEN` `You do not have permission to perform this action`: Account is not an admin
+  - **404**: Not found: No such user, or it was deleted
+    - `NOT_FOUND` `User not found`: No such user, or it was deleted
+  - **422**: Validation failed: `id` is not a UUID
+    - `VALIDATION_ERROR` `Validation failed`: `id` is not a UUID
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

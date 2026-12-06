@@ -1,0 +1,58 @@
+auth {
+  mode: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+script:post-response {
+  // Generated: keeps the latest tokens from register, login and refresh.
+  const tokens = res.getBody()?.data?.tokens;
+  if (tokens?.accessToken) {
+    bru.setVar('accessToken', tokens.accessToken);
+    bru.setVar('refreshToken', tokens.refreshToken);
+  }
+}
+
+docs {
+  # LMS API 1.0.0
+
+  > Generated from the OpenAPI docs by `npm run docs:bruno`. Do not edit by hand.
+
+  Select the **Local** environment, then run **Auth / Register** or **Auth / Log in**:
+  the tokens are stored as runtime variables and sent by every Bearer request.
+
+  REST API of the LMS server.
+
+  **Authentication.** Routes with a lock need `Authorization: Bearer <access token>`. Get a token
+  from `POST /auth/login` (or `/auth/register`), click **Authorize** at the top and paste
+  `data.tokens.accessToken` (the token only, without `Bearer`). It expires after 15 minutes by
+  default (401 `TOKEN_EXPIRED`): call `POST /auth/refresh` with the refresh token, which works
+  **once** (use the new one from each response). An unverified account's token only works on
+  `GET /users/me` (403 `EMAIL_NOT_VERIFIED` elsewhere). Admin routes need an
+  `admin` account (`npm run db:seed` creates one in development).
+
+  **Request bodies.** JSON or form fields (`application/x-www-form-urlencoded`). "Try it out"
+  shows the form by default, with a dropdown for every field that has fixed values; pick
+  `application/json` in the content type list to send JSON (needed to send `null`). Unknown
+  fields are dropped.
+
+  **Responses.** Every response has the same envelope:
+
+  - success: `{ "success": true, "message": "…", "data": …, "meta"?: { pagination } }`
+  - error: `{ "success": false, "error": { "code", "message", "details"? }, "requestId" }`
+
+  Branch on `error.code`, never on `message`. Validation errors (422 `VALIDATION_ERROR`) list
+  every problem in `error.details[]` as `{ location, field, message }`. Each response's examples
+  dropdown shows every case for that status.
+
+  **Lists** take `page` (from 1) and `limit` (default 20, max
+  100) and return `meta`.
+
+  **Rate limits.** Every `/api` route shares a per-IP limit (`RATE_LIMIT_MAX` per
+  `RATE_LIMIT_WINDOW_MS`, default 300 per 15 minutes); credential routes also have 10 per 15
+  minutes. Over the limit: 429 `RATE_LIMITED` with `RateLimit` headers.
+
+  **Request id.** Every response carries `X-Request-Id` (yours, if you send a valid one).
+}

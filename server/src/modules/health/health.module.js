@@ -2,6 +2,7 @@ import { HEALTH_PATH } from '#common/constants/index.js';
 import sharedDatabase from '#database/index.js';
 
 import HealthController from './health.controller.js';
+import healthDocs from './health.docs.js';
 import createHealthRouter from './health.routes.js';
 import HealthService from './health.service.js';
 
@@ -14,5 +15,6 @@ export default class HealthModule {
     this.service = new HealthService({ database });
     this.controller = new HealthController({ healthService: this.service });
     this.router = createHealthRouter(this.controller);
+    this.docs = healthDocs;
   }
 }

@@ -35,7 +35,6 @@ password reset) are done, together with the email service (`MailService`, Resend
 
 ## Optional infra (end of CLAUDE.md §13, add when a step needs it)
 
-- **16. OpenAPI / Swagger docs.**
 - **17. Request timeout middleware.**
 - **18. Redis cache** as `common/services/cache.service.js`. Also the shared store for the rate
   limiters before running more than one instance.

@@ -1,0 +1,48 @@
+meta {
+  name: Log out
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/logout
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "refreshToken": "{{refreshToken}}"
+  }
+}
+
+docs {
+  # Log out
+
+  `POST /api/v1/auth/logout`. Auth: none.
+
+  Revokes the session of the given refresh token. No access token needed (works after it expired). Idempotent for an unknown or already revoked token.
+
+  ### Body (JSON)
+
+  | Field | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | refreshToken | string | yes | max length 2048 | The `tokens.refreshToken` from login, register or the last refresh. |
+
+  ### Responses
+
+  - **204**: Logged out. No body.
+  - **400**: Bad request: Body is not valid JSON
+    - `BAD_REQUEST` `Malformed JSON body`: Body is not valid JSON
+  - **401**: Unauthenticated: Not a valid refresh token (bad signature, wrong type); Refresh token expired: log in again
+    - `TOKEN_INVALID` `Token is invalid`: Not a valid refresh token (bad signature, wrong type)
+    - `TOKEN_EXPIRED` `Token has expired`: Refresh token expired: log in again
+  - **413**: Payload too large: Body over 1mb
+    - `PAYLOAD_TOO_LARGE` `Request body is too large`: Body over 1mb
+  - **422**: Validation failed: `refreshToken` missing
+    - `VALIDATION_ERROR` `Validation failed`: `refreshToken` missing
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

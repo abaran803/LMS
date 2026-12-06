@@ -46,29 +46,30 @@ Every variable is listed with a safe placeholder in [.env.example](.env.example)
 at startup by `src/config/index.js`; the process exits with a readable error when one is invalid.
 Variables already set in the shell win over `.env`.
 
-| Variable                 | Default                      | Description                                             |
-| ------------------------ | ---------------------------- | ------------------------------------------------------- |
-| `NODE_ENV`               | `development`                | `development`, `production` or `test`                   |
-| `PORT`                   | `3000`                       | HTTP port                                               |
-| `API_PREFIX`             | `/api/v1`                    | Prefix for versioned API routes                         |
-| `LOG_LEVEL`              | `info`                       | pino level, or `silent`                                 |
-| `CORS_ORIGINS`           | _(empty)_                    | Comma-separated allowed origins; empty turns CORS off   |
-| `DATABASE_URL`           | _(required)_                 | PostgreSQL connection string                            |
-| `DB_POOL_MAX`            | `10`                         | Max connections in the pool (1-100)                     |
-| `DB_SSL`                 | `false`                      | `true` for TLS with certificate verification            |
-| `RATE_LIMIT_WINDOW_MS`   | `900000`                     | Global API rate-limit window in ms (15 min)             |
-| `RATE_LIMIT_MAX`         | `300`                        | Requests per window per client IP                       |
-| `JWT_ACCESS_SECRET`      | _(required)_                 | Access token secret, 32+ chars                          |
-| `JWT_REFRESH_SECRET`     | _(required)_                 | Refresh token secret, 32+ chars, differs from access    |
-| `JWT_ACCESS_EXPIRES_IN`  | `900`                        | Access token lifetime in seconds                        |
-| `JWT_REFRESH_EXPIRES_IN` | `604800`                     | Refresh token lifetime in seconds                       |
-| `BCRYPT_SALT_ROUNDS`     | `12`                         | bcrypt cost (4-15)                                      |
-| `CLIENT_URL`             | `http://localhost:5173`      | Web client base URL, used for the links in emails       |
-| `MAIL_PROVIDER`          | `log`                        | `log` (write emails to the log, don't send) or `resend` |
-| `MAIL_FROM`              | `LMS <no-reply@example.com>` | Sender; its domain must be verified with the provider   |
-| `RESEND_API_KEY`         | _(none)_                     | Resend API key; required when `MAIL_PROVIDER=resend`    |
-| `SEED_ADMIN_EMAIL`       | `admin@example.com`          | Dev admin created by `npm run db:seed`                  |
-| `SEED_ADMIN_PASSWORD`    | _(none)_                     | Dev admin password; the seed refuses to run without it  |
+| Variable                 | Default                        | Description                                             |
+| ------------------------ | ------------------------------ | ------------------------------------------------------- |
+| `NODE_ENV`               | `development`                  | `development`, `production` or `test`                   |
+| `PORT`                   | `3000`                         | HTTP port                                               |
+| `API_PREFIX`             | `/api/v1`                      | Prefix for versioned API routes                         |
+| `LOG_LEVEL`              | `info`                         | pino level, or `silent`                                 |
+| `CORS_ORIGINS`           | _(empty)_                      | Comma-separated allowed origins; empty turns CORS off   |
+| `API_DOCS_ENABLED`       | `true` (`false` in production) | Serve Swagger UI at `/docs`                             |
+| `DATABASE_URL`           | _(required)_                   | PostgreSQL connection string                            |
+| `DB_POOL_MAX`            | `10`                           | Max connections in the pool (1-100)                     |
+| `DB_SSL`                 | `false`                        | `true` for TLS with certificate verification            |
+| `RATE_LIMIT_WINDOW_MS`   | `900000`                       | Global API rate-limit window in ms (15 min)             |
+| `RATE_LIMIT_MAX`         | `300`                          | Requests per window per client IP                       |
+| `JWT_ACCESS_SECRET`      | _(required)_                   | Access token secret, 32+ chars                          |
+| `JWT_REFRESH_SECRET`     | _(required)_                   | Refresh token secret, 32+ chars, differs from access    |
+| `JWT_ACCESS_EXPIRES_IN`  | `900`                          | Access token lifetime in seconds                        |
+| `JWT_REFRESH_EXPIRES_IN` | `604800`                       | Refresh token lifetime in seconds                       |
+| `BCRYPT_SALT_ROUNDS`     | `12`                           | bcrypt cost (4-15)                                      |
+| `CLIENT_URL`             | `http://localhost:5173`        | Web client base URL, used for the links in emails       |
+| `MAIL_PROVIDER`          | `log`                          | `log` (write emails to the log, don't send) or `resend` |
+| `MAIL_FROM`              | `LMS <no-reply@example.com>`   | Sender; its domain must be verified with the provider   |
+| `RESEND_API_KEY`         | _(none)_                       | Resend API key; required when `MAIL_PROVIDER=resend`    |
+| `SEED_ADMIN_EMAIL`       | `admin@example.com`            | Dev admin created by `npm run db:seed`                  |
+| `SEED_ADMIN_PASSWORD`    | _(none)_                       | Dev admin password; the seed refuses to run without it  |
 
 ## Scripts
 
@@ -90,6 +91,7 @@ Variables already set in the shell win over `.env`.
 | `npm run db:reset`          | Drop the database and re-apply every migration (dev only) |
 | `npm run db:seed`           | Create the dev admin (idempotent, refuses in production)  |
 | `npm run db:studio`         | Open Prisma Studio                                        |
+| `npm run docs:bruno`        | Regenerate the Bruno collection in `bruno/` from the docs |
 
 Prisma 7's `migrate dev` and `migrate reset` don't regenerate the client: run
 `npm run db:generate` after them.
@@ -99,10 +101,25 @@ Prisma 7's `migrate dev` and `migrate reset` don't regenerate the client: run
 Infrastructure endpoints are mounted at the root. Domain endpoints go under `API_PREFIX`
 (`/api/v1`) and are rate limited per client IP.
 
+**Interactive docs:** with the server running, open <http://localhost:3000/docs>. Log in with
+`POST /api/v1/auth/login`, click **Authorize** and paste `data.tokens.accessToken` to call the
+protected routes. Each route lists its fields (with dropdowns for fixed values) and an example
+for every success and error case. The docs are on by default except in production
+(`API_DOCS_ENABLED`).
+
+**Bruno collection:** open the `bruno/` folder in [Bruno](https://www.usebruno.com/) and pick
+the **Local** environment. Run **Auth / Register** or **Auth / Log in** first: the tokens are
+kept as runtime variables and sent by every protected request (and by refresh/logout). Every
+request's **Docs** tab lists its fields, rules and responses. The collection is generated from
+the same OpenAPI docs as `/docs` (`npm run docs:bruno`), so don't edit it by hand; add your own
+environments next to `Local.bru` (they are kept) and secrets in `bruno/.env` (git-ignored).
+
 | Method   | Path                               | Access                        | Description                                                                        |
 | -------- | ---------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------- |
 | `GET`    | `/health`                          | Public                        | Liveness: 200 while the process is up. Checks no dependency                        |
 | `GET`    | `/health/ready`                    | Public                        | Readiness: 200 when the database answers, 503 when it's down                       |
+| `GET`    | `/docs`                            | Public (if enabled)           | Swagger UI: every route, its fields and all its responses, with "Try it out"       |
+| `GET`    | `/docs/openapi.json`               | Public (if enabled)           | The OpenAPI 3.0 document (import into Postman, Bruno or a client generator)        |
 | `POST`   | `/api/v1/auth/register`            | Public                        | Create a `user` account (201), returns the user and tokens                         |
 | `POST`   | `/api/v1/auth/login`               | Public                        | Sign in with email and password, returns the user and tokens                       |
 | `POST`   | `/api/v1/auth/refresh`             | Public                        | Exchange a refresh token for a new pair (the old refresh token stops working)      |
@@ -170,9 +187,11 @@ src/
 ├── app.js         # builds the express app (no side effects; used by tests)
 ├── config/        # the only place that reads process.env
 ├── database/      # Prisma client singleton
-├── common/        # shared base classes, constants, helpers, middlewares, utils
-└── modules/       # one folder per domain + the module registry (index.js)
+├── common/        # shared base classes, constants, docs builders, helpers, middlewares, utils
+└── modules/       # one folder per domain (incl. its <module>.docs.js) + the registry (index.js)
 prisma/            # schema.prisma and migrations
+scripts/           # dev scripts (generate-bruno.js)
+bruno/             # Bruno collection, generated from the OpenAPI docs
 tests/             # unit/ and integration/ (Vitest + Supertest)
 ```
 
