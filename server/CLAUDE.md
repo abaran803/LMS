@@ -105,7 +105,8 @@ modules (§14): `user` done, together with the shared auth building blocks it ne
 `HashService`, `authenticate`/`authorize`, JWT + bcrypt env vars) and the dev-admin seed. `auth`
 module done (register/login/refresh/logout/change password, stored refresh tokens with rotation
 and reuse detection, email verification with a 3-day sign-in grace period, password reset), with
-the email service (`MailService`, optional infra "email service") it needs. Optional infra
+the email service (`MailService`, optional infra "email service") it needs. `book` module
+(SETUP_REMAINING module A) in progress: part 1 (`POST /books`, add a book) done. Optional infra
 "OpenAPI / Swagger docs" done: Swagger UI at `/docs`, the OpenAPI 3.0 document at
 `/docs/openapi.json`, built from a `<module>.docs.js` per module (see **API docs** below and
 §8.7). A **Bruno collection** (`bruno/`, committed) is generated from that same OpenAPI document
@@ -464,6 +465,21 @@ database?, clientUrl? })`. `AuthService` uses `userModule.service` (to create ac
     `AUTH_MODULE_MESSAGES` (the shared token messages stay in `common/constants`
     `AUTH_MESSAGES`).
   - Docs in `auth.docs.js` (schemas `AuthTokens`, `AuthSession`).
+- `book` (api, `/books`): `BookModule()`, no dependencies; exposes `service` and `repository`
+  for the borrow and reservation modules. Every route runs `authenticate`; catalogue writes are
+  admin only via `authorize(ADMIN)` in the routes (as in `user`).
+  - `POST /books` (201, admin): body `title`, `author` (required), `isbn`, `publisher`,
+    `publishedYear`, `genre`, `description` (optional; `null` leaves one empty, empty strings are
+    rejected). `isAvailable` is not accepted: a new book is always available, and only the
+    borrow/reservation flows will change it. `isbn` has hyphens and spaces stripped and is
+    uppercased before matching `ISBN_PATTERN` (ISBN-10 or ISBN-13); `publishedYear` is an integer
+    from `PUBLISHED_YEAR_MIN` (1000) up to the current UTC year (checked per request). 409
+    `CONFLICT` (`BOOK_MESSAGES.ISBN_TAKEN`) when a non-deleted book has the ISBN (a race hits
+    the partial unique index → P2002 → 409).
+  - `BookService`: `create`. `BookRepository`: `isbnExists(isbn)` (ISBN already normalized).
+  - Constants in `book.constants.js`: `BOOK_MODEL`, `BOOK_PATH`, `BOOK_PUBLIC_SELECT`,
+    `BOOK_LIMITS`, `ISBN_PATTERN` (mirrors the DB CHECK), `ISBN_SEPARATORS`, `BOOK_MESSAGES`.
+  - Docs in `book.docs.js` (schema `Book`).
 - `user` (api, `/users`): `UserModule({ hashService? })` exposes `service` and `repository` for
   other modules (used by `AuthModule`). Every route runs `authenticate` except `GET /users/me`,
   which runs `authenticateAllowUnverified` (registered before `router.use(authenticate)`).
@@ -594,11 +610,19 @@ verified) through
   `users_phone_pair_check` (`country_code` and `phone_number` both null or both set).
 - `RefreshToken` → `refresh_tokens` and `AccountToken` → `account_tokens` (see **Modules** →
   `auth`).
+- `Book` → `books`: `id`, `title`, `author`, `isbn`, `publisher`, `publishedYear` (SMALLINT),
+  `genre`, `description`, `isAvailable` (default true; one copy per book), timestamps,
+  `deletedAt`. Indexes on `title` and `author`. Hand-written SQL: partial unique index
+  `books_isbn_active_key` on `isbn` WHERE `deleted_at IS NULL`, CHECK `books_isbn_format_check`
+  (`isbn ~ '^([0-9]{9}[0-9X]|[0-9]{13})$'`, normalized ISBN-10/13).
 - Migrations: `20261201192332_create_users_table`, `20261203190000_create_refresh_tokens_table`,
   `20261205120000_add_email_verification` (adds `users.email_verified_at`, the
   `account_token_type` enum and `account_tokens`; hand-written backfill sets `email_verified_at =
 created_at` for existing users so they aren't locked out). It was generated with
   `prisma migrate diff` (no database was running) and not yet applied anywhere.
+  `20261208120000_create_books_table` (the `books` table and its hand-written index and CHECK)
+  was written by hand in Prisma's output format (no Node or database was available); check it
+  with `npm run db:migrate` before committing.
 
 **Editor:** repo-root `.vscode/settings.json` formats with Prettier and runs `eslint --fix` on
 save. Auto-imports use the `#` aliases from `package.json` `imports` and end in `.js`
@@ -1337,8 +1361,10 @@ emailVerified }`) and
 LMS here is a library management system. The modules, their parts and the library rules (loan
 length, renewals, borrow limit, fines, reservations) are listed in `SETUP_REMAINING.md`: `book`,
 `borrow`, `reservation`, borrowing history and fines, and `payment` (coming soon). Each module
-gets its own branch (`feat/<module>-module`) and one commit per part. Each follows §5, with
-ownership and role checks in the **service** (e.g. book management is admin only). Admin user
+gets its own branch (`feat/<module>-module`) and one commit per part. Each follows §5. Role
+checks with no per-record logic (e.g. book management is admin only) use `authorize()` in the
+routes, as the `user` module does; ownership checks (e.g. a user returning their own loan) go in
+the **service**. Admin user
 management is already covered by the `user` module. Schemas come from the developer before each
 module is built.
 

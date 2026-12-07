@@ -136,8 +136,9 @@ environments next to `Local.bru` (they are kept) and secrets in `bruno/.env` (gi
 | `GET`    | `/api/v1/users/:id`                | Admin                         | Get one account                                                                    |
 | `PATCH`  | `/api/v1/users/:id`                | Admin                         | Update an account (not the password)                                               |
 | `DELETE` | `/api/v1/users/:id`                | Admin                         | Soft-delete an account (204)                                                       |
+| `POST`   | `/api/v1/books`                    | Admin                         | Add a book (201); it starts available                                              |
 
-`/users` routes and `/auth/password` need `Authorization: Bearer <access token>`, from
+`/users` and `/books` routes and `/auth/password` need `Authorization: Bearer <access token>`, from
 `/auth/login` or `/auth/register`. When it expires (401 `TOKEN_EXPIRED`), get a new pair from
 `/auth/refresh`. Each refresh token works once: use the new one from the response. Presenting a
 used one again revokes that whole session. Register, login, change password and the four email-link

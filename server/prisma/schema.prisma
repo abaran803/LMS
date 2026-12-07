@@ -118,3 +118,30 @@ model AccountToken {
   @@index([expiresAt])
   @@map("account_tokens")
 }
+
+/// One physical copy (the library has a single copy of each book). `isAvailable` is `false` while
+/// it is lent out or reserved; only the borrow and reservation flows change it.
+///
+/// Constraints that live in SQL (see the create_books_table migration), not in this schema:
+/// - `books_isbn_active_key`: partial unique index on `isbn` WHERE `deleted_at IS NULL`, so a
+///   soft-deleted book doesn't block adding its ISBN again.
+/// - `books_isbn_format_check`: CHECK that `isbn` is an ISBN-10 or ISBN-13 without separators.
+model Book {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title         String    @db.VarChar(255)
+  author        String    @db.VarChar(255)
+  /// 10 or 13 characters, digits only (an ISBN-10 may end in `X`); hyphens and spaces stripped.
+  isbn          String?   @db.VarChar(13)
+  publisher     String?   @db.VarChar(255)
+  publishedYear Int?      @map("published_year") @db.SmallInt
+  genre         String?   @db.VarChar(100)
+  description   String?   @db.VarChar(2000)
+  isAvailable   Boolean   @default(true) @map("is_available")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  @@index([title])
+  @@index([author])
+  @@map("books")
+}

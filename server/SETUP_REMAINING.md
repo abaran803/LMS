@@ -15,6 +15,7 @@ their own numbers (a new one gets 24, 25, …).
 Setup (CLAUDE.md §13) is complete. The `user` module and the `auth` module (register, login,
 refresh with rotation, logout, change password, email verification with a 3-day grace period,
 password reset) are done, together with the email service (`MailService`, Resend or log).
+Module A (`book`) is in progress: part 1 (add a book) is done.
 
 ## Domain modules (CLAUDE.md §14)
 
@@ -37,7 +38,6 @@ already done in the `user` module (`GET /users`, `PATCH /users/:id`, `DELETE /us
 
 ### A. `book`: book management
 
-1. Add a book (admin only).
 2. List books.
 3. Get a book by id.
 4. Update a book by id (admin only).
