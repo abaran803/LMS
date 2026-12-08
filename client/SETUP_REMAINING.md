@@ -26,12 +26,7 @@ server's modules and parts, with `auth` first.
 
 ## Setup steps
 
-Steps 1 (React SPA), 2 (Vite project init) and 3 (formatting) are done.
-
-### 4. Linting
-
-ESLint flat config, `lint` / `lint:fix` scripts, `eslint-config-prettier`. Base rules and React
-plugins **(ask)**.
+Steps 1 (React SPA), 2 (Vite project init), 3 (formatting) and 4 (linting) are done.
 
 ### 5. Editor (VS Code)
 

@@ -37,12 +37,19 @@ the standard and say so in the reply.
   default port, 5173.
 - **Node**: `.nvmrc` pins 24, the same as `server/`. `engines` is Vite's own requirement.
 - **Scripts**: `dev` (dev server), `build` (production build into `dist/`), `preview` (serve
-  `dist/` locally), `format` (Prettier writes every file), `format:check` (Prettier checks only).
+  `dist/` locally), `format` (Prettier writes every file), `format:check` (Prettier checks only),
+  `lint` (ESLint checks), `lint:fix` (ESLint fixes what it can).
 - **Formatting**: Prettier with `.prettierrc.json` (semicolons, single quotes, trailing commas
   everywhere, print width 100, 2-space indent, LF), `.prettierignore` (`node_modules/`, `dist/`,
   `coverage/`, `package-lock.json`), and `.editorconfig` (UTF-8, LF, 2 spaces, final newline,
   trim trailing whitespace except in Markdown, max line 100). These are the client's own copies
   of `server/`'s files, with the same values; keep the two in step by hand.
+- **Linting**: ESLint flat config in `eslint.config.js`: `@eslint/js` recommended,
+  `eslint-plugin-react-hooks` (flat recommended), `eslint-plugin-react-refresh` (Vite preset),
+  browser globals for `.js`/`.jsx` (Node globals for `*.config.js`), and the same extra rules as
+  `server/` (`no-console`, `no-unused-vars` ignoring `_`-prefixed args, `prefer-const`, `eqeqeq`,
+  `no-var`, `object-shorthand`). `eslint-config-prettier` stays last. Ignores `node_modules/`,
+  `dist/`, `coverage/`.
 - **Ignored**: `client/.gitignore` (dependencies, `dist/`, env files except `.env.example`, logs,
   OS/editor files).
 
@@ -65,6 +72,7 @@ Each row is added when its step in `SETUP_REMAINING.md` is decided.
 | Build tool      | Vite, with `@vitejs/plugin-react`                         |
 | Package manager | npm (lockfile: `package-lock.json`)                       |
 | Runtime         | Node 24 (`.nvmrc`, same as `server/`)                     |
+| Linting         | ESLint (flat config), react-hooks + react-refresh plugins |
 | Styling         | Tailwind CSS                                              |
 | Design system   | shadcn/ui                                                 |
 | App-wide state  | Redux + Redux Toolkit                                     |
