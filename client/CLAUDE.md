@@ -47,6 +47,7 @@ the standard and say so in the reply.
 | -------- | ---------------------------------------------- |
 | Language | **JavaScript only. Never TypeScript.**         |
 | Design   | The screens follow the prototype canvas above. |
+| Folders  | **Industry-standard, type-based folders inside `src/`, not modular**: `assets/`, `components/`, `config/`, `constants/`, `core/` (common components; shadcn/ui primitives in `core/ui/`), `helpers/`, `hooks/`, `layouts/`, `pages/`, `routes/`, `services/`, `store/`, `styles/`, `tests/`, `utils/` (shadcn's `cn()` lives here, no `lib/`). Ask before adding any other top-level folder. |
 
 ## 3. Chosen stack
 
@@ -59,6 +60,17 @@ Each row is added when its step in `SETUP_REMAINING.md` is decided.
 | Build tool      | Vite, with `@vitejs/plugin-react`                          |
 | Package manager | npm (lockfile: `package-lock.json`)                        |
 | Runtime         | Node 24 (`.nvmrc`, same as `server/`)                      |
+| Styling         | Tailwind CSS                                               |
+| Design system   | shadcn/ui                                                  |
+| App-wide state  | Redux + Redux Toolkit                                      |
+| Forms           | React Hook Form                                            |
+| Server state    | TanStack Query (React Query)                               |
+| HTTP client     | axios                                                      |
+| Routing         | React Router                                               |
+| Validation      | zod (with React Hook Form)                                 |
+| Icons           | lucide-react                                               |
+| Toasts          | Sonner                                                     |
+| Testing         | Vitest (tests only when explicitly asked)                  |
 
 ## 4. Git & commits
 
