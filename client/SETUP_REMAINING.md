@@ -26,12 +26,7 @@ server's modules and parts, with `auth` first.
 
 ## Setup steps
 
-Steps 1 (React SPA) and 2 (Vite project init) are done.
-
-### 3. Formatting
-
-Prettier config and ignore file, `.editorconfig`, `format` / `format:check` scripts. Config
-values and whether to share them with `server/` **(ask)**.
+Steps 1 (React SPA), 2 (Vite project init) and 3 (formatting) are done.
 
 ### 4. Linting
 
@@ -65,8 +60,9 @@ Validation approach **(ask)**. How the dev app reaches the API: dev-server proxy
 
 ### 10. Tailwind CSS
 
-Install and wire Tailwind with Vite, global stylesheet in `styles/`. Tailwind version and plugin
-**(ask)**.
+Install and wire Tailwind with Vite, global stylesheet in `styles/`, and
+`prettier-plugin-tailwindcss` (class sorting; deferred here from step 3). Tailwind version and
+plugin **(ask)**.
 
 ### 11. shadcn/ui and theming
 

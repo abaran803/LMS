@@ -37,40 +37,45 @@ the standard and say so in the reply.
   default port, 5173.
 - **Node**: `.nvmrc` pins 24, the same as `server/`. `engines` is Vite's own requirement.
 - **Scripts**: `dev` (dev server), `build` (production build into `dist/`), `preview` (serve
-  `dist/` locally).
+  `dist/` locally), `format` (Prettier writes every file), `format:check` (Prettier checks only).
+- **Formatting**: Prettier with `.prettierrc.json` (semicolons, single quotes, trailing commas
+  everywhere, print width 100, 2-space indent, LF), `.prettierignore` (`node_modules/`, `dist/`,
+  `coverage/`, `package-lock.json`), and `.editorconfig` (UTF-8, LF, 2 spaces, final newline,
+  trim trailing whitespace except in Markdown, max line 100). These are the client's own copies
+  of `server/`'s files, with the same values; keep the two in step by hand.
 - **Ignored**: `client/.gitignore` (dependencies, `dist/`, env files except `.env.example`, logs,
   OS/editor files).
 
 ## 2. Non-negotiables
 
-| Rule     | Detail                                         |
-| -------- | ---------------------------------------------- |
-| Language | **JavaScript only. Never TypeScript.**         |
-| Design   | The screens follow the prototype canvas above. |
+| Rule     | Detail                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Language | **JavaScript only. Never TypeScript.**                                                                                                                                                                                                                                                                                                                                                       |
+| Design   | The screens follow the prototype canvas above.                                                                                                                                                                                                                                                                                                                                               |
 | Folders  | **Industry-standard, type-based folders inside `src/`, not modular**: `assets/`, `components/`, `config/`, `constants/`, `core/` (common components; shadcn/ui primitives in `core/ui/`), `helpers/`, `hooks/`, `layouts/`, `pages/`, `routes/`, `services/`, `store/`, `styles/`, `tests/`, `utils/` (shadcn's `cn()` lives here, no `lib/`). Ask before adding any other top-level folder. |
 
 ## 3. Chosen stack
 
 Each row is added when its step in `SETUP_REMAINING.md` is decided.
 
-| Concern         | Choice                                                     |
-| --------------- | ---------------------------------------------------------- |
-| Framework       | React                                                      |
-| Rendering       | Single-page app (SPA): static files that call the LMS API  |
-| Build tool      | Vite, with `@vitejs/plugin-react`                          |
-| Package manager | npm (lockfile: `package-lock.json`)                        |
-| Runtime         | Node 24 (`.nvmrc`, same as `server/`)                      |
-| Styling         | Tailwind CSS                                               |
-| Design system   | shadcn/ui                                                  |
-| App-wide state  | Redux + Redux Toolkit                                      |
-| Forms           | React Hook Form                                            |
-| Server state    | TanStack Query (React Query)                               |
-| HTTP client     | axios                                                      |
-| Routing         | React Router                                               |
-| Validation      | zod (with React Hook Form)                                 |
-| Icons           | lucide-react                                               |
-| Toasts          | Sonner                                                     |
-| Testing         | Vitest (tests only when explicitly asked)                  |
+| Concern         | Choice                                                    |
+| --------------- | --------------------------------------------------------- |
+| Framework       | React                                                     |
+| Rendering       | Single-page app (SPA): static files that call the LMS API |
+| Build tool      | Vite, with `@vitejs/plugin-react`                         |
+| Package manager | npm (lockfile: `package-lock.json`)                       |
+| Runtime         | Node 24 (`.nvmrc`, same as `server/`)                     |
+| Styling         | Tailwind CSS                                              |
+| Design system   | shadcn/ui                                                 |
+| App-wide state  | Redux + Redux Toolkit                                     |
+| Forms           | React Hook Form                                           |
+| Server state    | TanStack Query (React Query)                              |
+| HTTP client     | axios                                                     |
+| Routing         | React Router                                              |
+| Validation      | zod (with React Hook Form)                                |
+| Icons           | lucide-react                                              |
+| Toasts          | Sonner                                                    |
+| Testing         | Vitest (tests only when explicitly asked)                 |
 
 ## 4. Git & commits
 
