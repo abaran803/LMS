@@ -1,0 +1,78 @@
+meta {
+  name: Update a book (admin)
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/books/:id
+  body: json
+  auth: inherit
+}
+
+params:path {
+  id: 3f8a2c71-6b4e-4d19-a0c5-7e2b9d1f4a86
+}
+
+body:json {
+  {
+    "publisher": "Pearson",
+    "genre": "Programming"
+  }
+}
+
+docs {
+  # Update a book (admin)
+
+  `PATCH /api/v1/books/{id}`. Auth: Bearer access token (collection auth).
+
+  Admin only. Send at least one field; the others keep their values. `title` and `author` cannot be cleared; the optional fields are cleared with `null`. `isAvailable` cannot be sent (unknown fields are dropped), because only borrowing and reservations change it. A deleted book is not found.
+
+  ### Path params
+
+  | Name | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | id | string | yes | format uuid | Book id. |
+
+  ### Body (JSON)
+
+  Send at least 1 field(s).
+
+  | Field | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | title | string | no | min length 1; max length 255 | Trimmed. |
+  | author | string | no | min length 1; max length 255 | Trimmed. |
+  | isbn | string | no | nullable | ISBN-10 or ISBN-13. Hyphens and spaces are removed and a trailing `x` uppercased before the check, so `978-0-13-595705-9` is stored as `9780135957059`. Unique among books that are not deleted. May be `null`. |
+  | publisher | string | no | min length 1; max length 255; nullable | Trimmed; may be `null`. |
+  | publishedYear | integer | no | min 1000; nullable | Not in the future (checked against the current year, UTC). May be `null`. |
+  | genre | string | no | min length 1; max length 100; nullable | Trimmed; may be `null`. |
+  | description | string | no | min length 1; max length 2000; nullable | Trimmed; may be `null`. |
+
+  ### Responses
+
+  - **200**: The updated book.
+    - message: `Book updated successfully`
+  - **400**: Bad request: Body is not valid JSON
+    - `BAD_REQUEST` `Malformed JSON body`: Body is not valid JSON
+  - **401**: Unauthenticated: No `Authorization` header; Malformed header, bad signature or not an access token; Access token expired: call `/auth/refresh`
+    - `UNAUTHORIZED` `Authentication required`: No `Authorization` header
+    - `TOKEN_INVALID` `Token is invalid`: Malformed header, bad signature or not an access token
+    - `TOKEN_EXPIRED` `Token has expired`: Access token expired: call `/auth/refresh`
+  - **403**: Forbidden: Access token of an unverified account; Account is not an admin
+    - `EMAIL_NOT_VERIFIED` `Verify your email address to continue`: Access token of an unverified account
+    - `FORBIDDEN` `You do not have permission to perform this action`: Account is not an admin
+  - **404**: Not found: No such book, or it was deleted
+    - `NOT_FOUND` `Book not found`: No such book, or it was deleted
+  - **409**: Conflict: Another book (not deleted) already has this ISBN
+    - `CONFLICT` `A book with this ISBN already exists`: Another book (not deleted) already has this ISBN
+  - **413**: Payload too large: Body over 1mb
+    - `PAYLOAD_TOO_LARGE` `Request body is too large`: Body over 1mb
+  - **422**: Validation failed: `id` is not a UUID; Invalid fields; Empty body
+    - `VALIDATION_ERROR` `Validation failed`: `id` is not a UUID
+    - `VALIDATION_ERROR` `Validation failed`: Invalid fields
+    - `VALIDATION_ERROR` `Validation failed`: Empty body
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

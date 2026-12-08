@@ -63,16 +63,29 @@ export const listBooksQuery = Joi.object({
   isAvailable: Joi.boolean(),
 });
 
-/**
- * `POST /books` (admin). `isAvailable` is not accepted: a new book is always available, and only
- * the borrow and reservation flows change it.
- */
-export const createBookBody = Joi.object({
-  title: requiredText(BOOK_LIMITS.TITLE_MAX).required(),
-  author: requiredText(BOOK_LIMITS.AUTHOR_MAX).required(),
+/** Fields an admin may set on a book, all optional. Create and update share them. */
+const bookFields = {
+  title: requiredText(BOOK_LIMITS.TITLE_MAX),
+  author: requiredText(BOOK_LIMITS.AUTHOR_MAX),
   isbn: isbnField,
   publisher: optionalText(BOOK_LIMITS.PUBLISHER_MAX),
   publishedYear: publishedYearField,
   genre: optionalText(BOOK_LIMITS.GENRE_MAX),
   description: optionalText(BOOK_LIMITS.DESCRIPTION_MAX),
+};
+
+/**
+ * `POST /books` (admin). `isAvailable` is not accepted: a new book is always available, and only
+ * the borrow and reservation flows change it.
+ */
+export const createBookBody = Joi.object({
+  ...bookFields,
+  title: bookFields.title.required(),
+  author: bookFields.author.required(),
 });
+
+/**
+ * `PATCH /books/:id` (admin). At least one field. `title` and `author` can be changed but not
+ * cleared; `isAvailable` is not accepted, for the same reason as on create.
+ */
+export const updateBookBody = Joi.object(bookFields).min(1);

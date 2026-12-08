@@ -63,6 +63,7 @@ export const BOOK_MESSAGES = Object.freeze({
   CREATED: 'Book created successfully',
   LISTED: 'Books fetched successfully',
   FETCHED: 'Book fetched successfully',
+  UPDATED: 'Book updated successfully',
   NOT_FOUND: 'Book not found',
   ISBN_TAKEN: 'A book with this ISBN already exists',
 });

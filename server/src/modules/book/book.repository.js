@@ -17,11 +17,12 @@ export default class BookRepository extends BaseRepository {
   /**
    * Whether a non-deleted book has `isbn`.
    * @param {string} isbn Normalized.
+   * @param {{ excludeId?: string }} [options] Ignore this book (the one being updated).
    * @param {TransactionClient} [tx]
    * @returns {Promise<boolean>}
    */
-  isbnExists(isbn, tx) {
-    return this.exists({ isbn }, tx);
+  isbnExists(isbn, { excludeId } = {}, tx) {
+    return this.exists(excludeId ? { isbn, id: { not: excludeId } } : { isbn }, tx);
   }
 
   /**

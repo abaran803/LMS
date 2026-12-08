@@ -146,6 +146,15 @@ const ERRORS = Object.freeze({
   INVALID_ID: validationCase('`id` is not a UUID', [
     { location: 'params', field: 'id', message: 'id must be a valid GUID' },
   ]),
+  ISBN_TAKEN: errorCase(
+    HTTP_STATUS.CONFLICT,
+    ERROR_CODES.CONFLICT,
+    BOOK_MESSAGES.ISBN_TAKEN,
+    'Another book (not deleted) already has this ISBN',
+  ),
+  EMPTY_PATCH: validationCase('Empty body', [
+    { location: 'body', field: '', message: 'value must have at least 1 key' },
+  ]),
 });
 
 const ID_PARAM = pathParam(
@@ -161,6 +170,12 @@ const ID_PARAM = pathParam(
 const CREATE_BODY_SCHEMA = {
   type: 'object',
   required: ['title', 'author'],
+  properties: BOOK_FIELD_DOCS,
+};
+
+const UPDATE_BODY_SCHEMA = {
+  type: 'object',
+  minProperties: 1,
   properties: BOOK_FIELD_DOCS,
 };
 
@@ -292,12 +307,7 @@ export default Object.freeze({
         errors: [
           ...BODY_ERRORS,
           ...ADMIN_TOKEN_ERRORS,
-          errorCase(
-            HTTP_STATUS.CONFLICT,
-            ERROR_CODES.CONFLICT,
-            BOOK_MESSAGES.ISBN_TAKEN,
-            'Another book (not deleted) already has this ISBN',
-          ),
+          ERRORS.ISBN_TAKEN,
           validationCase('Missing or invalid fields', [
             { location: 'body', field: 'title', message: 'title is required' },
             { location: 'body', field: 'author', message: 'author is not allowed to be empty' },
@@ -331,6 +341,51 @@ export default Object.freeze({
           }),
         },
         errors: [...VERIFIED_TOKEN_ERRORS, ERRORS.NOT_FOUND, ERRORS.INVALID_ID, ...API_ERRORS],
+      }),
+      patch: operation({
+        summary: 'Update a book (admin)',
+        description:
+          'Admin only. Send at least one field; the others keep their values. `title` and ' +
+          '`author` cannot be cleared; the optional fields are cleared with `null`. ' +
+          '`isAvailable` cannot be sent (unknown fields are dropped), because only borrowing and ' +
+          'reservations change it. A deleted book is not found.',
+        auth: DOCS_AUTH.BEARER,
+        parameters: [ID_PARAM],
+        requestBody: requestBody({
+          schema: UPDATE_BODY_SCHEMA,
+          example: { publisher: 'Pearson', genre: 'Programming' },
+        }),
+        responses: {
+          [HTTP_STATUS.OK]: successResponse({
+            description: 'The updated book.',
+            message: BOOK_MESSAGES.UPDATED,
+            dataSchema: schemaRef('Book'),
+            data: {
+              ...BOOK_EXAMPLE,
+              publisher: 'Pearson',
+              genre: 'Programming',
+              updatedAt: '2026-12-09T10:00:00.000Z',
+            },
+          }),
+        },
+        errors: [
+          ...BODY_ERRORS,
+          ...ADMIN_TOKEN_ERRORS,
+          ERRORS.NOT_FOUND,
+          ERRORS.ISBN_TAKEN,
+          ERRORS.INVALID_ID,
+          validationCase('Invalid fields', [
+            { location: 'body', field: 'title', message: 'title is not allowed to be empty' },
+            { location: 'body', field: 'author', message: 'author must be a string' },
+            {
+              location: 'body',
+              field: 'isbn',
+              message: 'isbn must be a 10 or 13 digit ISBN (an ISBN-10 may end in X)',
+            },
+          ]),
+          ERRORS.EMPTY_PATCH,
+          ...API_ERRORS,
+        ],
       }),
     },
   },

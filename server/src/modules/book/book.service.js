@@ -74,8 +74,25 @@ export default class BookService {
     return this.bookRepository.create(data);
   }
 
-  async #assertIsbnAvailable(isbn) {
-    if (await this.bookRepository.isbnExists(isbn)) {
+  /**
+   * Changes a book's catalogue fields. `isAvailable` is never among them (see the class doc).
+   * @param {string} id
+   * @param {{ isbn?: string | null } & Record<string, unknown>} data Validated `updateBookBody`.
+   * @returns {Promise<object>}
+   * @throws {ApiError} 404 when there is no such book or it was deleted, 409 when another book has
+   *   the ISBN.
+   */
+  async update(id, data) {
+    // Keeping the book's own ISBN is not a conflict. A race still hits the unique index → 409.
+    if (data.isbn) await this.#assertIsbnAvailable(data.isbn, id);
+
+    const book = await this.bookRepository.updateById(id, data);
+    if (!book) throw ApiError.notFound(BOOK_MESSAGES.NOT_FOUND);
+    return book;
+  }
+
+  async #assertIsbnAvailable(isbn, excludeId) {
+    if (await this.bookRepository.isbnExists(isbn, { excludeId })) {
       throw ApiError.conflict(BOOK_MESSAGES.ISBN_TAKEN);
     }
   }

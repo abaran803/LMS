@@ -25,4 +25,10 @@ export default class BookController {
     const book = await this.bookService.getById(req.validated.params.id);
     return ApiResponse.ok(res, book, BOOK_MESSAGES.FETCHED);
   };
+
+  /** @type {import('express').RequestHandler} */
+  update = async (req, res) => {
+    const book = await this.bookService.update(req.validated.params.id, req.validated.body);
+    return ApiResponse.ok(res, book, BOOK_MESSAGES.UPDATED);
+  };
 }
