@@ -26,15 +26,8 @@ server's modules and parts, with `auth` first.
 
 ## Setup steps
 
-Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor) and 6 (git
-hooks) are done.
-
-### 7. Import aliases
-
-`jsconfig.json` and the matching Vite alias, so imports and editor auto-imports agree. Alias style
-(`@/`, `#`, …) **(ask)**. The root `.vscode/settings.json` sets
-`importModuleSpecifierEnding: "js"`, so `jsconfig.json` needs `"jsx": "preserve"` or editor
-auto-imports of `.jsx` files get a `.js` ending.
+Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor), 6 (git
+hooks) and 7 (import aliases) are done.
 
 ### 8. Folder skeleton
 

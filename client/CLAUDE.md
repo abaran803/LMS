@@ -33,8 +33,16 @@ the standard and say so in the reply.
 - **Project**: Vite + React SPA, set up by hand (no `create-vite` template). Entry is
   `index.html` → `src/main.jsx` (renders `<App />` in `StrictMode` into `#root`) →
   `src/App.jsx` (a placeholder for now).
-- **Config**: `vite.config.js` with `@vitejs/plugin-react` only. The dev server uses Vite's
-  default port, 5173.
+- **Config**: `vite.config.js` with `@vitejs/plugin-react` and the import aliases. The dev server
+  uses Vite's default port, 5173.
+- **Import aliases**: one per `src/` folder, `@<folder>/*` → `src/<folder>/*` (`@assets`,
+  `@components`, `@config`, `@constants`, `@core`, `@helpers`, `@hooks`, `@layouts`, `@pages`,
+  `@routes`, `@services`, `@store`, `@styles`, `@tests`, `@utils`), plus `@/*` → `src/*` for files
+  at the `src/` root (e.g. `import App from '@/App.jsx'`). They are set in two places that must
+  match: `SRC_FOLDERS` in `vite.config.js` (for the build) and `paths` in `jsconfig.json` (for the
+  editor). A new top-level `src/` folder gets its alias in both. Import across folders with an
+  alias, and always write the file extension (`.js` / `.jsx`). `jsconfig.json` uses
+  `"jsx": "preserve"` so editor auto-imports of `.jsx` files keep their `.jsx` ending.
 - **Node**: `.nvmrc` pins 24, the same as `server/`. `engines` is Vite's own requirement.
 - **Scripts**: `dev` (dev server), `build` (production build into `dist/`), `preview` (serve
   `dist/` locally), `format` (Prettier writes every file), `format:check` (Prettier checks only),
@@ -86,6 +94,7 @@ Each row is added when its step in `SETUP_REMAINING.md` is decided.
 | Linting         | ESLint (flat config), react-hooks + react-refresh plugins |
 | Editor          | VS Code, shared root `.vscode/`                           |
 | Git hooks       | lint-staged, via the shared `server/.husky/` pre-commit   |
+| Import aliases  | `@<folder>/*` per `src/` folder, plus `@/*` → `src/*`     |
 | Styling         | Tailwind CSS                                              |
 | Design system   | shadcn/ui                                                 |
 | App-wide state  | Redux + Redux Toolkit                                     |
