@@ -27,11 +27,7 @@ server's modules and parts, with `auth` first.
 ## Setup steps
 
 Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor), 6 (git
-hooks) and 7 (import aliases) are done.
-
-### 8. Folder skeleton
-
-Create the agreed `src/` folders and move the entry files into place.
+hooks), 7 (import aliases) and 8 (folder skeleton) are done.
 
 ### 9. Environment config
 

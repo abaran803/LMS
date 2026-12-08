@@ -33,6 +33,9 @@ the standard and say so in the reply.
 - **Project**: Vite + React SPA, set up by hand (no `create-vite` template). Entry is
   `index.html` → `src/main.jsx` (renders `<App />` in `StrictMode` into `#root`) →
   `src/App.jsx` (a placeholder for now).
+- **Folders**: `src/` holds every agreed folder (see §2), with `core/ui/` inside `core/`. Empty
+  folders keep a `.gitkeep` so git tracks them; delete it once the folder has a real file. Only
+  the entry files `main.jsx` and `App.jsx` sit at the `src/` root.
 - **Config**: `vite.config.js` with `@vitejs/plugin-react` and the import aliases. The dev server
   uses Vite's default port, 5173.
 - **Import aliases**: one per `src/` folder, `@<folder>/*` → `src/<folder>/*` (`@assets`,
