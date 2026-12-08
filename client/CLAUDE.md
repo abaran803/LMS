@@ -1,0 +1,70 @@
+# CLAUDE.md — LMS Client
+
+The frontend for the LMS (library management system) API in [`../server`](../server). The
+screens are designed in the prototype canvas first:
+<https://claude.ai/artifact/H9c1ENNrKv2GeFdopH9ZwN>.
+
+## 0. How to work in this folder (read first)
+
+- **The developer makes every decision.** Never pick a library, tool, pattern, folder layout,
+  naming rule or config value on your own, not even a "sensible default". For each decision,
+  show the options with their trade-offs and your recommendation, then wait for the developer's
+  choice. Only what is listed under §2 and §3 has been decided.
+- **Only build what is asked.** Do not scaffold steps from [`SETUP_REMAINING.md`](SETUP_REMAINING.md)
+  that weren't requested in the current task.
+- **One setup step per commit.** When a step is done, delete it from `SETUP_REMAINING.md` and
+  record what now exists in §1, in the same commit.
+- **Decisions are recorded in the commit message only.** There is no decision log. This file
+  states the resulting standards (what to use and how), not the reasons.
+- Install dependencies only as part of the step that needs them, and pin them with the lockfile.
+- **Do not write tests unless explicitly asked.**
+- **Never commit or push.** Claude only makes the changes, then suggests a Conventional Commit
+  message in the reply. The developer reviews, commits and pushes.
+
+### 0.1 Keep this file in sync
+
+Whenever a change adds, replaces or removes a library, pattern, folder, script, env var or
+convention, update this file in the same task: §1 for what exists now, §3 for the stack.
+If the developer's own code sets a pattern that differs from what's written here, adopt it as
+the standard and say so in the reply.
+
+## 1. Current state
+
+- **Project**: Vite + React SPA, set up by hand (no `create-vite` template). Entry is
+  `index.html` → `src/main.jsx` (renders `<App />` in `StrictMode` into `#root`) →
+  `src/App.jsx` (a placeholder for now).
+- **Config**: `vite.config.js` with `@vitejs/plugin-react` only. The dev server uses Vite's
+  default port, 5173.
+- **Node**: `.nvmrc` pins 24, the same as `server/`. `engines` is Vite's own requirement.
+- **Scripts**: `dev` (dev server), `build` (production build into `dist/`), `preview` (serve
+  `dist/` locally).
+- **Ignored**: `client/.gitignore` (dependencies, `dist/`, env files except `.env.example`, logs,
+  OS/editor files).
+
+## 2. Non-negotiables
+
+| Rule     | Detail                                         |
+| -------- | ---------------------------------------------- |
+| Language | **JavaScript only. Never TypeScript.**         |
+| Design   | The screens follow the prototype canvas above. |
+
+## 3. Chosen stack
+
+Each row is added when its step in `SETUP_REMAINING.md` is decided.
+
+| Concern         | Choice                                                     |
+| --------------- | ---------------------------------------------------------- |
+| Framework       | React                                                      |
+| Rendering       | Single-page app (SPA): static files that call the LMS API  |
+| Build tool      | Vite, with `@vitejs/plugin-react`                          |
+| Package manager | npm (lockfile: `package-lock.json`)                        |
+| Runtime         | Node 24 (`.nvmrc`, same as `server/`)                      |
+
+## 4. Git & commits
+
+- Branch per piece of work (`feat/<name>`, `chore/<name>`), never commit directly to `main`.
+  The client setup happens on `chore/client-setup`, branched from `main`.
+- Conventional Commits with the `client` scope, e.g. `chore(client): add eslint setup`.
+- Each commit is small, builds and passes lint. It includes the matching updates to this file
+  and to `SETUP_REMAINING.md`.
+- Never commit `.env` files, secrets, `node_modules` or build output.
