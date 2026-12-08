@@ -66,4 +66,6 @@ export const BOOK_MESSAGES = Object.freeze({
   UPDATED: 'Book updated successfully',
   NOT_FOUND: 'Book not found',
   ISBN_TAKEN: 'A book with this ISBN already exists',
+  NOT_AVAILABLE_FOR_DELETE:
+    'This book is lent out or reserved and cannot be deleted until it is back',
 });

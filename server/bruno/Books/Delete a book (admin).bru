@@ -1,0 +1,50 @@
+meta {
+  name: Delete a book (admin)
+  type: http
+  seq: 5
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/books/:id
+  body: none
+  auth: inherit
+}
+
+params:path {
+  id: 3f8a2c71-6b4e-4d19-a0c5-7e2b9d1f4a86
+}
+
+docs {
+  # Delete a book (admin)
+
+  `DELETE /api/v1/books/{id}`. Auth: Bearer access token (collection auth).
+
+  Admin only. Soft delete: the book disappears from every read, and its ISBN can be used by a new book. A book that is lent out or reserved cannot be deleted until it is back.
+
+  ### Path params
+
+  | Name | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | id | string | yes | format uuid | Book id. |
+
+  ### Responses
+
+  - **204**: Deleted. No body.
+  - **401**: Unauthenticated: No `Authorization` header; Malformed header, bad signature or not an access token; Access token expired: call `/auth/refresh`
+    - `UNAUTHORIZED` `Authentication required`: No `Authorization` header
+    - `TOKEN_INVALID` `Token is invalid`: Malformed header, bad signature or not an access token
+    - `TOKEN_EXPIRED` `Token has expired`: Access token expired: call `/auth/refresh`
+  - **403**: Forbidden: Access token of an unverified account; Account is not an admin
+    - `EMAIL_NOT_VERIFIED` `Verify your email address to continue`: Access token of an unverified account
+    - `FORBIDDEN` `You do not have permission to perform this action`: Account is not an admin
+  - **404**: Not found: No such book, or it was deleted
+    - `NOT_FOUND` `Book not found`: No such book, or it was deleted
+  - **409**: Conflict: The book is lent out or reserved (`isAvailable` is `false`)
+    - `CONFLICT` `This book is lent out or reserved and cannot be deleted until it is back`: The book is lent out or reserved (`isAvailable` is `false`)
+  - **422**: Validation failed: `id` is not a UUID
+    - `VALIDATION_ERROR` `Validation failed`: `id` is not a UUID
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

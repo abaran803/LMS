@@ -140,6 +140,7 @@ environments next to `Local.bru` (they are kept) and secrets in `bruno/.env` (gi
 | `POST`   | `/api/v1/books`                    | Admin                         | Add a book (201); it starts available                                              |
 | `GET`    | `/api/v1/books/:id`                | Verified user                 | Get one book                                                                       |
 | `PATCH`  | `/api/v1/books/:id`                | Admin                         | Update a book (not `isAvailable`)                                                  |
+| `DELETE` | `/api/v1/books/:id`                | Admin                         | Soft-delete a book (204); not while it is lent out or reserved                     |
 
 `/users` and `/books` routes and `/auth/password` need `Authorization: Bearer <access token>`, from
 `/auth/login` or `/auth/register`. When it expires (401 `TOKEN_EXPIRED`), get a new pair from

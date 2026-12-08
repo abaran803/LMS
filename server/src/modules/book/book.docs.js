@@ -12,6 +12,7 @@ import {
 import {
   DOCS_AUTH,
   errorCase,
+  noContentResponse,
   operation,
   pathParam,
   queryParam,
@@ -384,6 +385,30 @@ export default Object.freeze({
             },
           ]),
           ERRORS.EMPTY_PATCH,
+          ...API_ERRORS,
+        ],
+      }),
+      delete: operation({
+        summary: 'Delete a book (admin)',
+        description:
+          'Admin only. Soft delete: the book disappears from every read, and its ISBN can be ' +
+          'used by a new book. A book that is lent out or reserved cannot be deleted until it is ' +
+          'back.',
+        auth: DOCS_AUTH.BEARER,
+        parameters: [ID_PARAM],
+        responses: {
+          [HTTP_STATUS.NO_CONTENT]: noContentResponse('Deleted. No body.'),
+        },
+        errors: [
+          ...ADMIN_TOKEN_ERRORS,
+          ERRORS.NOT_FOUND,
+          errorCase(
+            HTTP_STATUS.CONFLICT,
+            ERROR_CODES.CONFLICT,
+            BOOK_MESSAGES.NOT_AVAILABLE_FOR_DELETE,
+            'The book is lent out or reserved (`isAvailable` is `false`)',
+          ),
+          ERRORS.INVALID_ID,
           ...API_ERRORS,
         ],
       }),

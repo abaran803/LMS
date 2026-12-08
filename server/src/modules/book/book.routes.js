@@ -23,6 +23,7 @@ export default function createBookRouter(controller) {
     validate({ params: bookIdParams, body: updateBookBody }),
     controller.update,
   );
+  router.delete(BOOK_ID_PATH, adminOnly, validate({ params: bookIdParams }), controller.delete);
 
   return router;
 }

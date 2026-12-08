@@ -26,6 +26,21 @@ export default class BookRepository extends BaseRepository {
   }
 
   /**
+   * Soft-deletes the book only if it is available (not lent out or reserved), in one query, so a
+   * concurrent borrow or reservation cannot slip in between the check and the delete.
+   * @param {string} id
+   * @param {TransactionClient} [tx]
+   * @returns {Promise<boolean>} `false` if there is no such (non-deleted) book or it is unavailable.
+   */
+  async deleteAvailableById(id, tx) {
+    const { count } = await this.model(tx).updateMany({
+      where: this.scope({ id, isAvailable: true }),
+      data: { deletedAt: new Date() },
+    });
+    return count > 0;
+  }
+
+  /**
    * One page of books with optional filters. `orderBy` must come from `BOOK_SORTABLE_FIELDS`.
    * @param {object} params
    * @param {string} [params.search] Case-insensitive match on title or author, or part of the

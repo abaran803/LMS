@@ -91,6 +91,23 @@ export default class BookService {
     return book;
   }
 
+  /**
+   * Soft delete: the book disappears from every read and its ISBN can be used again. A book that
+   * is lent out or reserved stays, so no loan or reservation points at a deleted book.
+   * @param {string} id
+   * @returns {Promise<void>}
+   * @throws {ApiError} 404 when there is no such book or it was deleted, 409 when it is lent out
+   *   or reserved.
+   */
+  async delete(id) {
+    if (await this.bookRepository.deleteAvailableById(id)) return;
+
+    // Nothing deleted: tell "missing" apart from "unavailable".
+    const book = await this.bookRepository.findById(id);
+    if (!book) throw ApiError.notFound(BOOK_MESSAGES.NOT_FOUND);
+    throw ApiError.conflict(BOOK_MESSAGES.NOT_AVAILABLE_FOR_DELETE);
+  }
+
   async #assertIsbnAvailable(isbn, excludeId) {
     if (await this.bookRepository.isbnExists(isbn, { excludeId })) {
       throw ApiError.conflict(BOOK_MESSAGES.ISBN_TAKEN);

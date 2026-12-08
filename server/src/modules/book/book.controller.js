@@ -31,4 +31,10 @@ export default class BookController {
     const book = await this.bookService.update(req.validated.params.id, req.validated.body);
     return ApiResponse.ok(res, book, BOOK_MESSAGES.UPDATED);
   };
+
+  /** @type {import('express').RequestHandler} */
+  delete = async (req, res) => {
+    await this.bookService.delete(req.validated.params.id);
+    return ApiResponse.noContent(res);
+  };
 }
