@@ -106,7 +106,7 @@ modules (§14): `user` done, together with the shared auth building blocks it ne
 module done (register/login/refresh/logout/change password, stored refresh tokens with rotation
 and reuse detection, email verification with a 3-day sign-in grace period, password reset), with
 the email service (`MailService`, optional infra "email service") it needs. `book` module
-(SETUP_REMAINING module A) in progress: part 1 (`POST /books`, add a book) done. Optional infra
+(SETUP_REMAINING module A) in progress: parts 1 (`POST /books`, add a book) and 2 (`GET /books`, list books) done. Optional infra
 "OpenAPI / Swagger docs" done: Swagger UI at `/docs`, the OpenAPI 3.0 document at
 `/docs/openapi.json`, built from a `<module>.docs.js` per module (see **API docs** below and
 §8.7). A **Bruno collection** (`bruno/`, committed) is generated from that same OpenAPI document
@@ -468,6 +468,12 @@ database?, clientUrl? })`. `AuthService` uses `userModule.service` (to create ac
 - `book` (api, `/books`): `BookModule()`, no dependencies; exposes `service` and `repository`
   for the borrow and reservation modules. Every route runs `authenticate`; catalogue writes are
   admin only via `authorize(ADMIN)` in the routes (as in `user`).
+  - `GET /books` (any verified user): pagination, `sortBy` from `BOOK_SORTABLE_FIELDS`
+    (`createdAt` default, `updatedAt`, `title`, `author`, `publishedYear`), `sortOrder` (default
+    `desc`), `search` (case-insensitive `contains` on title or author, or on the ISBN after the
+    term is normalized like a stored ISBN), filters `genre` (case-insensitive exact) and
+    `isAvailable`. Fields in `BOOK_NULLABLE_SORT_FIELDS` (`publishedYear`) sort nulls last in
+    both directions; `id` breaks ties.
   - `POST /books` (201, admin): body `title`, `author` (required), `isbn`, `publisher`,
     `publishedYear`, `genre`, `description` (optional; `null` leaves one empty, empty strings are
     rejected). `isAvailable` is not accepted: a new book is always available, and only the
@@ -476,9 +482,10 @@ database?, clientUrl? })`. `AuthService` uses `userModule.service` (to create ac
     from `PUBLISHED_YEAR_MIN` (1000) up to the current UTC year (checked per request). 409
     `CONFLICT` (`BOOK_MESSAGES.ISBN_TAKEN`) when a non-deleted book has the ISBN (a race hits
     the partial unique index → P2002 → 409).
-  - `BookService`: `create`. `BookRepository`: `isbnExists(isbn)` (ISBN already normalized).
+  - `BookService`: `list`, `create`. `BookRepository`: `isbnExists(isbn)` (ISBN already
+    normalized), `list({ search, genre, isAvailable, limit, offset, orderBy })`.
   - Constants in `book.constants.js`: `BOOK_MODEL`, `BOOK_PATH`, `BOOK_PUBLIC_SELECT`,
-    `BOOK_LIMITS`, `ISBN_PATTERN` (mirrors the DB CHECK), `ISBN_SEPARATORS`, `BOOK_MESSAGES`.
+    `BOOK_SORTABLE_FIELDS`, `BOOK_DEFAULT_SORT_BY`, `BOOK_NULLABLE_SORT_FIELDS`, `BOOK_LIMITS`, `ISBN_PATTERN` (mirrors the DB CHECK), `ISBN_SEPARATORS`, `BOOK_MESSAGES`.
   - Docs in `book.docs.js` (schema `Book`).
 - `user` (api, `/users`): `UserModule({ hashService? })` exposes `service` and `repository` for
   other modules (used by `AuthModule`). Every route runs `authenticate` except `GET /users/me`,

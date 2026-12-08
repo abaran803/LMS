@@ -1,0 +1,67 @@
+meta {
+  name: Add a book (admin)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/books
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "title": "The Pragmatic Programmer",
+    "author": "David Thomas, Andrew Hunt",
+    "isbn": "978-0-13-595705-9",
+    "publisher": "Addison-Wesley",
+    "publishedYear": 2019,
+    "genre": "Software Engineering",
+    "description": "A guide to pragmatic software development practices."
+  }
+}
+
+docs {
+  # Add a book (admin)
+
+  `POST /api/v1/books`. Auth: Bearer access token (collection auth).
+
+  Admin only. The book starts available; `isAvailable` cannot be sent (unknown fields are dropped), because only borrowing and reservations change it.
+
+  ### Body (JSON)
+
+  | Field | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | title | string | yes | min length 1; max length 255 | Trimmed. |
+  | author | string | yes | min length 1; max length 255 | Trimmed. |
+  | isbn | string | no | nullable | ISBN-10 or ISBN-13. Hyphens and spaces are removed and a trailing `x` uppercased before the check, so `978-0-13-595705-9` is stored as `9780135957059`. Unique among books that are not deleted. May be `null`. |
+  | publisher | string | no | min length 1; max length 255; nullable | Trimmed; may be `null`. |
+  | publishedYear | integer | no | min 1000; nullable | Not in the future (checked against the current year, UTC). May be `null`. |
+  | genre | string | no | min length 1; max length 100; nullable | Trimmed; may be `null`. |
+  | description | string | no | min length 1; max length 2000; nullable | Trimmed; may be `null`. |
+
+  ### Responses
+
+  - **201**: The created book.
+    - message: `Book created successfully`
+  - **400**: Bad request: Body is not valid JSON
+    - `BAD_REQUEST` `Malformed JSON body`: Body is not valid JSON
+  - **401**: Unauthenticated: No `Authorization` header; Malformed header, bad signature or not an access token; Access token expired: call `/auth/refresh`
+    - `UNAUTHORIZED` `Authentication required`: No `Authorization` header
+    - `TOKEN_INVALID` `Token is invalid`: Malformed header, bad signature or not an access token
+    - `TOKEN_EXPIRED` `Token has expired`: Access token expired: call `/auth/refresh`
+  - **403**: Forbidden: Access token of an unverified account; Account is not an admin
+    - `EMAIL_NOT_VERIFIED` `Verify your email address to continue`: Access token of an unverified account
+    - `FORBIDDEN` `You do not have permission to perform this action`: Account is not an admin
+  - **409**: Conflict: Another book (not deleted) already has this ISBN
+    - `CONFLICT` `A book with this ISBN already exists`: Another book (not deleted) already has this ISBN
+  - **413**: Payload too large: Body over 1mb
+    - `PAYLOAD_TOO_LARGE` `Request body is too large`: Body over 1mb
+  - **422**: Validation failed: Missing or invalid fields
+    - `VALIDATION_ERROR` `Validation failed`: Missing or invalid fields
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

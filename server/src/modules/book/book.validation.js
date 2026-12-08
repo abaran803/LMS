@@ -1,6 +1,14 @@
 import Joi from 'joi';
 
-import { BOOK_LIMITS, ISBN_PATTERN, ISBN_SEPARATORS } from './book.constants.js';
+import { PAGINATION, SORT_ORDER } from '#common/constants/index.js';
+
+import {
+  BOOK_DEFAULT_SORT_BY,
+  BOOK_LIMITS,
+  BOOK_SORTABLE_FIELDS,
+  ISBN_PATTERN,
+  ISBN_SEPARATORS,
+} from './book.constants.js';
 
 // ---------------------------------------------------------------------------------------------
 // Field schemas
@@ -35,6 +43,21 @@ const publishedYearField = Joi.number()
 // ---------------------------------------------------------------------------------------------
 // Request schemas
 // ---------------------------------------------------------------------------------------------
+
+/** `GET /books` (any verified user). */
+export const listBooksQuery = Joi.object({
+  page: Joi.number().integer().min(1).default(PAGINATION.DEFAULT_PAGE),
+  limit: Joi.number().integer().min(1).max(PAGINATION.MAX_LIMIT).default(PAGINATION.DEFAULT_LIMIT),
+  sortBy: Joi.string()
+    .valid(...Object.keys(BOOK_SORTABLE_FIELDS))
+    .default(BOOK_DEFAULT_SORT_BY),
+  sortOrder: Joi.string()
+    .valid(...Object.values(SORT_ORDER))
+    .default(SORT_ORDER.DESC),
+  search: Joi.string().trim().max(BOOK_LIMITS.SEARCH_MAX).empty(''),
+  genre: Joi.string().trim().max(BOOK_LIMITS.GENRE_MAX).empty(''),
+  isAvailable: Joi.boolean(),
+});
 
 /**
  * `POST /books` (admin). `isAvailable` is not accepted: a new book is always available, and only

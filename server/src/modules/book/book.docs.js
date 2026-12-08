@@ -3,19 +3,31 @@
  * mount path; the `docs` module prefixes them. Keep this file in sync with the routes, the joi
  * schemas in `book.validation.js` and the errors thrown by `BookService`.
  */
-import { ADMIN_TOKEN_ERRORS, API_ERRORS, BODY_ERRORS } from '#common/docs/openapi.components.js';
+import {
+  ADMIN_TOKEN_ERRORS,
+  API_ERRORS,
+  BODY_ERRORS,
+  VERIFIED_TOKEN_ERRORS,
+} from '#common/docs/openapi.components.js';
 import {
   DOCS_AUTH,
   errorCase,
   operation,
+  queryParam,
   requestBody,
   schemaRef,
   successResponse,
   validationCase,
 } from '#common/docs/openapi.helper.js';
-import { ERROR_CODES, HTTP_STATUS } from '#common/constants/index.js';
+import { ERROR_CODES, HTTP_STATUS, PAGINATION, SORT_ORDER } from '#common/constants/index.js';
 
-import { BOOK_LIMITS, BOOK_MESSAGES, ISBN_PATTERN } from './book.constants.js';
+import {
+  BOOK_DEFAULT_SORT_BY,
+  BOOK_LIMITS,
+  BOOK_MESSAGES,
+  BOOK_SORTABLE_FIELDS,
+  ISBN_PATTERN,
+} from './book.constants.js';
 
 // ---------------------------------------------------------------------------------------------
 // Field schemas (request side)
@@ -141,6 +153,93 @@ export default Object.freeze({
   schemas: BOOK_DOC_SCHEMAS,
   paths: {
     '/': {
+      get: operation({
+        summary: 'List books',
+        description:
+          'Any signed-in, verified user. Paginated, sortable, searchable. Deleted books are never ' +
+          'listed.',
+        auth: DOCS_AUTH.BEARER,
+        parameters: [
+          queryParam(
+            'page',
+            { type: 'integer', minimum: 1, default: PAGINATION.DEFAULT_PAGE },
+            'Page number, from 1.',
+          ),
+          queryParam(
+            'limit',
+            {
+              type: 'integer',
+              minimum: 1,
+              maximum: PAGINATION.MAX_LIMIT,
+              default: PAGINATION.DEFAULT_LIMIT,
+            },
+            'Page size.',
+          ),
+          queryParam(
+            'sortBy',
+            {
+              type: 'string',
+              enum: Object.keys(BOOK_SORTABLE_FIELDS),
+              default: BOOK_DEFAULT_SORT_BY,
+            },
+            'Sort field (ties broken by id). Books without a `publishedYear` come last in both ' +
+              'directions.',
+          ),
+          queryParam(
+            'sortOrder',
+            { type: 'string', enum: Object.values(SORT_ORDER), default: SORT_ORDER.DESC },
+            'Sort direction.',
+          ),
+          queryParam(
+            'search',
+            { type: 'string', maxLength: BOOK_LIMITS.SEARCH_MAX },
+            'Case-insensitive match on title or author, or part of the ISBN (hyphens and spaces ' +
+              'in the term are ignored for the ISBN).',
+          ),
+          queryParam(
+            'genre',
+            { type: 'string', maxLength: BOOK_LIMITS.GENRE_MAX },
+            'Only this genre (case-insensitive, whole value).',
+          ),
+          queryParam(
+            'isAvailable',
+            { type: 'boolean' },
+            'Only books that can be borrowed now (`true`) or that are lent out or reserved.',
+          ),
+        ],
+        responses: {
+          [HTTP_STATUS.OK]: successResponse({
+            description: 'One page of books, with pagination `meta`.',
+            message: BOOK_MESSAGES.LISTED,
+            dataSchema: { type: 'array', items: schemaRef('Book') },
+            data: [BOOK_EXAMPLE],
+            meta: {
+              page: 1,
+              limit: 20,
+              total: 1,
+              totalPages: 1,
+              hasNextPage: false,
+              hasPrevPage: false,
+            },
+          }),
+        },
+        errors: [
+          ...VERIFIED_TOKEN_ERRORS,
+          validationCase('Bad query values', [
+            {
+              location: 'query',
+              field: 'limit',
+              message: `limit must be less than or equal to ${PAGINATION.MAX_LIMIT}`,
+            },
+            {
+              location: 'query',
+              field: 'sortBy',
+              message: `sortBy must be one of [${Object.keys(BOOK_SORTABLE_FIELDS).join(', ')}]`,
+            },
+          ]),
+          ...API_ERRORS,
+        ],
+      }),
       post: operation({
         summary: 'Add a book (admin)',
         description:

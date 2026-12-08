@@ -1,0 +1,58 @@
+meta {
+  name: List books
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/books?page=1&limit=20&sortBy=createdAt&sortOrder=desc
+  body: none
+  auth: inherit
+}
+
+params:query {
+  page: 1
+  limit: 20
+  sortBy: createdAt
+  sortOrder: desc
+  ~search: 
+  ~genre: 
+  ~isAvailable: 
+}
+
+docs {
+  # List books
+
+  `GET /api/v1/books`. Auth: Bearer access token (collection auth).
+
+  Any signed-in, verified user. Paginated, sortable, searchable. Deleted books are never listed.
+
+  ### Query params
+
+  | Name | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | page | integer | no | min 1; default `1` | Page number, from 1. |
+  | limit | integer | no | min 1; max 100; default `20` | Page size. |
+  | sortBy | string | no | one of `createdAt`, `updatedAt`, `title`, `author`, `publishedYear`; default `createdAt` | Sort field (ties broken by id). Books without a `publishedYear` come last in both directions. |
+  | sortOrder | string | no | one of `asc`, `desc`; default `desc` | Sort direction. |
+  | search | string | no | max length 100 | Case-insensitive match on title or author, or part of the ISBN (hyphens and spaces in the term are ignored for the ISBN). |
+  | genre | string | no | max length 100 | Only this genre (case-insensitive, whole value). |
+  | isAvailable | boolean | no |  | Only books that can be borrowed now (`true`) or that are lent out or reserved. |
+
+  ### Responses
+
+  - **200**: One page of books, with pagination `meta`.
+    - message: `Books fetched successfully`
+  - **401**: Unauthenticated: No `Authorization` header; Malformed header, bad signature or not an access token; Access token expired: call `/auth/refresh`
+    - `UNAUTHORIZED` `Authentication required`: No `Authorization` header
+    - `TOKEN_INVALID` `Token is invalid`: Malformed header, bad signature or not an access token
+    - `TOKEN_EXPIRED` `Token has expired`: Access token expired: call `/auth/refresh`
+  - **403**: Forbidden: Access token of an unverified account
+    - `EMAIL_NOT_VERIFIED` `Verify your email address to continue`: Access token of an unverified account
+  - **422**: Validation failed: Bad query values
+    - `VALIDATION_ERROR` `Validation failed`: Bad query values
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

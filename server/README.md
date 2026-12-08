@@ -136,6 +136,7 @@ environments next to `Local.bru` (they are kept) and secrets in `bruno/.env` (gi
 | `GET`    | `/api/v1/users/:id`                | Admin                         | Get one account                                                                    |
 | `PATCH`  | `/api/v1/users/:id`                | Admin                         | Update an account (not the password)                                               |
 | `DELETE` | `/api/v1/users/:id`                | Admin                         | Soft-delete an account (204)                                                       |
+| `GET`    | `/api/v1/books`                    | Verified user                 | List books (paginated, sortable, search on title/author/ISBN, genre/availability)  |
 | `POST`   | `/api/v1/books`                    | Admin                         | Add a book (201); it starts available                                              |
 
 `/users` and `/books` routes and `/auth/password` need `Authorization: Bearer <access token>`, from

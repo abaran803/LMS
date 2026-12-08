@@ -1,6 +1,6 @@
 import BaseRepository from '#common/base/BaseRepository.js';
 
-import { BOOK_MODEL, BOOK_PUBLIC_SELECT } from './book.constants.js';
+import { BOOK_MODEL, BOOK_PUBLIC_SELECT, ISBN_SEPARATORS } from './book.constants.js';
 
 /** @typedef {import('#src/generated/prisma/index.js').Prisma.TransactionClient} TransactionClient */
 
@@ -22,5 +22,34 @@ export default class BookRepository extends BaseRepository {
    */
   isbnExists(isbn, tx) {
     return this.exists({ isbn }, tx);
+  }
+
+  /**
+   * One page of books with optional filters. `orderBy` must come from `BOOK_SORTABLE_FIELDS`.
+   * @param {object} params
+   * @param {string} [params.search] Case-insensitive match on title or author, or part of the
+   *   ISBN (the term is normalized like a stored ISBN first, so `978-0-13` matches).
+   * @param {string} [params.genre] Case-insensitive exact match.
+   * @param {boolean} [params.isAvailable]
+   * @param {number} params.limit
+   * @param {number} params.offset
+   * @param {Record<string, unknown>[]} params.orderBy
+   * @param {TransactionClient} [tx]
+   * @returns {Promise<{ rows: object[], total: number }>}
+   */
+  list({ search, genre, isAvailable, limit, offset, orderBy }, tx) {
+    const where = {};
+    if (isAvailable !== undefined) where.isAvailable = isAvailable;
+    if (genre) where.genre = { equals: genre, mode: 'insensitive' };
+    if (search) {
+      where.OR = [
+        { title: { contains: search, mode: 'insensitive' } },
+        { author: { contains: search, mode: 'insensitive' } },
+      ];
+      const isbnTerm = search.replace(ISBN_SEPARATORS, '').toUpperCase();
+      if (isbnTerm) where.OR.push({ isbn: { contains: isbnTerm } });
+    }
+
+    return this.findAndCount({ where, limit, offset, orderBy }, tx);
   }
 }

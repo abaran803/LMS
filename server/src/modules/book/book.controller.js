@@ -9,6 +9,12 @@ export default class BookController {
   }
 
   /** @type {import('express').RequestHandler} */
+  list = async (req, res) => {
+    const { books, meta } = await this.bookService.list(req.validated.query);
+    return ApiResponse.ok(res, books, BOOK_MESSAGES.LISTED, meta);
+  };
+
+  /** @type {import('express').RequestHandler} */
   create = async (req, res) => {
     const book = await this.bookService.create(req.validated.body);
     return ApiResponse.created(res, book, BOOK_MESSAGES.CREATED);

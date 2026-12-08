@@ -1,6 +1,12 @@
+import { SORT_ORDER } from '#common/constants/index.js';
+import { buildPaginationMeta, getPaginationParams } from '#common/helpers/pagination.helper.js';
 import ApiError from '#common/utils/ApiError.js';
 
-import { BOOK_MESSAGES } from './book.constants.js';
+import {
+  BOOK_MESSAGES,
+  BOOK_NULLABLE_SORT_FIELDS,
+  BOOK_SORTABLE_FIELDS,
+} from './book.constants.js';
 
 /**
  * Book catalogue (§14.3). Each book is a single copy; `isAvailable` belongs to the borrow and
@@ -11,6 +17,36 @@ export default class BookService {
   /** @param {{ bookRepository: import('./book.repository.js').default }} deps */
   constructor({ bookRepository }) {
     this.bookRepository = bookRepository;
+  }
+
+  /**
+   * Paginated catalogue, open to every verified user. Deleted books are never listed.
+   * @param {{ page: number, limit: number, sortBy: string, sortOrder: string, search?: string,
+   *   genre?: string, isAvailable?: boolean }} query Validated `listBooksQuery`.
+   * @returns {Promise<{ books: object[], meta: import('#common/helpers/pagination.helper.js').PaginationMeta }>}
+   */
+  async list({ page, limit, sortBy, sortOrder, search, genre, isAvailable }) {
+    const pagination = getPaginationParams({ page, limit });
+    const field = BOOK_SORTABLE_FIELDS[sortBy];
+    const direction = BOOK_NULLABLE_SORT_FIELDS.includes(field)
+      ? { sort: sortOrder, nulls: 'last' }
+      : sortOrder;
+    // `id` breaks ties so offset pages stay stable when the sort field has duplicates.
+    const orderBy = [{ [field]: direction }, { id: SORT_ORDER.DESC }];
+
+    const { rows, total } = await this.bookRepository.list({
+      search,
+      genre,
+      isAvailable,
+      limit: pagination.limit,
+      offset: pagination.offset,
+      orderBy,
+    });
+
+    return {
+      books: rows,
+      meta: buildPaginationMeta({ page: pagination.page, limit: pagination.limit, total }),
+    };
   }
 
   /**
