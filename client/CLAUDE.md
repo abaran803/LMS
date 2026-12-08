@@ -36,8 +36,24 @@ the standard and say so in the reply.
 - **Folders**: `src/` holds every agreed folder (see §2), with `core/ui/` inside `core/`. Empty
   folders keep a `.gitkeep` so git tracks them; delete it once the folder has a real file. Only
   the entry files `main.jsx` and `App.jsx` sit at the `src/` root.
-- **Config**: `vite.config.js` with `@vitejs/plugin-react` and the import aliases. The dev server
-  uses Vite's default port, 5173.
+- **Config**: `vite.config.js` with `@vitejs/plugin-react`, the import aliases and the dev API
+  proxy. The dev server uses Vite's default port, 5173.
+- **Environment**: `.env.example` lists every variable; copy it to `.env` (git-ignored). Only
+  `VITE_*` variables reach the browser bundle, so never put a secret in one.
+  `VITE_API_BASE_URL` is the API base including the server's `API_PREFIX`, with no trailing `/`:
+  a same-origin path (`/api/v1`) or a full http(s) URL. `API_PROXY_TARGET` (dev only, read by
+  `vite.config.js`) is the server's address (`http://localhost:3000`).
+- **App config**: `src/config/env.schema.js` is a zod schema of every `VITE_*` variable;
+  `src/config/index.js` parses `import.meta.env` with it, throws one error listing every problem,
+  and exports a frozen `config` object (`mode`, `isDev`, `isProd`, `api.baseUrl`). `main.jsx`
+  imports it first so a bad env fails before anything renders. Read settings from `@config/index.js`,
+  never from `import.meta.env` directly. A new variable goes in the schema, `config` and
+  `.env.example` together.
+- **Reaching the API in dev**: when `VITE_API_BASE_URL` is a path, the Vite dev server proxies
+  that path to `API_PROXY_TARGET`, so the browser makes same-origin calls and the server needs no
+  CORS in dev (`CORS_ORIGINS` can stay empty). In production the API must be served on the same
+  origin by a reverse proxy, or `VITE_API_BASE_URL` set to the API's full URL with this app's
+  origin in the server's `CORS_ORIGINS`.
 - **Import aliases**: one per `src/` folder, `@<folder>/*` → `src/<folder>/*` (`@assets`,
   `@components`, `@config`, `@constants`, `@core`, `@helpers`, `@hooks`, `@layouts`, `@pages`,
   `@routes`, `@services`, `@store`, `@styles`, `@tests`, `@utils`), plus `@/*` → `src/*` for files
@@ -105,7 +121,9 @@ Each row is added when its step in `SETUP_REMAINING.md` is decided.
 | Server state    | TanStack Query (React Query)                              |
 | HTTP client     | axios                                                     |
 | Routing         | React Router                                              |
-| Validation      | zod (with React Hook Form)                                |
+| Validation      | zod (with React Hook Form; also validates the env)        |
+| Env config      | `src/config/` zod schema, checked at startup              |
+| Dev API access  | Vite dev-server proxy (same origin, no CORS in dev)       |
 | Icons           | lucide-react                                              |
 | Toasts          | Sonner                                                    |
 | Testing         | Vitest (tests only when explicitly asked)                 |

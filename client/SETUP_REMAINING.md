@@ -27,13 +27,7 @@ server's modules and parts, with `auth` first.
 ## Setup steps
 
 Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor), 6 (git
-hooks), 7 (import aliases) and 8 (folder skeleton) are done.
-
-### 9. Environment config
-
-`.env.example`, `config/` reading the API base URL and other settings, validated at startup.
-Validation approach **(ask)**. How the dev app reaches the API: dev-server proxy or server CORS
-**(ask)**.
+hooks), 7 (import aliases), 8 (folder skeleton) and 9 (environment config) are done.
 
 ### 10. Tailwind CSS
 
