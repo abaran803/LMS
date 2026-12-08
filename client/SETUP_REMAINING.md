@@ -26,12 +26,7 @@ server's modules and parts, with `auth` first.
 
 ## Setup steps
 
-Steps 1 (React SPA), 2 (Vite project init), 3 (formatting) and 4 (linting) are done.
-
-### 5. Editor (VS Code)
-
-Shared settings and recommended extensions so every developer gets format and lint on save.
-Root `.vscode/` or `client/.vscode/` **(ask)**.
+Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting) and 5 (editor) are done.
 
 ### 6. Git hooks
 
@@ -41,7 +36,9 @@ from `server/.husky` **(ask)**.
 ### 7. Import aliases
 
 `jsconfig.json` and the matching Vite alias, so imports and editor auto-imports agree. Alias style
-(`@/`, `#`, …) **(ask)**.
+(`@/`, `#`, …) **(ask)**. The root `.vscode/settings.json` sets
+`importModuleSpecifierEnding: "js"`, so `jsconfig.json` needs `"jsx": "preserve"` or editor
+auto-imports of `.jsx` files get a `.js` ending.
 
 ### 8. Folder skeleton
 

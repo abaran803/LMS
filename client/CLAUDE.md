@@ -50,6 +50,11 @@ the standard and say so in the reply.
   `server/` (`no-console`, `no-unused-vars` ignoring `_`-prefixed args, `prefer-const`, `eqeqeq`,
   `no-var`, `object-shorthand`). `eslint-config-prettier` stays last. Ignores `node_modules/`,
   `dist/`, `coverage/`.
+- **Editor**: VS Code, using the repo root's shared `.vscode/` (no `client/.vscode/`), so open
+  the repo root. `settings.json` formats with Prettier on save and runs ESLint fixes on save
+  (`eslint.workingDirectories: auto` finds `client/eslint.config.js`); `extensions.json`
+  recommends ESLint, Prettier and EditorConfig. It is shared with `server/`: change it with both
+  in mind.
 - **Ignored**: `client/.gitignore` (dependencies, `dist/`, env files except `.env.example`, logs,
   OS/editor files).
 
@@ -73,6 +78,7 @@ Each row is added when its step in `SETUP_REMAINING.md` is decided.
 | Package manager | npm (lockfile: `package-lock.json`)                       |
 | Runtime         | Node 24 (`.nvmrc`, same as `server/`)                     |
 | Linting         | ESLint (flat config), react-hooks + react-refresh plugins |
+| Editor          | VS Code, shared root `.vscode/`                           |
 | Styling         | Tailwind CSS                                              |
 | Design system   | shadcn/ui                                                 |
 | App-wide state  | Redux + Redux Toolkit                                     |
