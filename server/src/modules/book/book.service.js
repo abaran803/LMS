@@ -50,6 +50,18 @@ export default class BookService {
   }
 
   /**
+   * One book, open to every verified user.
+   * @param {string} id
+   * @returns {Promise<object>}
+   * @throws {ApiError} 404 when there is no such book or it was deleted.
+   */
+  async getById(id) {
+    const book = await this.bookRepository.findById(id);
+    if (!book) throw ApiError.notFound(BOOK_MESSAGES.NOT_FOUND);
+    return book;
+  }
+
+  /**
    * Adds a book. It starts available.
    * @param {{ title: string, author: string, isbn?: string | null } & Record<string, unknown>} data
    *   Validated `createBookBody`.

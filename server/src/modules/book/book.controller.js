@@ -19,4 +19,10 @@ export default class BookController {
     const book = await this.bookService.create(req.validated.body);
     return ApiResponse.created(res, book, BOOK_MESSAGES.CREATED);
   };
+
+  /** @type {import('express').RequestHandler} */
+  getById = async (req, res) => {
+    const book = await this.bookService.getById(req.validated.params.id);
+    return ApiResponse.ok(res, book, BOOK_MESSAGES.FETCHED);
+  };
 }

@@ -13,6 +13,7 @@ import {
   DOCS_AUTH,
   errorCase,
   operation,
+  pathParam,
   queryParam,
   requestBody,
   schemaRef,
@@ -130,6 +131,28 @@ const BOOK_EXAMPLE = Object.freeze({
   createdAt: '2026-12-08T10:00:00.000Z',
   updatedAt: '2026-12-08T10:00:00.000Z',
 });
+
+// ---------------------------------------------------------------------------------------------
+// Shared errors and parameters
+// ---------------------------------------------------------------------------------------------
+
+const ERRORS = Object.freeze({
+  NOT_FOUND: errorCase(
+    HTTP_STATUS.NOT_FOUND,
+    ERROR_CODES.NOT_FOUND,
+    BOOK_MESSAGES.NOT_FOUND,
+    'No such book, or it was deleted',
+  ),
+  INVALID_ID: validationCase('`id` is not a UUID', [
+    { location: 'params', field: 'id', message: 'id must be a valid GUID' },
+  ]),
+});
+
+const ID_PARAM = pathParam(
+  'id',
+  { type: 'string', format: 'uuid', example: BOOK_EXAMPLE.id },
+  'Book id.',
+);
 
 // ---------------------------------------------------------------------------------------------
 // Request bodies
@@ -291,6 +314,23 @@ export default Object.freeze({
           ]),
           ...API_ERRORS,
         ],
+      }),
+    },
+    '/{id}': {
+      get: operation({
+        summary: 'Get a book',
+        description: 'Any signed-in, verified user. A deleted book is not found.',
+        auth: DOCS_AUTH.BEARER,
+        parameters: [ID_PARAM],
+        responses: {
+          [HTTP_STATUS.OK]: successResponse({
+            description: 'The book.',
+            message: BOOK_MESSAGES.FETCHED,
+            dataSchema: schemaRef('Book'),
+            data: BOOK_EXAMPLE,
+          }),
+        },
+        errors: [...VERIFIED_TOKEN_ERRORS, ERRORS.NOT_FOUND, ERRORS.INVALID_ID, ...API_ERRORS],
       }),
     },
   },

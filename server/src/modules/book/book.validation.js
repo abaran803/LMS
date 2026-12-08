@@ -44,6 +44,10 @@ const publishedYearField = Joi.number()
 // Request schemas
 // ---------------------------------------------------------------------------------------------
 
+export const bookIdParams = Joi.object({
+  id: Joi.string().uuid().required(),
+});
+
 /** `GET /books` (any verified user). */
 export const listBooksQuery = Joi.object({
   page: Joi.number().integer().min(1).default(PAGINATION.DEFAULT_PAGE),

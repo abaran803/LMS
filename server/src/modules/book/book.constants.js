@@ -2,6 +2,7 @@
 export const BOOK_MODEL = 'book';
 
 export const BOOK_PATH = '/books';
+export const BOOK_ID_PATH = '/:id';
 
 /**
  * Fields any API response may contain. `deletedAt` is left out because reads never return
@@ -61,5 +62,7 @@ export const ISBN_SEPARATORS = /[\s-]/g;
 export const BOOK_MESSAGES = Object.freeze({
   CREATED: 'Book created successfully',
   LISTED: 'Books fetched successfully',
+  FETCHED: 'Book fetched successfully',
+  NOT_FOUND: 'Book not found',
   ISBN_TAKEN: 'A book with this ISBN already exists',
 });
