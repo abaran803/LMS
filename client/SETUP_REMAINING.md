@@ -26,12 +26,8 @@ server's modules and parts, with `auth` first.
 
 ## Setup steps
 
-Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting) and 5 (editor) are done.
-
-### 6. Git hooks
-
-husky + lint-staged for client files. Where husky lives, given that `server/` already installs it
-from `server/.husky` **(ask)**.
+Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor) and 6 (git
+hooks) are done.
 
 ### 7. Import aliases
 

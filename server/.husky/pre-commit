@@ -1,2 +1,10 @@
-cd server
-npx lint-staged
+# Shared hook for server/ and client/: run each app's lint-staged only when it has staged files.
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+
+if echo "$staged" | grep -q '^server/'; then
+  (cd server && npx lint-staged) || exit 1
+fi
+
+if echo "$staged" | grep -q '^client/'; then
+  (cd client && npx lint-staged) || exit 1
+fi

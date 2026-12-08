@@ -55,6 +55,12 @@ the standard and say so in the reply.
   (`eslint.workingDirectories: auto` finds `client/eslint.config.js`); `extensions.json`
   recommends ESLint, Prettier and EditorConfig. It is shared with `server/`: change it with both
   in mind.
+- **Git hooks**: lint-staged only (no husky in `client/`). Git has one hooks folder per repo, so
+  the client shares `server/.husky/`, which `server/`'s `prepare` script installs: run
+  `npm install` in `server/` once to get the hooks. Its `pre-commit` runs each app's
+  `npx lint-staged` only when that app has staged files. Client rules (in `package.json`):
+  `*.{js,jsx}` → `eslint --fix` then `prettier --write`; `*.{json,md,css,html,yml,yaml}` →
+  `prettier --write`. The hook is shared with `server/`: change it with both in mind.
 - **Ignored**: `client/.gitignore` (dependencies, `dist/`, env files except `.env.example`, logs,
   OS/editor files).
 
@@ -79,6 +85,7 @@ Each row is added when its step in `SETUP_REMAINING.md` is decided.
 | Runtime         | Node 24 (`.nvmrc`, same as `server/`)                     |
 | Linting         | ESLint (flat config), react-hooks + react-refresh plugins |
 | Editor          | VS Code, shared root `.vscode/`                           |
+| Git hooks       | lint-staged, via the shared `server/.husky/` pre-commit   |
 | Styling         | Tailwind CSS                                              |
 | Design system   | shadcn/ui                                                 |
 | App-wide state  | Redux + Redux Toolkit                                     |
