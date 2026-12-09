@@ -28,12 +28,8 @@ server's modules and parts, with `auth` first.
 
 Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor), 6 (git
 hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tailwind CSS),
-11 (shadcn/ui and theming), 12 (icons and toasts), 13 (routing), 14 (Redux store) and 15 (HTTP client) are done.
-
-### 16. React Query
-
-`QueryClient` and provider, defaults (stale time, retries, refetch on focus), query-key
-conventions in `constants/` **(ask defaults)**.
+11 (shadcn/ui and theming), 12 (icons and toasts), 13 (routing), 14 (Redux store), 15 (HTTP client) and
+16 (React Query) are done.
 
 ### 17. Forms and validation
 

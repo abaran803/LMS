@@ -32,8 +32,8 @@ the standard and say so in the reply.
 
 - **Project**: Vite + React SPA, set up by hand (no `create-vite` template). Entry is
   `index.html` → `src/main.jsx` (renders `<App />` inside `StrictMode` and the Redux `Provider`
-  into `#root`) → `src/App.jsx` (calls `useThemeSync()`, mounts `TooltipProvider`, the
-  `RouterProvider` and the `Toaster`).
+  into `#root`) → `src/App.jsx` (calls `useThemeSync()`, mounts the `QueryClientProvider`,
+  `TooltipProvider`, the `RouterProvider`, the `Toaster` and the React Query Devtools).
 - **Folders**: `src/` holds every agreed folder (see §2), with `core/ui/` inside `core/`. Empty
   folders keep a `.gitkeep` so git tracks them; delete it once the folder has a real file. Only
   the entry files `main.jsx` and `App.jsx` sit at the `src/` root.
@@ -174,6 +174,23 @@ the standard and say so in the reply.
   `ApiError.from(error)` converts anything a request throws. Branch on `code`, never on the
   message: `ERROR_CODES` (`src/constants/errorCodes.js`) mirrors the server's, plus
   `CLIENT_ERROR_CODES` (`NETWORK_ERROR`, `TIMEOUT`, `CANCELLED`, `UNKNOWN_ERROR`).
+- **Server state**: TanStack Query (React Query). The one `queryClient` is exported from
+  `src/services/queryClient.js` (so non-React code, e.g. sign-out, can reach the cache) and
+  mounted with `QueryClientProvider` in `App.jsx`. Query functions call `httpClient`, so their
+  errors are `ApiError`s. Defaults: `staleTime` 1 minute; refetch on window focus (and on
+  reconnect) on; `gcTime` the library default (5 minutes); a query retries at most twice, and
+  only when no response arrived (network, timeout; never `CANCELLED`), on a 5xx or on
+  `RATE_LIMITED`; a 4xx is final at once; mutations never retry. Global errors: the
+  `QueryCache`'s `onError` shows `toast.error(error.message)` only when a query that already has
+  data fails (a background refetch); a first-load error is shown by the page, and each mutation
+  handles its own errors. Mutations invalidate the queries they change.
+- **Query keys**: hierarchical keys from the `QUERY_KEYS` factory (`src/constants/queryKeys.js`),
+  never written by hand. One factory per resource, with only the keys a screen uses:
+  `all` (`['<resource>']`), `lists()`, `list(params)`, `details()`, `detail(id)`, plus extras
+  such as `users.me()`. Invalidate a parent key to refetch everything under it
+  (`QUERY_KEYS.users.all`). Defined so far: `users`.
+- **React Query Devtools**: `@tanstack/react-query-devtools` (dev dependency), rendered in
+  `App.jsx`; it renders nothing in a production build. Its button sits bottom-right.
 - **Auth tokens**: `src/services/tokenStorage.js` keeps the access token in memory only and
   the refresh token in `localStorage` (`REFRESH_TOKEN_STORAGE_KEY` in `src/constants/auth.js`);
   `storeTokens(tokens)` takes the `tokens` object the API returns, `clearTokens()` drops both.
@@ -252,6 +269,9 @@ Each row is added when its step in `SETUP_REMAINING.md` is decided.
 | State effects   | React hooks (`useThemeSync`), slices stay pure            |
 | Forms           | React Hook Form                                           |
 | Server state    | TanStack Query (React Query)                              |
+| Query defaults  | 1 min stale, smart retry ×2, refetch on focus             |
+| Query keys      | `QUERY_KEYS` factory per resource, hierarchical           |
+| Query devtools  | `@tanstack/react-query-devtools`, dev only                |
 | HTTP client     | axios instance in `services/`, unwraps the envelope       |
 | API errors      | Own `ApiError` class (status, code, message, details)     |
 | Auth tokens     | Access in memory, refresh in `localStorage`               |
