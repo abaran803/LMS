@@ -1,10 +1,14 @@
+import { RouterProvider } from 'react-router';
+
 import { Toaster } from '@core/ui/sonner.jsx';
+import { TooltipProvider } from '@core/ui/tooltip.jsx';
+import { router } from '@routes/index.jsx';
 
 export default function App() {
   return (
-    <>
-      <h1 className="p-6 text-2xl font-semibold">LMS</h1>
+    <TooltipProvider>
+      <RouterProvider router={router} />
       <Toaster position="top-right" />
-    </>
+    </TooltipProvider>
   );
 }

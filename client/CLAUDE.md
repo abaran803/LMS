@@ -32,7 +32,7 @@ the standard and say so in the reply.
 
 - **Project**: Vite + React SPA, set up by hand (no `create-vite` template). Entry is
   `index.html` → `src/main.jsx` (renders `<App />` in `StrictMode` into `#root`) →
-  `src/App.jsx` (a placeholder for now, which also mounts the `Toaster`).
+  `src/App.jsx` (mounts `TooltipProvider`, the `RouterProvider` and the `Toaster`).
 - **Folders**: `src/` holds every agreed folder (see §2), with `core/ui/` inside `core/`. Empty
   folders keep a `.gitkeep` so git tracks them; delete it once the folder has a real file. Only
   the entry files `main.jsx` and `App.jsx` sit at the `src/` root.
@@ -84,6 +84,12 @@ the standard and say so in the reply.
   `@core/ui`), other aliases are `@components`, `@utils`, `@hooks`. Every component needs
   `radix-ui` and `class-variance-authority` (installed) and imports `cn` from the `cn` package
   directly. Our own code imports `cn` from `@utils/cn.js`, which re-exports that package.
+  After each `shadcn add`, tidy the generated files by hand: add the file extension to their
+  `@core/ui/…` and `@hooks/…` imports, delete an unused `import * as React`, and move any hook
+  shadcn writes into a literal `client/@hooks/` folder into `src/hooks/`. In use:
+  `button`, `input`, `separator`, `sheet`, `sidebar`, `skeleton`, `sonner`, `tooltip`.
+  `src/hooks/use-mobile.js` (the sidebar's) was rewritten with `useSyncExternalStore`, so
+  re-adding it overwrites that. Tooltips need the `TooltipProvider` mounted in `App.jsx`.
   `index.css` imports `tw-animate-css` (animations) and `shadcn/tailwind.css` (the `shadcn` dev
   dependency: `data-*` state variants and keyframes the components use).
 - **Design tokens**: in `index.css`, from the prototype. `:root` (light) and `.dark` set CSS
@@ -118,12 +124,41 @@ the standard and say so in the reply.
   `<Toaster position="top-right" />` is mounted in `App.jsx`; show toasts with `toast()`,
   `toast.success()`, `toast.error()`… imported from `sonner`. Re-running `shadcn add sonner`
   overwrites these changes.
+- **Routing**: React Router in data mode. `src/routes/index.jsx` builds the `router` with
+  `createBrowserRouter`; `App.jsx` renders it with `RouterProvider`. Every path is in `ROUTES`
+  (`src/constants/routes.js`); never write a path string elsewhere, and build paths with params
+  with `generatePath(ROUTES.BOOK, { bookId })`. Pages live in `src/pages/` as `<Name>Page.jsx`,
+  default-exporting the component, and are lazy-loaded per route through the `lazyPage`
+  helper in `routes/index.jsx`, so each is its own chunk (the 404 page is imported eagerly).
+  Route tree: public auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`,
+  `/reset-password`) in `AuthLayout`; then `RequireAuth` → `RequireVerifiedEmail` → `AppLayout` holding `/` (redirects
+  to `/books`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, and `RequireAdmin`
+  around `/admin/books`, `/admin/users`, `/admin/users/:userId`; `*` is the 404 page. Every page
+  but the 404 is a placeholder for its feature module. The root route's
+  `hydrateFallbackElement` is empty until step 18 adds loading states.
+- **Route guards**: `src/routes/guards/`, pathless wrapper routes that render `<Outlet />` or
+  `<Navigate replace>`: `RequireAuth` (signed out → `/login`, with `state.from`),
+  `RequireVerifiedEmail` (no `emailVerifiedAt` → `/verify-email`) and `RequireAdmin`
+  (`accountType` not `admin` → `/`). The server still enforces access; guards only steer the UI.
+  They read the user from `useCurrentUser()` (`src/hooks/useCurrentUser.js`), for now a
+  **temporary stub** that returns a signed-in, verified admin (`null` would mean signed out);
+  step 14 replaces its body with a Redux selector. `ACCOUNT_TYPES` in
+  `src/constants/accountType.js` mirrors the server's constant.
+- **Layouts**: `src/layouts/AppLayout.jsx` is the signed-in shell: shadcn's `SidebarProvider`,
+  `AppSidebar` (`src/components/AppSidebar.jsx`) and a `SidebarInset` with a header holding the
+  `SidebarTrigger` and the page in `<main>`. The sidebar follows the prototype: logo, a Library
+  group (Catalogue, My loans, History & fines, Profile), an Admin group shown to admins only, and
+  a footer with the user's initials, name, role and a sign-out link (to `/login` until module A
+  adds sign-out). It collapses to icons on desktop (`Ctrl/Cmd+B`) and is a sheet on mobile;
+  active items use `bg-primary-soft text-primary`. `src/layouts/AuthLayout.jsx` centres the
+  signed-out pages in one column.
 - **Linting**: ESLint flat config in `eslint.config.js`: `@eslint/js` recommended,
   `eslint-plugin-react-hooks` (flat recommended), `eslint-plugin-react-refresh` (Vite preset),
   browser globals for `.js`/`.jsx` (Node globals for `*.config.js`), and the same extra rules as
   `server/` (`no-console`, `no-unused-vars` ignoring `_`-prefixed args, `prefer-const`, `eqeqeq`,
-  `no-var`, `object-shorthand`). `eslint-config-prettier` stays last. Ignores `node_modules/`,
-  `dist/`, `coverage/`.
+  `no-var`, `object-shorthand`). `src/core/ui/**` turns off
+  `react-refresh/only-export-components`, since shadcn files export helpers next to components.
+  `eslint-config-prettier` stays last. Ignores `node_modules/`, `dist/`, `coverage/`.
 - **Editor**: VS Code, using the repo root's shared `.vscode/` (no `client/.vscode/`), so open
   the repo root. `settings.json` formats with Prettier on save and runs ESLint fixes on save
   (`eslint.workingDirectories: auto` finds `client/eslint.config.js`); `extensions.json`
@@ -172,7 +207,11 @@ Each row is added when its step in `SETUP_REMAINING.md` is decided.
 | Forms           | React Hook Form                                           |
 | Server state    | TanStack Query (React Query)                              |
 | HTTP client     | axios                                                     |
-| Routing         | React Router                                              |
+| Routing         | React Router, data mode (`createBrowserRouter`)           |
+| Route guards    | Pathless wrapper routes (`<Outlet />` / `<Navigate>`)     |
+| Code splitting  | One lazy-loaded chunk per page route                      |
+| Route paths     | `ROUTES` in `src/constants/routes.js`                     |
+| App shell       | shadcn `Sidebar` (collapsible, mobile sheet)              |
 | Validation      | zod (with React Hook Form; also validates the env)        |
 | Env config      | `src/config/` zod schema, checked at startup              |
 | Dev API access  | Vite dev-server proxy (same origin, no CORS in dev)       |

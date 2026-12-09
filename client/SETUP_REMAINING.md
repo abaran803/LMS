@@ -28,17 +28,13 @@ server's modules and parts, with `auth` first.
 
 Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor), 6 (git
 hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tailwind CSS),
-11 (shadcn/ui and theming) and 12 (icons and toasts) are done.
-
-### 13. Routing
-
-Router, `routes/` with signed-in, verified-email and admin-only guards, `layouts/` (app shell
-with the sidebar), placeholder `pages/` and a 404 page, with React Router. Router mode (declarative or data) **(ask)**.
+11 (shadcn/ui and theming), 12 (icons and toasts) and 13 (routing) are done.
 
 ### 14. Redux store
 
-`store/` with Redux Toolkit, the `Provider`, first slices (signed-in user, theme), passing the theme to the `Toaster`. Which state
-goes in Redux vs. React Query **(ask)**.
+`store/` with Redux Toolkit, the `Provider`, first slices (signed-in user, theme), passing the
+theme to the `Toaster`, and replacing the stub in `hooks/useCurrentUser.js` with a selector.
+Which state goes in Redux vs. React Query **(ask)**.
 
 ### 15. HTTP client
 

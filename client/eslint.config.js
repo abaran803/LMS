@@ -31,6 +31,13 @@ export default [
     },
   },
   {
+    // shadcn/ui components export helpers (variants, hooks) next to components by design.
+    files: ['src/core/ui/**/*.{js,jsx}'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
+  },
+  {
     // Config files run in Node, not the browser.
     files: ['*.config.js'],
     languageOptions: {
