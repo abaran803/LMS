@@ -28,13 +28,7 @@ server's modules and parts, with `auth` first.
 
 Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor), 6 (git
 hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tailwind CSS),
-11 (shadcn/ui and theming), 12 (icons and toasts), 13 (routing) and 14 (Redux store) are done.
-
-### 15. HTTP client
-
-axios instance in `services/`: base URL, reading the server's `ApiResponse` / `ApiError`
-envelope, error mapping. Auth token storage and the refresh-on-401 flow **(ask)**; a server
-change (e.g. httpOnly cookie) would be its own server branch first.
+11 (shadcn/ui and theming), 12 (icons and toasts), 13 (routing), 14 (Redux store) and 15 (HTTP client) are done.
 
 ### 16. React Query
 

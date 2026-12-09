@@ -164,6 +164,27 @@ the standard and say so in the reply.
   signed out; module A part 2 removes the stub. `themeSlice`: `theme` (initial value from
   `getStoredTheme()`), action `themeChanged(theme)`, selector `selectTheme`. Components use
   `useSelector` / `useDispatch` from `react-redux`.
+- **HTTP client**: axios. Every API call goes through `httpClient` (default export of
+  `src/services/httpClient.js`), an axios instance with `baseURL` `config.api.baseUrl`; paths
+  are relative to it and live in `API_PATHS` (`src/constants/apiPaths.js`), never as strings
+  elsewhere. A success resolves with the envelope body without `success`:
+  `{ data, message, meta }` (`data` is `null` on 204). A failure rejects with an `ApiError`
+  (`src/services/ApiError.js`): `status` (`0` when no response arrived), `code`, `message`
+  (safe to show), `details` (e.g. validation `[{ location, field, message }]`), `requestId`.
+  `ApiError.from(error)` converts anything a request throws. Branch on `code`, never on the
+  message: `ERROR_CODES` (`src/constants/errorCodes.js`) mirrors the server's, plus
+  `CLIENT_ERROR_CODES` (`NETWORK_ERROR`, `TIMEOUT`, `CANCELLED`, `UNKNOWN_ERROR`).
+- **Auth tokens**: `src/services/tokenStorage.js` keeps the access token in memory only and
+  the refresh token in `localStorage` (`REFRESH_TOKEN_STORAGE_KEY` in `src/constants/auth.js`);
+  `storeTokens(tokens)` takes the `tokens` object the API returns, `clearTokens()` drops both.
+  The request interceptor sends `Authorization: Bearer <access token>` when there is one. On a
+  401 with `TOKEN_EXPIRED`, or a 401 `UNAUTHORIZED` sent without a token while a refresh token is
+  saved (after a reload), the client calls `POST /auth/refresh` once, shared by every request
+  waiting on it (the server rotates refresh tokens and ends the session if one is used twice),
+  then retries each request once. The refresh uses a separate bare axios instance, so it never
+  triggers itself. If the refresh fails with 401/403, the tokens are cleared and `signedOut()`
+  is dispatched, so the route guards send the user to `/login`; a network failure keeps them.
+  Two tabs refreshing at the same moment can still end the session.
 - **Layouts**: `src/layouts/AppLayout.jsx` is the signed-in shell: shadcn's `SidebarProvider`,
   `AppSidebar` (`src/components/AppSidebar.jsx`) and a `SidebarInset` with a header holding the
   `SidebarTrigger` and the `ThemeToggle`, and the page in `<main>`. The sidebar follows the
@@ -231,7 +252,10 @@ Each row is added when its step in `SETUP_REMAINING.md` is decided.
 | State effects   | React hooks (`useThemeSync`), slices stay pure            |
 | Forms           | React Hook Form                                           |
 | Server state    | TanStack Query (React Query)                              |
-| HTTP client     | axios                                                     |
+| HTTP client     | axios instance in `services/`, unwraps the envelope       |
+| API errors      | Own `ApiError` class (status, code, message, details)     |
+| Auth tokens     | Access in memory, refresh in `localStorage`               |
+| Token refresh   | On 401, single shared refresh, retry once                 |
 | Routing         | React Router, data mode (`createBrowserRouter`)           |
 | Route guards    | Pathless wrapper routes (`<Outlet />` / `<Navigate>`)     |
 | Code splitting  | One lazy-loaded chunk per page route                      |
