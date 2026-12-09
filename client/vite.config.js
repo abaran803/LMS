@@ -16,6 +16,7 @@ const SRC_FOLDERS = [
   'layouts',
   'pages',
   'routes',
+  'schemas',
   'services',
   'store',
   'styles',

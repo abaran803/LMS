@@ -57,7 +57,7 @@ the standard and say so in the reply.
   origin in the server's `CORS_ORIGINS`.
 - **Import aliases**: one per `src/` folder, `@<folder>/*` → `src/<folder>/*` (`@assets`,
   `@components`, `@config`, `@constants`, `@core`, `@helpers`, `@hooks`, `@layouts`, `@pages`,
-  `@routes`, `@services`, `@store`, `@styles`, `@tests`, `@utils`), plus `@/*` → `src/*` for files
+  `@routes`, `@schemas`, `@services`, `@store`, `@styles`, `@tests`, `@utils`), plus `@/*` → `src/*` for files
   at the `src/` root (e.g. `import App from '@/App.jsx'`). They are set in two places that must
   match: `SRC_FOLDERS` in `vite.config.js` (for the build) and `paths` in `jsconfig.json` (for the
   editor). A new top-level `src/` folder gets its alias in both. Import across folders with an
@@ -89,8 +89,9 @@ the standard and say so in the reply.
   `@core/ui/…` and `@hooks/…` imports, delete an unused `import * as React`, turn its
   `function` declarations into arrow functions, and move any hook shadcn writes into a literal
   `client/@hooks/` folder into `src/hooks/`. In use:
-  `button`, `dropdown-menu`, `input`, `separator`, `sheet`, `sidebar`, `skeleton`, `sonner`,
-  `tooltip`.
+  `button`, `dropdown-menu`, `field`, `input`, `label`, `separator`, `sheet`, `sidebar`,
+  `skeleton`, `sonner`, `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
+  `field` replaces it.)
   `src/hooks/use-mobile.js` (the sidebar's) was rewritten with `useSyncExternalStore`, so
   re-adding it overwrites that. Tooltips need the `TooltipProvider` mounted in `App.jsx`.
   `index.css` imports `tw-animate-css` (animations) and `shadcn/tailwind.css` (the `shadcn` dev
@@ -191,6 +192,29 @@ the standard and say so in the reply.
   (`QUERY_KEYS.users.all`). Defined so far: `users`.
 - **React Query Devtools**: `@tanstack/react-query-devtools` (dev dependency), rendered in
   `App.jsx`; it renders nothing in a production build. Its button sits bottom-right.
+- **Forms**: React Hook Form with zod through `zodResolver` (`@hookform/resolvers/zod`). Every
+  form calls `useForm({ resolver: zodResolver(schema), mode: 'onTouched', defaultValues })`:
+  a field validates when first left, then on every change. Give every field a default value
+  (`''` for text). Lay forms out with shadcn's `field` parts (`FieldGroup`, `Field`,
+  `FieldLabel`, `FieldDescription`, `FieldError` in `src/core/ui/field.jsx`) and wire each input
+  with RHF's `<Controller>`: `<Field data-invalid={fieldState.invalid}>`, the input gets `id`,
+  `{...field}` and `aria-invalid={fieldState.invalid}`, and `<FieldError errors={[fieldState.error]} />`.
+  `handleSubmit` receives the schema's output (trimmed, empty optional fields as `null`).
+- **Validation schemas**: zod, in `src/schemas/`, one file per server module
+  (`<module>Schemas.js`, mirroring the server's `<module>.validation.js`). User-facing messages
+  are written here, not copied from the server. `userSchemas.js` holds the shared field schemas:
+  `emailField` (trimmed, lowercased), `passwordField` (min 8, lowercase + uppercase + digit, at most
+  72 UTF-8 bytes), `nameField`, `profileFields` (optional `country`, `state`, `city`, `address`,
+  `postalCode` (uppercased), `countryCode`, `phoneNumber`: an empty input becomes `null`) and
+  `withPhonePair(schema)` (country code and phone number set together). The limits and patterns
+  are in `src/constants/user.js`, mirroring the server's `user.constants.js`: change both
+  together. A form's request schema is built from these in its feature module. Empty-field
+  checks use `abort: true` so a blank field shows one error.
+- **Server errors on forms**: in a mutation's `onError`, call `applyServerErrors(form, error)`
+  (`src/helpers/form.js`). A 422 `VALIDATION_ERROR`'s `details` go on the matching fields (the
+  first is focused); everything else (`INVALID_CREDENTIALS`, `CONFLICT`, a detail for a field the
+  form lacks, network errors) goes on `errors.root.server` (`ROOT_SERVER_ERROR`), which the form
+  shows above its submit button. It returns the `ApiError` for branching on `code`.
 - **Auth tokens**: `src/services/tokenStorage.js` keeps the access token in memory only and
   the refresh token in `localStorage` (`REFRESH_TOKEN_STORAGE_KEY` in `src/constants/auth.js`);
   `storeTokens(tokens)` takes the `tokens` object the API returns, `clearTokens()` drops both.
@@ -237,11 +261,11 @@ the standard and say so in the reply.
 
 ## 2. Non-negotiables
 
-| Rule     | Detail                                                                                                                                                                                                                                                                                                                                                                                       |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Language | **JavaScript only. Never TypeScript.**                                                                                                                                                                                                                                                                                                                                                       |
-| Design   | The screens follow the prototype canvas above.                                                                                                                                                                                                                                                                                                                                               |
-| Folders  | **Industry-standard, type-based folders inside `src/`, not modular**: `assets/`, `components/`, `config/`, `constants/`, `core/` (common components; shadcn/ui primitives in `core/ui/`), `helpers/`, `hooks/`, `layouts/`, `pages/`, `routes/`, `services/`, `store/`, `styles/`, `tests/`, `utils/` (shadcn's `cn()` lives here, no `lib/`). Ask before adding any other top-level folder. |
+| Rule     | Detail                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Language | **JavaScript only. Never TypeScript.**                                                                                                                                                                                                                                                                                                                                                                                      |
+| Design   | The screens follow the prototype canvas above.                                                                                                                                                                                                                                                                                                                                                                              |
+| Folders  | **Industry-standard, type-based folders inside `src/`, not modular**: `assets/`, `components/`, `config/`, `constants/`, `core/` (common components; shadcn/ui primitives in `core/ui/`), `helpers/`, `hooks/`, `layouts/`, `pages/`, `routes/`, `schemas/` (zod form schemas), `services/`, `store/`, `styles/`, `tests/`, `utils/` (shadcn's `cn()` lives here, no `lib/`). Ask before adding any other top-level folder. |
 
 ## 3. Chosen stack
 
@@ -267,7 +291,11 @@ Each row is added when its step in `SETUP_REMAINING.md` is decided.
 | Dark mode       | `.dark` class; light / dark / system, saved, no flash     |
 | App-wide state  | Redux + Redux Toolkit (session + theme only)              |
 | State effects   | React hooks (`useThemeSync`), slices stay pure            |
-| Forms           | React Hook Form                                           |
+| Forms           | React Hook Form, validated on touch (`mode: 'onTouched'`) |
+| Form UI         | shadcn `field` parts + RHF `<Controller>`                 |
+| Form resolver   | `zodResolver` from `@hookform/resolvers`                  |
+| Form schemas    | zod, in `src/schemas/`, mirroring the server's rules      |
+| Server errors   | `applyServerErrors`: fields + root alert                  |
 | Server state    | TanStack Query (React Query)                              |
 | Query defaults  | 1 min stale, smart retry ×2, refetch on focus             |
 | Query keys      | `QUERY_KEYS` factory per resource, hierarchical           |

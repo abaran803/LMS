@@ -19,7 +19,7 @@ modular (`components/`, `helpers/`, `tests/`, `services/`, `store/`, `core/` for
 components, `utils/`, …); Redux + Redux Toolkit for app-wide state; React Hook Form for forms;
 TanStack Query (React Query) for API calls; axios for HTTP; Vitest for tests (written only when
 asked). Folders in `src/`: `assets/`, `components/`, `config/`, `constants/`, `core/` (shadcn/ui
-primitives in `core/ui/`), `helpers/`, `hooks/`, `layouts/`, `pages/`, `routes/`, `services/`,
+primitives in `core/ui/`), `helpers/`, `hooks/`, `layouts/`, `pages/`, `routes/`, `schemas/`, `services/`,
 `store/`, `styles/`, `tests/`, `utils/` (shadcn's `cn()` here); React Router; zod; lucide-react;
 Sonner. Feature modules follow the
 server's modules and parts, with `auth` first.
@@ -28,13 +28,8 @@ server's modules and parts, with `auth` first.
 
 Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor), 6 (git
 hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tailwind CSS),
-11 (shadcn/ui and theming), 12 (icons and toasts), 13 (routing), 14 (Redux store), 15 (HTTP client) and
-16 (React Query) are done.
-
-### 17. Forms and validation
-
-React Hook Form setup with shadcn's form components, schema validation mirroring the server's
-rules, mapping server field errors onto fields, with zod.
+11 (shadcn/ui and theming), 12 (icons and toasts), 13 (routing), 14 (Redux store), 15 (HTTP client),
+16 (React Query) and 17 (forms and validation) are done.
 
 ### 18. Error and loading states
 
