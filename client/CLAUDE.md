@@ -31,8 +31,9 @@ the standard and say so in the reply.
 ## 1. Current state
 
 - **Project**: Vite + React SPA, set up by hand (no `create-vite` template). Entry is
-  `index.html` → `src/main.jsx` (renders `<App />` in `StrictMode` into `#root`) →
-  `src/App.jsx` (mounts `TooltipProvider`, the `RouterProvider` and the `Toaster`).
+  `index.html` → `src/main.jsx` (renders `<App />` inside `StrictMode` and the Redux `Provider`
+  into `#root`) → `src/App.jsx` (calls `useThemeSync()`, mounts `TooltipProvider`, the
+  `RouterProvider` and the `Toaster`).
 - **Folders**: `src/` holds every agreed folder (see §2), with `core/ui/` inside `core/`. Empty
   folders keep a `.gitkeep` so git tracks them; delete it once the folder has a real file. Only
   the entry files `main.jsx` and `App.jsx` sit at the `src/` root.
@@ -85,9 +86,11 @@ the standard and say so in the reply.
   `radix-ui` and `class-variance-authority` (installed) and imports `cn` from the `cn` package
   directly. Our own code imports `cn` from `@utils/cn.js`, which re-exports that package.
   After each `shadcn add`, tidy the generated files by hand: add the file extension to their
-  `@core/ui/…` and `@hooks/…` imports, delete an unused `import * as React`, and move any hook
-  shadcn writes into a literal `client/@hooks/` folder into `src/hooks/`. In use:
-  `button`, `input`, `separator`, `sheet`, `sidebar`, `skeleton`, `sonner`, `tooltip`.
+  `@core/ui/…` and `@hooks/…` imports, delete an unused `import * as React`, turn its
+  `function` declarations into arrow functions, and move any hook shadcn writes into a literal
+  `client/@hooks/` folder into `src/hooks/`. In use:
+  `button`, `dropdown-menu`, `input`, `separator`, `sheet`, `sidebar`, `skeleton`, `sonner`,
+  `tooltip`.
   `src/hooks/use-mobile.js` (the sidebar's) was rewritten with `useSyncExternalStore`, so
   re-adding it overwrites that. Tooltips need the `TooltipProvider` mounted in `App.jsx`.
   `index.css` imports `tw-animate-css` (animations) and `shadcn/tailwind.css` (the `shadcn` dev
@@ -112,18 +115,22 @@ the standard and say so in the reply.
   `src/constants/theme.js`). An inline script in `index.html` sets the class before the first
   paint, so there is no flash. Change its key and values together with the constants.
   `src/utils/theme.js` has `getStoredTheme`, `storeTheme`, `resolveTheme`, `applyTheme` and
-  `onSystemThemeChange`. The theme state and toggle come with the Redux store (step 14).
+  `onSystemThemeChange`. The choice lives in the Redux `theme` slice (see State); `useThemeSync()`
+  (`src/hooks/useThemeSync.js`, called once in `App.jsx`) saves it, applies the class and, while
+  it is `system`, follows OS changes. `ThemeToggle` (`src/components/ThemeToggle.jsx`), on the
+  right of the `AppLayout` header, is a sun/moon icon button opening a dropdown with Light, Dark
+  and System.
 - **Icons**: `lucide-react`. Import each icon by name with the `Icon` suffix
   (`import { InfoIcon } from 'lucide-react'`), size it with `size-*` and colour it with token
   utilities (`text-muted-foreground`).
 - **Toasts**: Sonner through shadcn's `sonner` component, `src/core/ui/sonner.jsx`, changed by
   hand: it does not use `next-themes` (not installed); `theme` is a prop, default `system`, which
-  the Redux theme feeds from step 14. Toasts are neutral (popover background and border from our
+  `App.jsx` feeds from the Redux theme. Toasts are neutral (popover background and border from our
   tokens, no `richColors`) with a lucide icon per type coloured by token: success `text-primary`,
   info `text-info`, warning `text-warning`, error `text-destructive`. One
-  `<Toaster position="top-right" />` is mounted in `App.jsx`; show toasts with `toast()`,
-  `toast.success()`, `toast.error()`… imported from `sonner`. Re-running `shadcn add sonner`
-  overwrites these changes.
+  `<Toaster position="top-right" theme={theme} />` is mounted in `App.jsx`; show toasts with
+  `toast()`, `toast.success()`, `toast.error()`… imported from `sonner`. Re-running
+  `shadcn add sonner` overwrites these changes.
 - **Routing**: React Router in data mode. `src/routes/index.jsx` builds the `router` with
   `createBrowserRouter`; `App.jsx` renders it with `RouterProvider`. Every path is in `ROUTES`
   (`src/constants/routes.js`); never write a path string elsewhere, and build paths with params
@@ -140,18 +147,35 @@ the standard and say so in the reply.
   `<Navigate replace>`: `RequireAuth` (signed out → `/login`, with `state.from`),
   `RequireVerifiedEmail` (no `emailVerifiedAt` → `/verify-email`) and `RequireAdmin`
   (`accountType` not `admin` → `/`). The server still enforces access; guards only steer the UI.
-  They read the user from `useCurrentUser()` (`src/hooks/useCurrentUser.js`), for now a
-  **temporary stub** that returns a signed-in, verified admin (`null` would mean signed out);
-  step 14 replaces its body with a Redux selector. `ACCOUNT_TYPES` in
+  They read the user from `useCurrentUser()` (`src/hooks/useCurrentUser.js`), which selects
+  `state.session.user` from Redux (`null` means signed out). `ACCOUNT_TYPES` in
   `src/constants/accountType.js` mirrors the server's constant.
+- **State**: Redux Toolkit. Redux holds only client state: the session (the signed-in user)
+  and the theme. Everything fetched from the API (books, loans, admin lists, profile reads) goes
+  in React Query, never in Redux; the user is copied into the session from the login and
+  `GET /users/me` responses. `src/store/index.js` builds the `store` with `configureStore` and
+  `combineSlices` (each slice mounted under its `name`; Redux DevTools in dev only).
+  Slices live in `src/store/slices/<name>Slice.js`, made with `createSlice`, default-export the
+  slice, and export their action creators and selectors (defined in the slice's `selectors`, so
+  they take the root state). Actions are named as past-tense events. Slices stay free of side
+  effects. `sessionSlice`: `user`, actions `signedIn(user)`, `userUpdated(fields)`,
+  `signedOut()`, selector `selectCurrentUser`. **Temporary**: in dev (`config.isDev`) the
+  session starts with a stub verified admin so every page is reachable; production starts
+  signed out; module A part 2 removes the stub. `themeSlice`: `theme` (initial value from
+  `getStoredTheme()`), action `themeChanged(theme)`, selector `selectTheme`. Components use
+  `useSelector` / `useDispatch` from `react-redux`.
 - **Layouts**: `src/layouts/AppLayout.jsx` is the signed-in shell: shadcn's `SidebarProvider`,
   `AppSidebar` (`src/components/AppSidebar.jsx`) and a `SidebarInset` with a header holding the
-  `SidebarTrigger` and the page in `<main>`. The sidebar follows the prototype: logo, a Library
-  group (Catalogue, My loans, History & fines, Profile), an Admin group shown to admins only, and
-  a footer with the user's initials, name, role and a sign-out link (to `/login` until module A
-  adds sign-out). It collapses to icons on desktop (`Ctrl/Cmd+B`) and is a sheet on mobile;
-  active items use `bg-primary-soft text-primary`. `src/layouts/AuthLayout.jsx` centres the
-  signed-out pages in one column.
+  `SidebarTrigger` and the `ThemeToggle`, and the page in `<main>`. The sidebar follows the
+  prototype: logo, a Library group (Catalogue, My loans, History & fines, Profile), an Admin group
+  shown to admins only, and a footer with the user's initials, name, role and a sign-out link (to
+  `/login` until module A adds sign-out). It collapses to icons on desktop (`Ctrl/Cmd+B`) and is a
+  sheet on mobile; active items use `bg-primary-soft text-primary`. `src/layouts/AuthLayout.jsx`
+  centres the signed-out pages in one column.
+- **Code style**: write new functions, components and hooks as arrow functions
+  (`const BooksPage = () => { … }; export default BooksPage;`, `export const useX = () => …`).
+  Files written before this rule (step 13's pages, guards, layouts, `AppSidebar`, and the older
+  `core/ui/` files) still use `function` declarations; convert them only when asked.
 - **Linting**: ESLint flat config in `eslint.config.js`: `@eslint/js` recommended,
   `eslint-plugin-react-hooks` (flat recommended), `eslint-plugin-react-refresh` (Vite preset),
   browser globals for `.js`/`.jsx` (Node globals for `*.config.js`), and the same extra rules as
@@ -203,7 +227,8 @@ Each row is added when its step in `SETUP_REMAINING.md` is decided.
 | Design tokens   | Prototype palette as shadcn CSS variables, light + dark   |
 | Fonts           | Inter + Space Grotesk, self-hosted via `@fontsource`      |
 | Dark mode       | `.dark` class; light / dark / system, saved, no flash     |
-| App-wide state  | Redux + Redux Toolkit                                     |
+| App-wide state  | Redux + Redux Toolkit (session + theme only)              |
+| State effects   | React hooks (`useThemeSync`), slices stay pure            |
 | Forms           | React Hook Form                                           |
 | Server state    | TanStack Query (React Query)                              |
 | HTTP client     | axios                                                     |
