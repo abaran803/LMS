@@ -75,9 +75,38 @@ the standard and say so in the reply.
   `cva()` calls (`tailwindFunctions`), reading the theme from `tailwindStylesheet`
   (`./src/styles/index.css`).
 - **Styling**: Tailwind CSS v4 through its Vite plugin (`@tailwindcss/vite`), CSS-first: no
-  `tailwind.config.js` and no PostCSS config. The global stylesheet is `src/styles/index.css`
-  (`@import 'tailwindcss';`), imported once in `main.jsx`; theme customisation goes there with
-  `@theme`. Style with utility classes in `className`.
+  `tailwind.config.js` and no PostCSS config. The global stylesheet is `src/styles/index.css`,
+  imported once in `main.jsx`; theme customisation goes there. Style with utility classes in
+  `className`, using the design tokens below, never raw colours.
+- **Design system**: shadcn/ui, style `radix-vega` (Radix UI primitives) in `components.json`,
+  set up by hand (`shadcn init` was not run, as it writes its own paths and theme). Add
+  components with `npx shadcn@latest add <name>`: they land in `src/core/ui/` (`ui` alias
+  `@core/ui`), other aliases are `@components`, `@utils`, `@hooks`. Every component needs
+  `radix-ui` and `class-variance-authority` (installed) and imports `cn` from the `cn` package
+  directly. Our own code imports `cn` from `@utils/cn.js`, which re-exports that package.
+  `index.css` imports `tw-animate-css` (animations) and `shadcn/tailwind.css` (the `shadcn` dev
+  dependency: `data-*` state variants and keyframes the components use).
+- **Design tokens**: in `index.css`, from the prototype. `:root` (light) and `.dark` set CSS
+  variables with shadcn's names (`--background`, `--foreground`, `--card`, `--popover`,
+  `--primary` (teal), `--secondary`, `--muted`, `--accent` (hover background),
+  `--destructive`, `--border`, `--input`, `--ring`, `--sidebar-*`) plus our own
+  `--primary-soft`, `--destructive-soft`, `--warning`, `--warning-soft`, `--info` and
+  `--info-soft` for badges, alerts and active nav items. `@theme inline` turns each into a
+  colour utility (`bg-primary`, `text-muted-foreground`, `bg-warning-soft`…). `--radius` is
+  `0.625rem`, so `rounded-md` = 8px (inputs, buttons), `rounded-lg` = 10px, `rounded-xl` = 14px
+  (cards). A new token goes in `:root`, `.dark` and `@theme inline` together. No chart
+  tokens yet.
+- **Fonts**: self-hosted with `@fontsource-variable/inter` (body, `font-sans`, the default)
+  and `@fontsource-variable/space-grotesk` (headings, `font-heading`), imported in `index.css`
+  and bundled by Vite. The base layer sets `body` to `text-sm` (14px, as in the prototype) and
+  `h1`–`h6` to `font-heading` with `-0.01em` tracking.
+- **Dark mode**: class-based. `<html class="dark">` switches the tokens, and `dark:` utilities
+  apply inside it. Three choices, `light`, `dark` and `system` (the default, following the
+  OS), saved in `localStorage` under `theme` (`THEMES`, `DEFAULT_THEME`, `THEME_STORAGE_KEY` in
+  `src/constants/theme.js`). An inline script in `index.html` sets the class before the first
+  paint, so there is no flash. Change its key and values together with the constants.
+  `src/utils/theme.js` has `getStoredTheme`, `storeTheme`, `resolveTheme`, `applyTheme` and
+  `onSystemThemeChange`. The theme state and toggle come with the Redux store (step 14).
 - **Linting**: ESLint flat config in `eslint.config.js`: `@eslint/js` recommended,
   `eslint-plugin-react-hooks` (flat recommended), `eslint-plugin-react-refresh` (Vite preset),
   browser globals for `.js`/`.jsx` (Node globals for `*.config.js`), and the same extra rules as
@@ -123,7 +152,11 @@ Each row is added when its step in `SETUP_REMAINING.md` is decided.
 | Import aliases  | `@<folder>/*` per `src/` folder, plus `@/*` → `src/*`     |
 | Styling         | Tailwind CSS v4, via `@tailwindcss/vite`                  |
 | Class sorting   | `prettier-plugin-tailwindcss`                             |
-| Design system   | shadcn/ui                                                 |
+| Design system   | shadcn/ui, `radix-vega` style (Radix UI primitives)       |
+| Class merging   | `cn()` from shadcn's `cn` package                         |
+| Design tokens   | Prototype palette as shadcn CSS variables, light + dark   |
+| Fonts           | Inter + Space Grotesk, self-hosted via `@fontsource`      |
+| Dark mode       | `.dark` class; light / dark / system, saved, no flash     |
 | App-wide state  | Redux + Redux Toolkit                                     |
 | Forms           | React Hook Form                                           |
 | Server state    | TanStack Query (React Query)                              |

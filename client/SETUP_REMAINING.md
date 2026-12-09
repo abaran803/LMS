@@ -27,13 +27,8 @@ server's modules and parts, with `auth` first.
 ## Setup steps
 
 Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor), 6 (git
-hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config) and 10 (Tailwind CSS)
-are done.
-
-### 11. shadcn/ui and theming
-
-`components.json` pointing primitives to `core/ui/` and `cn()` to `utils/`, light and dark
-design tokens, fonts, dark-mode switching. Tokens, fonts and dark-mode behaviour **(ask)**.
+hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tailwind CSS) and
+11 (shadcn/ui and theming) are done.
 
 ### 12. Icons and toasts
 
