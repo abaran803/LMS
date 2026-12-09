@@ -27,13 +27,8 @@ server's modules and parts, with `auth` first.
 ## Setup steps
 
 Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor), 6 (git
-hooks), 7 (import aliases), 8 (folder skeleton) and 9 (environment config) are done.
-
-### 10. Tailwind CSS
-
-Install and wire Tailwind with Vite, global stylesheet in `styles/`, and
-`prettier-plugin-tailwindcss` (class sorting; deferred here from step 3). Tailwind version and
-plugin **(ask)**.
+hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config) and 10 (Tailwind CSS)
+are done.
 
 ### 11. shadcn/ui and theming
 

@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import '@config/index.js';
 
 import App from '@/App.jsx';
+import '@styles/index.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

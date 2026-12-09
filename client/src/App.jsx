@@ -1,3 +1,3 @@
 export default function App() {
-  return <h1>LMS</h1>;
+  return <h1 className="p-6 text-2xl font-semibold">LMS</h1>;
 }

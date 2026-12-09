@@ -36,8 +36,8 @@ the standard and say so in the reply.
 - **Folders**: `src/` holds every agreed folder (see §2), with `core/ui/` inside `core/`. Empty
   folders keep a `.gitkeep` so git tracks them; delete it once the folder has a real file. Only
   the entry files `main.jsx` and `App.jsx` sit at the `src/` root.
-- **Config**: `vite.config.js` with `@vitejs/plugin-react`, the import aliases and the dev API
-  proxy. The dev server uses Vite's default port, 5173.
+- **Config**: `vite.config.js` with `@vitejs/plugin-react`, `@tailwindcss/vite`, the import
+  aliases and the dev API proxy. The dev server uses Vite's default port, 5173.
 - **Environment**: `.env.example` lists every variable; copy it to `.env` (git-ignored). Only
   `VITE_*` variables reach the browser bundle, so never put a secret in one.
   `VITE_API_BASE_URL` is the API base including the server's `API_PREFIX`, with no trailing `/`:
@@ -70,7 +70,14 @@ the standard and say so in the reply.
   everywhere, print width 100, 2-space indent, LF), `.prettierignore` (`node_modules/`, `dist/`,
   `coverage/`, `package-lock.json`), and `.editorconfig` (UTF-8, LF, 2 spaces, final newline,
   trim trailing whitespace except in Markdown, max line 100). These are the client's own copies
-  of `server/`'s files, with the same values; keep the two in step by hand.
+  of `server/`'s files, with the same values; keep the two in step by hand. The client adds
+  `prettier-plugin-tailwindcss`, which sorts Tailwind classes in `className` and inside `cn()` /
+  `cva()` calls (`tailwindFunctions`), reading the theme from `tailwindStylesheet`
+  (`./src/styles/index.css`).
+- **Styling**: Tailwind CSS v4 through its Vite plugin (`@tailwindcss/vite`), CSS-first: no
+  `tailwind.config.js` and no PostCSS config. The global stylesheet is `src/styles/index.css`
+  (`@import 'tailwindcss';`), imported once in `main.jsx`; theme customisation goes there with
+  `@theme`. Style with utility classes in `className`.
 - **Linting**: ESLint flat config in `eslint.config.js`: `@eslint/js` recommended,
   `eslint-plugin-react-hooks` (flat recommended), `eslint-plugin-react-refresh` (Vite preset),
   browser globals for `.js`/`.jsx` (Node globals for `*.config.js`), and the same extra rules as
@@ -114,7 +121,8 @@ Each row is added when its step in `SETUP_REMAINING.md` is decided.
 | Editor          | VS Code, shared root `.vscode/`                           |
 | Git hooks       | lint-staged, via the shared `server/.husky/` pre-commit   |
 | Import aliases  | `@<folder>/*` per `src/` folder, plus `@/*` → `src/*`     |
-| Styling         | Tailwind CSS                                              |
+| Styling         | Tailwind CSS v4, via `@tailwindcss/vite`                  |
+| Class sorting   | `prettier-plugin-tailwindcss`                             |
 | Design system   | shadcn/ui                                                 |
 | App-wide state  | Redux + Redux Toolkit                                     |
 | Forms           | React Hook Form                                           |
