@@ -32,7 +32,7 @@ the standard and say so in the reply.
 
 - **Project**: Vite + React SPA, set up by hand (no `create-vite` template). Entry is
   `index.html` → `src/main.jsx` (renders `<App />` in `StrictMode` into `#root`) →
-  `src/App.jsx` (a placeholder for now).
+  `src/App.jsx` (a placeholder for now, which also mounts the `Toaster`).
 - **Folders**: `src/` holds every agreed folder (see §2), with `core/ui/` inside `core/`. Empty
   folders keep a `.gitkeep` so git tracks them; delete it once the folder has a real file. Only
   the entry files `main.jsx` and `App.jsx` sit at the `src/` root.
@@ -107,6 +107,17 @@ the standard and say so in the reply.
   paint, so there is no flash. Change its key and values together with the constants.
   `src/utils/theme.js` has `getStoredTheme`, `storeTheme`, `resolveTheme`, `applyTheme` and
   `onSystemThemeChange`. The theme state and toggle come with the Redux store (step 14).
+- **Icons**: `lucide-react`. Import each icon by name with the `Icon` suffix
+  (`import { InfoIcon } from 'lucide-react'`), size it with `size-*` and colour it with token
+  utilities (`text-muted-foreground`).
+- **Toasts**: Sonner through shadcn's `sonner` component, `src/core/ui/sonner.jsx`, changed by
+  hand: it does not use `next-themes` (not installed); `theme` is a prop, default `system`, which
+  the Redux theme feeds from step 14. Toasts are neutral (popover background and border from our
+  tokens, no `richColors`) with a lucide icon per type coloured by token: success `text-primary`,
+  info `text-info`, warning `text-warning`, error `text-destructive`. One
+  `<Toaster position="top-right" />` is mounted in `App.jsx`; show toasts with `toast()`,
+  `toast.success()`, `toast.error()`… imported from `sonner`. Re-running `shadcn add sonner`
+  overwrites these changes.
 - **Linting**: ESLint flat config in `eslint.config.js`: `@eslint/js` recommended,
   `eslint-plugin-react-hooks` (flat recommended), `eslint-plugin-react-refresh` (Vite preset),
   browser globals for `.js`/`.jsx` (Node globals for `*.config.js`), and the same extra rules as

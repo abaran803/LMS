@@ -27,12 +27,8 @@ server's modules and parts, with `auth` first.
 ## Setup steps
 
 Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor), 6 (git
-hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tailwind CSS) and
-11 (shadcn/ui and theming) are done.
-
-### 12. Icons and toasts
-
-lucide-react icons and Sonner toasts (shadcn's `sonner` component).
+hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tailwind CSS),
+11 (shadcn/ui and theming) and 12 (icons and toasts) are done.
 
 ### 13. Routing
 
@@ -41,7 +37,7 @@ with the sidebar), placeholder `pages/` and a 404 page, with React Router. Route
 
 ### 14. Redux store
 
-`store/` with Redux Toolkit, the `Provider`, first slices (signed-in user, theme). Which state
+`store/` with Redux Toolkit, the `Provider`, first slices (signed-in user, theme), passing the theme to the `Toaster`. Which state
 goes in Redux vs. React Query **(ask)**.
 
 ### 15. HTTP client
