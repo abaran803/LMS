@@ -29,13 +29,8 @@ server's modules and parts, with `auth` first.
 Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor), 6 (git
 hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tailwind CSS),
 11 (shadcn/ui and theming), 12 (icons and toasts), 13 (routing), 14 (Redux store), 15 (HTTP client),
-16 (React Query), 17 (forms and validation), 18 (error and loading states) and 19 (testing) are
-done.
-
-### 20. Docker
-
-Production image serving the built app, compose integration. Whether to do it, and the web
-server **(ask)**.
+16 (React Query), 17 (forms and validation), 18 (error and loading states), 19 (testing) and
+20 (Docker) are done.
 
 ### 21. CI
 

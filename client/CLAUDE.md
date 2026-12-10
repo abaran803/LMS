@@ -311,6 +311,23 @@ the standard and say so in the reply.
     from `msw`). Mock the network, not `httpClient` or services, so the interceptors run.
   - Coverage: `@vitest/coverage-v8` over `src/`, leaving out `src/core/ui/`, `main.jsx` and
     `src/tests/`.
+- **Docker**: `Dockerfile` (two stages): `build` (`node:24-alpine`, `npm ci`, `npm run build`)
+  and `runtime` (`nginxinc/nginx-unprivileged:stable-alpine`, non-root, port 8080) serving
+  `dist/`. `VITE_API_BASE_URL` is a build arg (default `/api/v1`), since Vite bakes it into the
+  bundle; change it by rebuilding. The nginx site is `nginx/default.conf.template`; the image's
+  entrypoint fills in `API_UPSTREAM` (runtime env, default `http://api:3000`) at start. nginx
+  proxies `/api/` to it unchanged (same origin, no CORS; resolved per request through Docker's
+  DNS, so nginx starts while the API is down), answers `/healthz` (the image's
+  `HEALTHCHECK`), caches `/assets/` for a year (hashed names), sends `index.html` with
+  `no-cache`, and falls back to `index.html` for client-side routes. `nginx/security-headers.conf`
+  (`nosniff`, `X-Frame-Options DENY`, `Referrer-Policy`) is included in each location; no CSP
+  yet (the inline theme script in `index.html` would need a hash). `.dockerignore` keeps
+  `node_modules/`, `dist/`, env files, `src/tests/` and dev tooling out of the build context.
+  Compose: the `web` service in `server/docker-compose.yml` (`full` profile, built from
+  `../client`, host port 8080, waits for a healthy `api`). In `server/`,
+  `docker compose --profile full up -d --build` runs the whole stack, and the API's `CLIENT_URL`
+  defaults to `http://localhost:8080` there. A new `VITE_*` variable also becomes a build arg in
+  the `Dockerfile` and the compose `web` service.
 - **Ignored**: `client/.gitignore` (dependencies, `dist/`, env files except `.env.example`, logs,
   OS/editor files, `coverage/`).
 
@@ -377,6 +394,10 @@ Each row is added when its step in `SETUP_REMAINING.md` is decided.
 | Component tests | React Testing Library, user-event, jest-dom                |
 | API mocking     | MSW (`msw/node` in tests)                                  |
 | Coverage        | `@vitest/coverage-v8`                                      |
+| Container       | Docker, two stages: Node build → nginx (unprivileged)      |
+| Web server      | nginx: SPA fallback, caching, `/api/` reverse proxy        |
+| Compose         | `web` service in `server/docker-compose.yml` (`full`)      |
+| Image env       | `VITE_*` as build args; `API_UPSTREAM` at runtime          |
 
 ## 4. Git & commits
 
