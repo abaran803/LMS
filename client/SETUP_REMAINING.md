@@ -29,13 +29,8 @@ server's modules and parts, with `auth` first.
 Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor), 6 (git
 hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tailwind CSS),
 11 (shadcn/ui and theming), 12 (icons and toasts), 13 (routing), 14 (Redux store), 15 (HTTP client),
-16 (React Query), 17 (forms and validation), 18 (error and loading states), 19 (testing) and
-20 (Docker) are done.
-
-### 21. CI
-
-Client job in `.github/workflows/` (lint, format check, build, tests when they exist, audit).
-Same workflow file or a new one **(ask)**.
+16 (React Query), 17 (forms and validation), 18 (error and loading states), 19 (testing),
+20 (Docker) and 21 (CI) are done.
 
 ### 22. README
 
