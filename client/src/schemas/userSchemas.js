@@ -1,0 +1,91 @@
+import { z } from 'zod';
+
+import {
+  COUNTRY_CODE_PATTERN,
+  PASSWORD_PATTERN,
+  PHONE_NUMBER_PATTERN,
+  POSTAL_CODE_PATTERN,
+  USER_LIMITS,
+} from '@constants/user.js';
+
+// Field schemas mirroring the server's joi rules (server/src/modules/user/user.validation.js), so
+// a form catches what the server would reject before sending it. The server still validates;
+// what it rejects anyway is mapped back onto the fields with `applyServerErrors`.
+// Request schemas (one per form) are built from these in the feature modules.
+
+const encoder = new TextEncoder();
+
+// `abort: true` stops at an empty field, so it shows one error, not "required" and "invalid".
+const required = (message) => ({ error: message, abort: true });
+
+export const emailField = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1, required('Enter an email address'))
+  .max(USER_LIMITS.EMAIL_MAX, `Use at most ${USER_LIMITS.EMAIL_MAX} characters`)
+  .pipe(z.email('Enter a valid email address'));
+
+export const passwordField = z
+  .string()
+  .min(1, required('Enter a password'))
+  .min(USER_LIMITS.PASSWORD_MIN, `Use at least ${USER_LIMITS.PASSWORD_MIN} characters`)
+  .regex(PASSWORD_PATTERN, 'Include a lowercase letter, an uppercase letter and a digit')
+  .refine(
+    (value) => encoder.encode(value).length <= USER_LIMITS.PASSWORD_MAX_BYTES,
+    'This password is too long',
+  );
+
+export const nameField = z
+  .string()
+  .trim()
+  .min(1, required('Enter a name'))
+  .max(USER_LIMITS.NAME_MAX, `Use at most ${USER_LIMITS.NAME_MAX} characters`);
+
+// An optional text input: the server takes a non-empty string or `null` (which clears the value),
+// so an empty input is sent as `null`.
+const emptyToNull = (value) => (value === '' ? null : value);
+
+const optionalText = (max) =>
+  z.string().trim().max(max, `Use at most ${max} characters`).transform(emptyToNull);
+
+const optionalPattern = (pattern, message) =>
+  z
+    .string()
+    .trim()
+    .refine((value) => value === '' || pattern.test(value), message)
+    .transform(emptyToNull);
+
+/** The optional profile fields. Wrap an object holding them in `withPhonePair`. */
+export const profileFields = {
+  country: optionalText(USER_LIMITS.REGION_MAX),
+  state: optionalText(USER_LIMITS.REGION_MAX),
+  city: optionalText(USER_LIMITS.REGION_MAX),
+  address: optionalText(USER_LIMITS.ADDRESS_MAX),
+  postalCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .max(USER_LIMITS.POSTAL_CODE_MAX, `Use at most ${USER_LIMITS.POSTAL_CODE_MAX} characters`)
+    .refine(
+      (value) => value === '' || POSTAL_CODE_PATTERN.test(value),
+      'Use only letters, digits, spaces and -',
+    )
+    .transform(emptyToNull),
+  countryCode: optionalPattern(COUNTRY_CODE_PATTERN, 'Use a dialing code like +91'),
+  phoneNumber: optionalPattern(PHONE_NUMBER_PATTERN, 'Use 4-14 digits, without the country code'),
+};
+
+/**
+ * The country code and phone number are set together or both left empty (the server and the
+ * database enforce this). The error goes on the empty one.
+ */
+export const withPhonePair = (schema) =>
+  schema.superRefine(({ countryCode, phoneNumber }, ctx) => {
+    if (countryCode === null && phoneNumber !== null) {
+      ctx.addIssue({ code: 'custom', path: ['countryCode'], message: 'Add the country code' });
+    }
+    if (phoneNumber === null && countryCode !== null) {
+      ctx.addIssue({ code: 'custom', path: ['phoneNumber'], message: 'Add the phone number' });
+    }
+  });

@@ -1,0 +1,412 @@
+# CLAUDE.md — LMS Client
+
+The frontend for the LMS (library management system) API in [`../server`](../server). The
+screens are designed in the prototype canvas first:
+<https://claude.ai/artifact/H9c1ENNrKv2GeFdopH9ZwN>.
+
+## 0. How to work in this folder (read first)
+
+- **The developer makes every decision.** Never pick a library, tool, pattern, folder layout,
+  naming rule or config value on your own, not even a "sensible default". For each decision,
+  show the options with their trade-offs and your recommendation, then wait for the developer's
+  choice. Only what is listed under §2 and §3 has been decided.
+- **Only build what is asked.** Do not scaffold steps from [`SETUP_REMAINING.md`](SETUP_REMAINING.md)
+  that weren't requested in the current task.
+- **One setup step per commit.** When a step is done, delete it from `SETUP_REMAINING.md` and
+  record what now exists in §1, in the same commit.
+- **Decisions are recorded in the commit message only.** There is no decision log. This file
+  states the resulting standards (what to use and how), not the reasons.
+- Install dependencies only as part of the step that needs them, and pin them with the lockfile.
+- **Do not write tests unless explicitly asked.**
+- **Never commit or push.** Claude only makes the changes, then suggests a Conventional Commit
+  message in the reply. The developer reviews, commits and pushes.
+
+### 0.1 Keep this file in sync
+
+Whenever a change adds, replaces or removes a library, pattern, folder, script, env var or
+convention, update this file in the same task: §1 for what exists now, §3 for the stack.
+If the developer's own code sets a pattern that differs from what's written here, adopt it as
+the standard and say so in the reply.
+
+## 1. Current state
+
+- **Project**: Vite + React SPA, set up by hand (no `create-vite` template). Entry is
+  `index.html` → `src/main.jsx` (renders `<App />` inside `StrictMode` and the Redux `Provider`
+  into `#root`) → `src/App.jsx` (calls `useThemeSync()`, mounts the `QueryClientProvider`,
+  `TooltipProvider`, the `RouterProvider`, the `Toaster` and the React Query Devtools).
+- **Folders**: `src/` holds every agreed folder (see §2), with `core/ui/` inside `core/`. Empty
+  folders keep a `.gitkeep` so git tracks them; delete it once the folder has a real file. Only
+  the entry files `main.jsx` and `App.jsx` sit at the `src/` root.
+- **Config**: `vite.config.js` with `@vitejs/plugin-react`, `@tailwindcss/vite`, the import
+  aliases, the dev API proxy (off under Vitest) and the Vitest `test` block. The dev server uses
+  Vite's default port, 5173.
+- **Environment**: `.env.example` lists every variable; copy it to `.env` (git-ignored). Only
+  `VITE_*` variables reach the browser bundle, so never put a secret in one.
+  `VITE_API_BASE_URL` is the API base including the server's `API_PREFIX`, with no trailing `/`:
+  a same-origin path (`/api/v1`) or a full http(s) URL. `API_PROXY_TARGET` (dev only, read by
+  `vite.config.js`) is the server's address (`http://localhost:3000`).
+- **App config**: `src/config/env.schema.js` is a zod schema of every `VITE_*` variable;
+  `src/config/index.js` parses `import.meta.env` with it, throws one error listing every problem,
+  and exports a frozen `config` object (`mode`, `isDev`, `isProd`, `api.baseUrl`). `main.jsx`
+  imports it first so a bad env fails before anything renders. Read settings from `@config/index.js`,
+  never from `import.meta.env` directly. A new variable goes in the schema, `config` and
+  `.env.example` together.
+- **Reaching the API in dev**: when `VITE_API_BASE_URL` is a path, the Vite dev server proxies
+  that path to `API_PROXY_TARGET`, so the browser makes same-origin calls and the server needs no
+  CORS in dev (`CORS_ORIGINS` can stay empty). In production the API must be served on the same
+  origin by a reverse proxy, or `VITE_API_BASE_URL` set to the API's full URL with this app's
+  origin in the server's `CORS_ORIGINS`.
+- **Import aliases**: one per `src/` folder, `@<folder>/*` → `src/<folder>/*` (`@assets`,
+  `@components`, `@config`, `@constants`, `@core`, `@helpers`, `@hooks`, `@layouts`, `@pages`,
+  `@routes`, `@schemas`, `@services`, `@store`, `@styles`, `@tests`, `@utils`), plus `@/*` → `src/*` for files
+  at the `src/` root (e.g. `import App from '@/App.jsx'`). They are set in two places that must
+  match: `SRC_FOLDERS` in `vite.config.js` (for the build) and `paths` in `jsconfig.json` (for the
+  editor). A new top-level `src/` folder gets its alias in both. Import across folders with an
+  alias, and always write the file extension (`.js` / `.jsx`). `jsconfig.json` uses
+  `"jsx": "preserve"` so editor auto-imports of `.jsx` files keep their `.jsx` ending.
+- **Node**: `.nvmrc` pins 24, the same as `server/`. `engines` is Vite's own requirement.
+- **Scripts**: `dev` (dev server), `build` (production build into `dist/`), `preview` (serve
+  `dist/` locally), `format` (Prettier writes every file), `format:check` (Prettier checks only),
+  `lint` (ESLint checks), `lint:fix` (ESLint fixes what it can), `test` (Vitest runs once),
+  `test:watch` (Vitest in watch mode), `test:coverage` (one run with V8 coverage into
+  `coverage/`).
+- **Formatting**: Prettier with `.prettierrc.json` (semicolons, single quotes, trailing commas
+  everywhere, print width 100, 2-space indent, LF), `.prettierignore` (`node_modules/`, `dist/`,
+  `coverage/`, `package-lock.json`), and `.editorconfig` (UTF-8, LF, 2 spaces, final newline,
+  trim trailing whitespace except in Markdown, max line 100). These are the client's own copies
+  of `server/`'s files, with the same values; keep the two in step by hand. The client adds
+  `prettier-plugin-tailwindcss`, which sorts Tailwind classes in `className` and inside `cn()` /
+  `cva()` calls (`tailwindFunctions`), reading the theme from `tailwindStylesheet`
+  (`./src/styles/index.css`).
+- **Styling**: Tailwind CSS v4 through its Vite plugin (`@tailwindcss/vite`), CSS-first: no
+  `tailwind.config.js` and no PostCSS config. The global stylesheet is `src/styles/index.css`,
+  imported once in `main.jsx`; theme customisation goes there. Style with utility classes in
+  `className`, using the design tokens below, never raw colours.
+- **Design system**: shadcn/ui, style `radix-vega` (Radix UI primitives) in `components.json`,
+  set up by hand (`shadcn init` was not run, as it writes its own paths and theme). Add
+  components with `npx shadcn@latest add <name>`: they land in `src/core/ui/` (`ui` alias
+  `@core/ui`), other aliases are `@components`, `@utils`, `@hooks`. Every component needs
+  `radix-ui` and `class-variance-authority` (installed) and imports `cn` from the `cn` package
+  directly. Our own code imports `cn` from `@utils/cn.js`, which re-exports that package.
+  After each `shadcn add`, tidy the generated files by hand: add the file extension to their
+  `@core/ui/…` and `@hooks/…` imports, delete an unused `import * as React`, turn its
+  `function` declarations into arrow functions, and move any hook shadcn writes into a literal
+  `client/@hooks/` folder into `src/hooks/`. In use:
+  `button`, `dropdown-menu`, `empty`, `field`, `input`, `label`, `separator`, `sheet`,
+  `sidebar`, `skeleton`, `sonner`, `spinner`, `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
+  `field` replaces it.)
+  `src/hooks/use-mobile.js` (the sidebar's) was rewritten with `useSyncExternalStore`, so
+  re-adding it overwrites that. Tooltips need the `TooltipProvider` mounted in `App.jsx`.
+  `index.css` imports `tw-animate-css` (animations) and `shadcn/tailwind.css` (the `shadcn` dev
+  dependency: `data-*` state variants and keyframes the components use).
+- **Design tokens**: in `index.css`, from the prototype. `:root` (light) and `.dark` set CSS
+  variables with shadcn's names (`--background`, `--foreground`, `--card`, `--popover`,
+  `--primary` (teal), `--secondary`, `--muted`, `--accent` (hover background),
+  `--destructive`, `--border`, `--input`, `--ring`, `--sidebar-*`) plus our own
+  `--primary-soft`, `--destructive-soft`, `--warning`, `--warning-soft`, `--info` and
+  `--info-soft` for badges, alerts and active nav items. `@theme inline` turns each into a
+  colour utility (`bg-primary`, `text-muted-foreground`, `bg-warning-soft`…). `--radius` is
+  `0.625rem`, so `rounded-md` = 8px (inputs, buttons), `rounded-lg` = 10px, `rounded-xl` = 14px
+  (cards). A new token goes in `:root`, `.dark` and `@theme inline` together. No chart
+  tokens yet.
+- **Fonts**: self-hosted with `@fontsource-variable/inter` (body, `font-sans`, the default)
+  and `@fontsource-variable/space-grotesk` (headings, `font-heading`), imported in `index.css`
+  and bundled by Vite. The base layer sets `body` to `text-sm` (14px, as in the prototype) and
+  `h1`–`h6` to `font-heading` with `-0.01em` tracking.
+- **Dark mode**: class-based. `<html class="dark">` switches the tokens, and `dark:` utilities
+  apply inside it. Three choices, `light`, `dark` and `system` (the default, following the
+  OS), saved in `localStorage` under `theme` (`THEMES`, `DEFAULT_THEME`, `THEME_STORAGE_KEY` in
+  `src/constants/theme.js`). An inline script in `index.html` sets the class before the first
+  paint, so there is no flash. Change its key and values together with the constants.
+  `src/utils/theme.js` has `getStoredTheme`, `storeTheme`, `resolveTheme`, `applyTheme` and
+  `onSystemThemeChange`. The choice lives in the Redux `theme` slice (see State); `useThemeSync()`
+  (`src/hooks/useThemeSync.js`, called once in `App.jsx`) saves it, applies the class and, while
+  it is `system`, follows OS changes. `ThemeToggle` (`src/components/ThemeToggle.jsx`), on the
+  right of the `AppLayout` header, is a sun/moon icon button opening a dropdown with Light, Dark
+  and System.
+- **Icons**: `lucide-react`. Import each icon by name with the `Icon` suffix
+  (`import { InfoIcon } from 'lucide-react'`), size it with `size-*` and colour it with token
+  utilities (`text-muted-foreground`).
+- **Toasts**: Sonner through shadcn's `sonner` component, `src/core/ui/sonner.jsx`, changed by
+  hand: it does not use `next-themes` (not installed); `theme` is a prop, default `system`, which
+  `App.jsx` feeds from the Redux theme. Toasts are neutral (popover background and border from our
+  tokens, no `richColors`) with a lucide icon per type coloured by token: success `text-primary`,
+  info `text-info`, warning `text-warning`, error `text-destructive`. One
+  `<Toaster position="top-right" theme={theme} />` is mounted in `App.jsx`; show toasts with
+  `toast()`, `toast.success()`, `toast.error()`… imported from `sonner`. Re-running
+  `shadcn add sonner` overwrites these changes.
+- **Routing**: React Router in data mode. `src/routes/index.jsx` builds the `router` with
+  `createBrowserRouter`; `App.jsx` renders it with `RouterProvider`. Every path is in `ROUTES`
+  (`src/constants/routes.js`); never write a path string elsewhere, and build paths with params
+  with `generatePath(ROUTES.BOOK, { bookId })`. Pages live in `src/pages/` as `<Name>Page.jsx`,
+  default-exporting the component, and are lazy-loaded per route through the `lazyPage`
+  helper in `routes/index.jsx`, so each is its own chunk (the 404 page is imported eagerly).
+  The root route renders `RootLayout` (`src/layouts/RootLayout.jsx`: `NavProgress`, then the
+  matched layout). Route tree: public auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`,
+  `/reset-password`) in `AuthLayout`; then `RequireAuth` → `RequireVerifiedEmail` → `AppLayout` holding `/` (redirects
+  to `/books`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, and `RequireAdmin`
+  around `/admin/books`, `/admin/users`, `/admin/users/:userId`; `*` is the 404 page. Every page
+  but the 404 is a placeholder for its feature module.
+- **Route errors**: React Router's `errorElement`, rendering `RouteError`
+  (`src/core/RouteError.jsx`), at two levels: a pathless route just inside `AuthLayout` and
+  just inside `AppLayout` wraps every page, so a page that throws while rendering, or whose lazy
+  chunk fails to download, shows the error inside the layout (the sidebar stays); the root route
+  has `<RouteError fullScreen />` for anything above that (a layout or a guard). It offers
+  "Reload page" and "Go home" (both full page loads), and in dev shows the error's stack. A new
+  page route goes inside the existing pathless route so it keeps the boundary.
+- **Loading states**: `PageLoader` (`src/core/PageLoader.jsx`) is a centred `Spinner` that
+  fills its parent; the root route's `hydrateFallbackElement` is
+  `<PageLoader className="min-h-svh" />`, shown while the first page's chunk loads. Later
+  navigations keep the current page and show `NavProgress` (`src/core/NavProgress.jsx`): a thin
+  `bg-primary` bar sliding across the top while `useNavigation().state` is not `idle`
+  (`animate-nav-progress`, defined in `index.css`). Pages show their own data loading with
+  `Skeleton` shaped like the content, or `PageLoader` where no shape fits.
+- **Empty and error states**: shadcn's `empty` parts (`Empty`, `EmptyHeader`, `EmptyMedia`
+  with `variant="icon"`, `EmptyTitle`, `EmptyDescription`, `EmptyContent` in
+  `src/core/ui/empty.jsx`) for "nothing here yet" screens, composed in place with a lucide icon
+  and an optional action. `ErrorState` (`src/core/ErrorState.jsx`) builds on them for content
+  that failed to load: `if (isError) return <ErrorState error={error} onRetry={refetch} />`.
+  It shows an `ApiError`'s message (any other error gets a generic one), a destructive-tinted
+  icon, and a "Try again" button calling `onRetry`; `title` and `action` override the defaults.
+- **Dates**: `Intl`, no date library. `src/utils/date.js` has `formatDate` (`10 Dec 2026`),
+  `formatDateTime` (`10 Dec 2026, 2:05 pm`), `formatRelative` (`in 3 days`, `yesterday`,
+  `now`) and `toDate`, in the browser's locale and time zone, with the `Intl` formatters
+  created once. Each takes an ISO string (as the API sends), a `Date` or a timestamp; a missing
+  or invalid value formats as `''`. Never format dates by hand or with `toLocaleString` in
+  components.
+- **Route guards**: `src/routes/guards/`, pathless wrapper routes that render `<Outlet />` or
+  `<Navigate replace>`: `RequireAuth` (signed out → `/login`, with `state.from`),
+  `RequireVerifiedEmail` (no `emailVerifiedAt` → `/verify-email`) and `RequireAdmin`
+  (`accountType` not `admin` → `/`). The server still enforces access; guards only steer the UI.
+  They read the user from `useCurrentUser()` (`src/hooks/useCurrentUser.js`), which selects
+  `state.session.user` from Redux (`null` means signed out). `ACCOUNT_TYPES` in
+  `src/constants/accountType.js` mirrors the server's constant.
+- **State**: Redux Toolkit. Redux holds only client state: the session (the signed-in user)
+  and the theme. Everything fetched from the API (books, loans, admin lists, profile reads) goes
+  in React Query, never in Redux; the user is copied into the session from the login and
+  `GET /users/me` responses. `src/store/index.js` exports `createStore(preloadedState)`
+  (`configureStore` over `combineSlices`, each slice mounted under its `name`; Redux DevTools in
+  dev only) and the app's one `store = createStore()`; tests build their own with `createStore`.
+  Slices live in `src/store/slices/<name>Slice.js`, made with `createSlice`, default-export the
+  slice, and export their action creators and selectors (defined in the slice's `selectors`, so
+  they take the root state). Actions are named as past-tense events. Slices stay free of side
+  effects. `sessionSlice`: `user`, actions `signedIn(user)`, `userUpdated(fields)`,
+  `signedOut()`, selector `selectCurrentUser`. **Temporary**: in dev (`config.isDev`) the
+  session starts with a stub verified admin so every page is reachable; production starts
+  signed out; module A part 2 removes the stub. `themeSlice`: `theme` (initial value from
+  `getStoredTheme()`), action `themeChanged(theme)`, selector `selectTheme`. Components use
+  `useSelector` / `useDispatch` from `react-redux`.
+- **HTTP client**: axios. Every API call goes through `httpClient` (default export of
+  `src/services/httpClient.js`), an axios instance with `baseURL` `config.api.baseUrl`; paths
+  are relative to it and live in `API_PATHS` (`src/constants/apiPaths.js`), never as strings
+  elsewhere. A success resolves with the envelope body without `success`:
+  `{ data, message, meta }` (`data` is `null` on 204). A failure rejects with an `ApiError`
+  (`src/services/ApiError.js`): `status` (`0` when no response arrived), `code`, `message`
+  (safe to show), `details` (e.g. validation `[{ location, field, message }]`), `requestId`.
+  `ApiError.from(error)` converts anything a request throws. Branch on `code`, never on the
+  message: `ERROR_CODES` (`src/constants/errorCodes.js`) mirrors the server's, plus
+  `CLIENT_ERROR_CODES` (`NETWORK_ERROR`, `TIMEOUT`, `CANCELLED`, `UNKNOWN_ERROR`).
+- **Server state**: TanStack Query (React Query). The one `queryClient` is exported from
+  `src/services/queryClient.js` (so non-React code, e.g. sign-out, can reach the cache) and
+  mounted with `QueryClientProvider` in `App.jsx`. Query functions call `httpClient`, so their
+  errors are `ApiError`s. Defaults: `staleTime` 1 minute; refetch on window focus (and on
+  reconnect) on; `gcTime` the library default (5 minutes); a query retries at most twice, and
+  only when no response arrived (network, timeout; never `CANCELLED`), on a 5xx or on
+  `RATE_LIMITED`; a 4xx is final at once; mutations never retry. Global errors: the
+  `QueryCache`'s `onError` shows `toast.error(error.message)` only when a query that already has
+  data fails (a background refetch); a first-load error is shown by the page, and each mutation
+  handles its own errors. Mutations invalidate the queries they change.
+- **Query keys**: hierarchical keys from the `QUERY_KEYS` factory (`src/constants/queryKeys.js`),
+  never written by hand. One factory per resource, with only the keys a screen uses:
+  `all` (`['<resource>']`), `lists()`, `list(params)`, `details()`, `detail(id)`, plus extras
+  such as `users.me()`. Invalidate a parent key to refetch everything under it
+  (`QUERY_KEYS.users.all`). Defined so far: `users`.
+- **React Query Devtools**: `@tanstack/react-query-devtools` (dev dependency), rendered in
+  `App.jsx`; it renders nothing in a production build. Its button sits bottom-right.
+- **Forms**: React Hook Form with zod through `zodResolver` (`@hookform/resolvers/zod`). Every
+  form calls `useForm({ resolver: zodResolver(schema), mode: 'onTouched', defaultValues })`:
+  a field validates when first left, then on every change. Give every field a default value
+  (`''` for text). Lay forms out with shadcn's `field` parts (`FieldGroup`, `Field`,
+  `FieldLabel`, `FieldDescription`, `FieldError` in `src/core/ui/field.jsx`) and wire each input
+  with RHF's `<Controller>`: `<Field data-invalid={fieldState.invalid}>`, the input gets `id`,
+  `{...field}` and `aria-invalid={fieldState.invalid}`, and `<FieldError errors={[fieldState.error]} />`.
+  `handleSubmit` receives the schema's output (trimmed, empty optional fields as `null`).
+- **Validation schemas**: zod, in `src/schemas/`, one file per server module
+  (`<module>Schemas.js`, mirroring the server's `<module>.validation.js`). User-facing messages
+  are written here, not copied from the server. `userSchemas.js` holds the shared field schemas:
+  `emailField` (trimmed, lowercased), `passwordField` (min 8, lowercase + uppercase + digit, at most
+  72 UTF-8 bytes), `nameField`, `profileFields` (optional `country`, `state`, `city`, `address`,
+  `postalCode` (uppercased), `countryCode`, `phoneNumber`: an empty input becomes `null`) and
+  `withPhonePair(schema)` (country code and phone number set together). The limits and patterns
+  are in `src/constants/user.js`, mirroring the server's `user.constants.js`: change both
+  together. A form's request schema is built from these in its feature module. Empty-field
+  checks use `abort: true` so a blank field shows one error.
+- **Server errors on forms**: in a mutation's `onError`, call `applyServerErrors(form, error)`
+  (`src/helpers/form.js`). A 422 `VALIDATION_ERROR`'s `details` go on the matching fields (the
+  first is focused); everything else (`INVALID_CREDENTIALS`, `CONFLICT`, a detail for a field the
+  form lacks, network errors) goes on `errors.root.server` (`ROOT_SERVER_ERROR`), which the form
+  shows above its submit button. It returns the `ApiError` for branching on `code`.
+- **Auth tokens**: `src/services/tokenStorage.js` keeps the access token in memory only and
+  the refresh token in `localStorage` (`REFRESH_TOKEN_STORAGE_KEY` in `src/constants/auth.js`);
+  `storeTokens(tokens)` takes the `tokens` object the API returns, `clearTokens()` drops both.
+  The request interceptor sends `Authorization: Bearer <access token>` when there is one. On a
+  401 with `TOKEN_EXPIRED`, or a 401 `UNAUTHORIZED` sent without a token while a refresh token is
+  saved (after a reload), the client calls `POST /auth/refresh` once, shared by every request
+  waiting on it (the server rotates refresh tokens and ends the session if one is used twice),
+  then retries each request once. The refresh uses a separate bare axios instance, so it never
+  triggers itself. If the refresh fails with 401/403, the tokens are cleared and `signedOut()`
+  is dispatched, so the route guards send the user to `/login`; a network failure keeps them.
+  Two tabs refreshing at the same moment can still end the session.
+- **Layouts**: `src/layouts/AppLayout.jsx` is the signed-in shell: shadcn's `SidebarProvider`,
+  `AppSidebar` (`src/components/AppSidebar.jsx`) and a `SidebarInset` with a header holding the
+  `SidebarTrigger` and the `ThemeToggle`, and the page in `<main>`. The sidebar follows the
+  prototype: logo, a Library group (Catalogue, My loans, History & fines, Profile), an Admin group
+  shown to admins only, and a footer with the user's initials, name, role and a sign-out link (to
+  `/login` until module A adds sign-out). It collapses to icons on desktop (`Ctrl/Cmd+B`) and is a
+  sheet on mobile; active items use `bg-primary-soft text-primary`. `src/layouts/AuthLayout.jsx`
+  centres the signed-out pages in one column.
+- **Code style**: write new functions, components and hooks as arrow functions
+  (`const BooksPage = () => { … }; export default BooksPage;`, `export const useX = () => …`).
+  Files written before this rule (step 13's pages, guards, layouts, `AppSidebar`, and the older
+  `core/ui/` files) still use `function` declarations; convert them only when asked.
+- **Linting**: ESLint flat config in `eslint.config.js`: `@eslint/js` recommended,
+  `eslint-plugin-react-hooks` (flat recommended), `eslint-plugin-react-refresh` (Vite preset),
+  browser globals for `.js`/`.jsx` (Node globals for `*.config.js`), and the same extra rules as
+  `server/` (`no-console`, `no-unused-vars` ignoring `_`-prefixed args, `prefer-const`, `eqeqeq`,
+  `no-var`, `object-shorthand`). `src/core/ui/**` turns off
+  `react-refresh/only-export-components`, since shadcn files export helpers next to components.
+  `eslint-config-prettier` stays last. Ignores `node_modules/`, `dist/`, `coverage/`.
+- **Editor**: VS Code, using the repo root's shared `.vscode/` (no `client/.vscode/`), so open
+  the repo root. `settings.json` formats with Prettier on save and runs ESLint fixes on save
+  (`eslint.workingDirectories: auto` finds `client/eslint.config.js`); `extensions.json`
+  recommends ESLint, Prettier and EditorConfig. It is shared with `server/`: change it with both
+  in mind.
+- **Git hooks**: lint-staged only (no husky in `client/`). Git has one hooks folder per repo, so
+  the client shares `server/.husky/`, which `server/`'s `prepare` script installs: run
+  `npm install` in `server/` once to get the hooks. Its `pre-commit` runs each app's
+  `npx lint-staged` only when that app has staged files. Client rules (in `package.json`):
+  `*.{js,jsx}` → `eslint --fix` then `prettier --write`; `*.{json,md,css,html,yml,yaml}` →
+  `prettier --write`. The hook is shared with `server/`: change it with both in mind.
+- **Testing**: Vitest, configured in the `test` block of `vite.config.js` (same aliases and
+  plugins as the app). Environment `jsdom`; a fixed `VITE_API_BASE_URL` of `/api/v1`, so tests
+  never read a developer's `.env`; `restoreMocks` on; `passWithNoTests`, so `npm test` passes
+  while there are none. Test files live only in `src/tests/`, mirroring the `src/` path of what
+  they test (`src/tests/services/httpClient.test.js`), named `*.test.js` / `*.test.jsx`. Import
+  `describe`, `it`, `expect`, `vi` from `vitest` (no globals). Support code is in
+  `src/tests/support/`:
+  - `setup.js` (runs before every test file): jest-dom matchers
+    (`@testing-library/jest-dom/vitest`), `matchMedia` and `ResizeObserver` stubs for jsdom, the
+    MSW server lifecycle, and after each test RTL `cleanup`, MSW handler reset, `clearTokens()`
+    and `localStorage.clear()`.
+  - `render.jsx`: `renderWithProviders(ui, { preloadedState, store, queryClient, route })`
+    renders inside a fresh Redux store, a fresh React Query client (no retries), the
+    `TooltipProvider` and a `MemoryRouter` at `route`; it returns RTL's result plus `user` (a
+    `@testing-library/user-event` instance), `store` and `queryClient`. Query elements with
+    `screen` from `@testing-library/react`, by role and label first.
+  - `msw/`: API mocking with MSW. `server.js` is the `setupServer` instance; `handlers.js` holds
+    the default happy-path handlers (empty until features call the API); `apiUrl(path)` builds
+    a handler URL from an `API_PATHS` entry. A request with no handler fails the test
+    (`onUnhandledRequest: 'error'`). Override per test with
+    `server.use(http.get(apiUrl(...), () => HttpResponse.json(...)))` (`http`, `HttpResponse`
+    from `msw`). Mock the network, not `httpClient` or services, so the interceptors run.
+  - Coverage: `@vitest/coverage-v8` over `src/`, leaving out `src/core/ui/`, `main.jsx` and
+    `src/tests/`.
+- **Docker**: `Dockerfile` (two stages): `build` (`node:24-alpine`, `npm ci`, `npm run build`)
+  and `runtime` (`nginxinc/nginx-unprivileged:stable-alpine`, non-root, port 8080) serving
+  `dist/`. `VITE_API_BASE_URL` is a build arg (default `/api/v1`), since Vite bakes it into the
+  bundle; change it by rebuilding. The nginx site is `nginx/default.conf.template`; the image's
+  entrypoint fills in `API_UPSTREAM` (runtime env, default `http://api:3000`) at start. nginx
+  proxies `/api/` to it unchanged (same origin, no CORS; resolved per request through Docker's
+  DNS, so nginx starts while the API is down), answers `/healthz` (the image's
+  `HEALTHCHECK`), caches `/assets/` for a year (hashed names), sends `index.html` with
+  `no-cache`, and falls back to `index.html` for client-side routes. `nginx/security-headers.conf`
+  (`nosniff`, `X-Frame-Options DENY`, `Referrer-Policy`) is included in each location; no CSP
+  yet (the inline theme script in `index.html` would need a hash). `.dockerignore` keeps
+  `node_modules/`, `dist/`, env files, `src/tests/` and dev tooling out of the build context.
+  Compose: the `web` service in `server/docker-compose.yml` (`full` profile, built from
+  `../client`, host port 8080, waits for a healthy `api`). In `server/`,
+  `docker compose --profile full up -d --build` runs the whole stack, and the API's `CLIENT_URL`
+  defaults to `http://localhost:8080` there. A new `VITE_*` variable also becomes a build arg in
+  the `Dockerfile` and the compose `web` service.
+- **README**: `README.md` is the human entry point: requirements, quick start, Docker, env
+  variables, scripts and the folder tree, linking here for the standards. Keep it in step when
+  a script, env variable or top-level folder changes.
+- **Ignored**: `client/.gitignore` (dependencies, `dist/`, env files except `.env.example`, logs,
+  OS/editor files, `coverage/`).
+
+## 2. Non-negotiables
+
+| Rule     | Detail                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Language | **JavaScript only. Never TypeScript.**                                                                                                                                                                                                                                                                                                                                                                                      |
+| Design   | The screens follow the prototype canvas above.                                                                                                                                                                                                                                                                                                                                                                              |
+| Folders  | **Industry-standard, type-based folders inside `src/`, not modular**: `assets/`, `components/`, `config/`, `constants/`, `core/` (common components; shadcn/ui primitives in `core/ui/`), `helpers/`, `hooks/`, `layouts/`, `pages/`, `routes/`, `schemas/` (zod form schemas), `services/`, `store/`, `styles/`, `tests/`, `utils/` (shadcn's `cn()` lives here, no `lib/`). Ask before adding any other top-level folder. |
+
+## 3. Chosen stack
+
+Each row is added when its step in `SETUP_REMAINING.md` is decided.
+
+| Concern         | Choice                                                     |
+| --------------- | ---------------------------------------------------------- |
+| Framework       | React                                                      |
+| Rendering       | Single-page app (SPA): static files that call the LMS API  |
+| Build tool      | Vite, with `@vitejs/plugin-react`                          |
+| Package manager | npm (lockfile: `package-lock.json`)                        |
+| Runtime         | Node 24 (`.nvmrc`, same as `server/`)                      |
+| Linting         | ESLint (flat config), react-hooks + react-refresh plugins  |
+| Editor          | VS Code, shared root `.vscode/`                            |
+| Git hooks       | lint-staged, via the shared `server/.husky/` pre-commit    |
+| Import aliases  | `@<folder>/*` per `src/` folder, plus `@/*` → `src/*`      |
+| Styling         | Tailwind CSS v4, via `@tailwindcss/vite`                   |
+| Class sorting   | `prettier-plugin-tailwindcss`                              |
+| Design system   | shadcn/ui, `radix-vega` style (Radix UI primitives)        |
+| Class merging   | `cn()` from shadcn's `cn` package                          |
+| Design tokens   | Prototype palette as shadcn CSS variables, light + dark    |
+| Fonts           | Inter + Space Grotesk, self-hosted via `@fontsource`       |
+| Dark mode       | `.dark` class; light / dark / system, saved, no flash      |
+| App-wide state  | Redux + Redux Toolkit (session + theme only)               |
+| State effects   | React hooks (`useThemeSync`), slices stay pure             |
+| Forms           | React Hook Form, validated on touch (`mode: 'onTouched'`)  |
+| Form UI         | shadcn `field` parts + RHF `<Controller>`                  |
+| Form resolver   | `zodResolver` from `@hookform/resolvers`                   |
+| Form schemas    | zod, in `src/schemas/`, mirroring the server's rules       |
+| Server errors   | `applyServerErrors`: fields + root alert                   |
+| Server state    | TanStack Query (React Query)                               |
+| Query defaults  | 1 min stale, smart retry ×2, refetch on focus              |
+| Query keys      | `QUERY_KEYS` factory per resource, hierarchical            |
+| Query devtools  | `@tanstack/react-query-devtools`, dev only                 |
+| HTTP client     | axios instance in `services/`, unwraps the envelope        |
+| API errors      | Own `ApiError` class (status, code, message, details)      |
+| Auth tokens     | Access in memory, refresh in `localStorage`                |
+| Token refresh   | On 401, single shared refresh, retry once                  |
+| Routing         | React Router, data mode (`createBrowserRouter`)            |
+| Route guards    | Pathless wrapper routes (`<Outlet />` / `<Navigate>`)      |
+| Code splitting  | One lazy-loaded chunk per page route                       |
+| Route paths     | `ROUTES` in `src/constants/routes.js`                      |
+| App shell       | shadcn `Sidebar` (collapsible, mobile sheet)               |
+| Validation      | zod (with React Hook Form; also validates the env)         |
+| Env config      | `src/config/` zod schema, checked at startup               |
+| Dev API access  | Vite dev-server proxy (same origin, no CORS in dev)        |
+| Icons           | lucide-react                                               |
+| Toasts          | Sonner                                                     |
+| Error boundary  | React Router `errorElement` (root + inside each layout)    |
+| Loading states  | shadcn `spinner` + `skeleton`, top navigation progress bar |
+| Empty states    | shadcn `empty`                                             |
+| Dates           | `Intl` (`src/utils/date.js`), no date library              |
+| Testing         | Vitest + jsdom (tests only when explicitly asked)          |
+| Component tests | React Testing Library, user-event, jest-dom                |
+| API mocking     | MSW (`msw/node` in tests)                                  |
+| Coverage        | `@vitest/coverage-v8`                                      |
+| Container       | Docker, two stages: Node build → nginx (unprivileged)      |
+| Web server      | nginx: SPA fallback, caching, `/api/` reverse proxy        |
+| Compose         | `web` service in `server/docker-compose.yml` (`full`)      |
+| Image env       | `VITE_*` as build args; `API_UPSTREAM` at runtime          |
+
+## 4. Git & commits
+
+- Branch per piece of work (`feat/<name>`, `chore/<name>`), never commit directly to `main`.
+  The client setup happens on `chore/client-setup`, branched from `main`.
+- Conventional Commits with the `client` scope, e.g. `chore(client): add eslint setup`.
+- Each commit is small, builds and passes lint. It includes the matching updates to this file
+  and to `SETUP_REMAINING.md`.
+- Never commit `.env` files, secrets, `node_modules` or build output.

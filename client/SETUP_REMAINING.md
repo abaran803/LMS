@@ -1,0 +1,86 @@
+# Remaining work
+
+Everything still to set up and build for the LMS client. The standards are in
+[CLAUDE.md](CLAUDE.md). The developer asked Claude to set the setup steps and their order. Every
+library or tool choice inside a step is still the developer's: where a step says **(ask)**,
+Claude asks with options before doing it.
+
+**Setup steps** are numbered, one commit each, on the `chore/client-setup` branch.
+**Feature modules** are lettered (A, B, …). Each gets its own branch (`feat/client-<module>`),
+and each numbered part inside it is one commit.
+
+**When a step or part is finished, delete it from this file in the same commit**, and delete a
+module once all its parts are gone. Don't renumber or re-letter what's left; new steps take the
+next free number, new modules the next free letter.
+
+Already decided: JavaScript only, no TypeScript; React, as a single-page app (SPA); Vite, npm,
+Node 24; Tailwind CSS and shadcn/ui for the design system; type-based folders inside `src/`, not
+modular (`components/`, `helpers/`, `tests/`, `services/`, `store/`, `core/` for common
+components, `utils/`, …); Redux + Redux Toolkit for app-wide state; React Hook Form for forms;
+TanStack Query (React Query) for API calls; axios for HTTP; Vitest + jsdom, React Testing Library
+(user-event, jest-dom), MSW and V8 coverage for tests (written only when asked). Folders in `src/`: `assets/`, `components/`, `config/`, `constants/`, `core/` (shadcn/ui
+primitives in `core/ui/`), `helpers/`, `hooks/`, `layouts/`, `pages/`, `routes/`, `schemas/`, `services/`,
+`store/`, `styles/`, `tests/`, `utils/` (shadcn's `cn()` here); React Router; zod; lucide-react;
+Sonner. Feature modules follow the
+server's modules and parts, with `auth` first.
+
+## Setup steps
+
+Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor), 6 (git
+hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tailwind CSS),
+11 (shadcn/ui and theming), 12 (icons and toasts), 13 (routing), 14 (Redux store), 15 (HTTP client),
+16 (React Query), 17 (forms and validation), 18 (error and loading states), 19 (testing),
+20 (Docker), 21 (CI) and 22 (README) are done.
+
+## Feature modules
+
+The same modules and parts as the server (see `server/SETUP_REMAINING.md`), in the server's
+order except that `auth` comes first. Each builds the screens for its server module.
+
+### A. `auth`
+
+1. Register.
+2. Login (and token refresh).
+3. Logout.
+4. Change password.
+5. Email verification.
+6. Password reset.
+
+### B. `user`
+
+1. Get and update my profile.
+2. Admin: list users.
+3. Admin: create a user.
+4. Admin: get a user.
+5. Admin: update a user.
+6. Admin: delete a user.
+
+### C. `book`
+
+1. Add a book (admin only).
+2. List books.
+3. Get a book by id.
+4. Update a book (admin only).
+5. Delete a book (admin only).
+
+### D. `borrow`: borrowing and returning _(waits for the server module)_
+
+1. Borrow a book.
+2. Return a borrowed book.
+3. Renew a borrowed book.
+
+### E. `reservation`: reservation management _(waits for the server module)_
+
+1. Reserve a book.
+2. Cancel a reservation.
+
+### F. History and fines _(waits for the server module)_
+
+1. Get the borrowing history.
+2. Get fines.
+3. Pay fines. Needs module G, so it waits until payment exists; until then fines can only be
+   viewed.
+
+### G. `payment`
+
+Coming soon. Details to be decided.

@@ -36,6 +36,7 @@ curl http://localhost:3000/health/ready  # readiness (checks the database)
 
 ```bash
 docker compose --profile full up -d --build   # postgres + migrate (one-shot) + api on :3000
+                                              # + web app on :8080 (built from ../client)
                                               # (JWT_*_SECRET come from the shell or ./.env)
 docker compose --profile full down            # stop (add -v to delete the database volume)
 ```

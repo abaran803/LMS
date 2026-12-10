@@ -1,0 +1,172 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/space-grotesk';
+
+/* `dark:` utilities apply inside <html class="dark">, set by index.html and utils/theme.js. */
+@custom-variant dark (&:is(.dark *));
+
+/* Design tokens, from the prototype canvas. shadcn/ui components read the standard names; the
+   extra ones (-soft backgrounds, warning, info) are for badges, alerts and active nav items. */
+:root {
+  color-scheme: light;
+  --radius: 0.625rem;
+
+  --background: #f6f7f9;
+  --foreground: #14171c;
+  --card: #ffffff;
+  --card-foreground: #14171c;
+  --popover: #ffffff;
+  --popover-foreground: #14171c;
+  --primary: #0b7a63;
+  --primary-foreground: #ffffff;
+  --primary-soft: #e2f2ed;
+  --secondary: #f0f2f5;
+  --secondary-foreground: #14171c;
+  --muted: #f0f2f5;
+  --muted-foreground: #5a6170;
+  --accent: #f0f2f5;
+  --accent-foreground: #14171c;
+  --destructive: #b42318;
+  --destructive-soft: #fdecea;
+  --warning: #8a5300;
+  --warning-soft: #fff3dc;
+  --info: #1d5fc4;
+  --info-soft: #e6eefb;
+  --border: #e2e5ea;
+  --input: #e2e5ea;
+  --ring: #0b7a63;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #14171c;
+  --sidebar-primary: #0b7a63;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f0f2f5;
+  --sidebar-accent-foreground: #14171c;
+  --sidebar-border: #e2e5ea;
+  --sidebar-ring: #0b7a63;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: #0d0f13;
+  --foreground: #eceef2;
+  --card: #15181e;
+  --card-foreground: #eceef2;
+  --popover: #15181e;
+  --popover-foreground: #eceef2;
+  --primary: #43c7a6;
+  --primary-foreground: #04241c;
+  --primary-soft: #123129;
+  --secondary: #1c2028;
+  --secondary-foreground: #eceef2;
+  --muted: #1c2028;
+  --muted-foreground: #a3a9b6;
+  --accent: #1c2028;
+  --accent-foreground: #eceef2;
+  --destructive: #f7867c;
+  --destructive-soft: #3a1816;
+  --warning: #f2b451;
+  --warning-soft: #33270f;
+  --info: #7eaaf5;
+  --info-soft: #16243c;
+  --border: #2a2f39;
+  --input: #2a2f39;
+  --ring: #43c7a6;
+
+  --sidebar: #15181e;
+  --sidebar-foreground: #eceef2;
+  --sidebar-primary: #43c7a6;
+  --sidebar-primary-foreground: #04241c;
+  --sidebar-accent: #1c2028;
+  --sidebar-accent-foreground: #eceef2;
+  --sidebar-border: #2a2f39;
+  --sidebar-ring: #43c7a6;
+}
+
+/* Fonts: Inter for text (`font-sans`, the default), Space Grotesk for headings (`font-heading`). */
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Space Grotesk Variable', 'Inter Variable', ui-sans-serif, sans-serif;
+}
+
+/* The navigation progress bar (`NavProgress`): a segment sliding across, start to end. */
+@theme {
+  --animate-nav-progress: nav-progress 1.2s ease-in-out infinite;
+
+  @keyframes nav-progress {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(400%);
+    }
+  }
+}
+
+/* Tokens → Tailwind utilities (bg-primary, text-muted-foreground, bg-warning-soft, rounded-lg…). */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-sm text-foreground;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply font-heading tracking-[-0.01em];
+  }
+}

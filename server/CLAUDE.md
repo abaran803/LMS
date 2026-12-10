@@ -1261,7 +1261,8 @@ Suggested order: each item is one commit (`chore:` / `feat:`). Tick `[x]` when d
       `tests/setup.js`, first unit test (helpers) and integration tests (health, 404, malformed
       JSON, request id).
 - [x] **14. Git hooks**: husky + lint-staged (`*.js` → eslint --fix + prettier; json/md/yml →
-      prettier).
+      prettier). The `pre-commit` hook is shared with `client/`: it runs each
+      app's lint-staged only when that app has staged files.
 - [x] **15. Docker**: multi-stage `Dockerfile` (node alpine, `npm ci --omit=dev`, non-root `node`
       user, `tini`, HEALTHCHECK on `/health`), `.dockerignore`, `api` service in compose under a
       `full` profile.

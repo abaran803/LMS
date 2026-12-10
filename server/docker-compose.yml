@@ -2,7 +2,8 @@
 #
 #   docker compose up -d                   Postgres only (run the API on the host with `npm run dev`)
 #   docker compose --profile full up -d --build
-#                                          Postgres + migrations + the API in a container
+#                                          Postgres + migrations + the API + the web app
+#                                          (http://localhost:8080, built from ../client)
 #   docker compose --profile full down     stop everything (add `-v` to also delete the data volume)
 #
 # The credentials are for local development only and match DATABASE_URL in .env.example.
@@ -61,7 +62,8 @@ services:
       # for every command, including the postgres-only `docker compose up -d`.
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-}
-      CLIENT_URL: ${CLIENT_URL:-http://localhost:5173}
+      # The `web` service below, so email links open the containerised app.
+      CLIENT_URL: ${CLIENT_URL:-http://localhost:8080}
       # `log` by default, so the stack starts without a mail account (emails are logged without
       # their body in production mode). Set MAIL_PROVIDER=resend and RESEND_API_KEY to send.
       MAIL_PROVIDER: ${MAIL_PROVIDER:-log}
@@ -74,6 +76,25 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+
+  # The web app (../client/Dockerfile): nginx serving the built SPA and proxying /api/ to `api`,
+  # so the browser talks to one origin and the API needs no CORS.
+  web:
+    profiles: [full]
+    build:
+      context: ../client
+      args:
+        # Baked into the bundle; a same-origin path matching the API's API_PREFIX.
+        VITE_API_BASE_URL: /api/v1
+    image: lms-client
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: http://api:3000
+    ports:
+      - '8080:8080'
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   postgres-data:
