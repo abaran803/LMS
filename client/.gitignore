@@ -18,3 +18,6 @@ npm-debug.log*
 Thumbs.db
 .idea/
 *.local
+
+# Test coverage
+coverage/

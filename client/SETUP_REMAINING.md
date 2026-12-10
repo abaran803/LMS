@@ -17,8 +17,8 @@ Already decided: JavaScript only, no TypeScript; React, as a single-page app (SP
 Node 24; Tailwind CSS and shadcn/ui for the design system; type-based folders inside `src/`, not
 modular (`components/`, `helpers/`, `tests/`, `services/`, `store/`, `core/` for common
 components, `utils/`, …); Redux + Redux Toolkit for app-wide state; React Hook Form for forms;
-TanStack Query (React Query) for API calls; axios for HTTP; Vitest for tests (written only when
-asked). Folders in `src/`: `assets/`, `components/`, `config/`, `constants/`, `core/` (shadcn/ui
+TanStack Query (React Query) for API calls; axios for HTTP; Vitest + jsdom, React Testing Library
+(user-event, jest-dom), MSW and V8 coverage for tests (written only when asked). Folders in `src/`: `assets/`, `components/`, `config/`, `constants/`, `core/` (shadcn/ui
 primitives in `core/ui/`), `helpers/`, `hooks/`, `layouts/`, `pages/`, `routes/`, `schemas/`, `services/`,
 `store/`, `styles/`, `tests/`, `utils/` (shadcn's `cn()` here); React Router; zod; lucide-react;
 Sonner. Feature modules follow the
@@ -29,12 +29,8 @@ server's modules and parts, with `auth` first.
 Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor), 6 (git
 hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tailwind CSS),
 11 (shadcn/ui and theming), 12 (icons and toasts), 13 (routing), 14 (Redux store), 15 (HTTP client),
-16 (React Query), 17 (forms and validation) and 18 (error and loading states) are done.
-
-### 19. Testing _(only when the developer asks)_
-
-Vitest config, test setup in `tests/`, `test` scripts. DOM/testing libraries and API mocking
-**(ask)**.
+16 (React Query), 17 (forms and validation), 18 (error and loading states) and 19 (testing) are
+done.
 
 ### 20. Docker
 

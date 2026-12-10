@@ -38,7 +38,8 @@ the standard and say so in the reply.
   folders keep a `.gitkeep` so git tracks them; delete it once the folder has a real file. Only
   the entry files `main.jsx` and `App.jsx` sit at the `src/` root.
 - **Config**: `vite.config.js` with `@vitejs/plugin-react`, `@tailwindcss/vite`, the import
-  aliases and the dev API proxy. The dev server uses Vite's default port, 5173.
+  aliases, the dev API proxy (off under Vitest) and the Vitest `test` block. The dev server uses
+  Vite's default port, 5173.
 - **Environment**: `.env.example` lists every variable; copy it to `.env` (git-ignored). Only
   `VITE_*` variables reach the browser bundle, so never put a secret in one.
   `VITE_API_BASE_URL` is the API base including the server's `API_PREFIX`, with no trailing `/`:
@@ -66,7 +67,9 @@ the standard and say so in the reply.
 - **Node**: `.nvmrc` pins 24, the same as `server/`. `engines` is Vite's own requirement.
 - **Scripts**: `dev` (dev server), `build` (production build into `dist/`), `preview` (serve
   `dist/` locally), `format` (Prettier writes every file), `format:check` (Prettier checks only),
-  `lint` (ESLint checks), `lint:fix` (ESLint fixes what it can).
+  `lint` (ESLint checks), `lint:fix` (ESLint fixes what it can), `test` (Vitest runs once),
+  `test:watch` (Vitest in watch mode), `test:coverage` (one run with V8 coverage into
+  `coverage/`).
 - **Formatting**: Prettier with `.prettierrc.json` (semicolons, single quotes, trailing commas
   everywhere, print width 100, 2-space indent, LF), `.prettierignore` (`node_modules/`, `dist/`,
   `coverage/`, `package-lock.json`), and `.editorconfig` (UTF-8, LF, 2 spaces, final newline,
@@ -181,8 +184,9 @@ the standard and say so in the reply.
 - **State**: Redux Toolkit. Redux holds only client state: the session (the signed-in user)
   and the theme. Everything fetched from the API (books, loans, admin lists, profile reads) goes
   in React Query, never in Redux; the user is copied into the session from the login and
-  `GET /users/me` responses. `src/store/index.js` builds the `store` with `configureStore` and
-  `combineSlices` (each slice mounted under its `name`; Redux DevTools in dev only).
+  `GET /users/me` responses. `src/store/index.js` exports `createStore(preloadedState)`
+  (`configureStore` over `combineSlices`, each slice mounted under its `name`; Redux DevTools in
+  dev only) and the app's one `store = createStore()`; tests build their own with `createStore`.
   Slices live in `src/store/slices/<name>Slice.js`, made with `createSlice`, default-export the
   slice, and export their action creators and selectors (defined in the slice's `selectors`, so
   they take the root state). Actions are named as past-tense events. Slices stay free of side
@@ -283,8 +287,32 @@ the standard and say so in the reply.
   `npx lint-staged` only when that app has staged files. Client rules (in `package.json`):
   `*.{js,jsx}` → `eslint --fix` then `prettier --write`; `*.{json,md,css,html,yml,yaml}` →
   `prettier --write`. The hook is shared with `server/`: change it with both in mind.
+- **Testing**: Vitest, configured in the `test` block of `vite.config.js` (same aliases and
+  plugins as the app). Environment `jsdom`; a fixed `VITE_API_BASE_URL` of `/api/v1`, so tests
+  never read a developer's `.env`; `restoreMocks` on; `passWithNoTests`, so `npm test` passes
+  while there are none. Test files live only in `src/tests/`, mirroring the `src/` path of what
+  they test (`src/tests/services/httpClient.test.js`), named `*.test.js` / `*.test.jsx`. Import
+  `describe`, `it`, `expect`, `vi` from `vitest` (no globals). Support code is in
+  `src/tests/support/`:
+  - `setup.js` (runs before every test file): jest-dom matchers
+    (`@testing-library/jest-dom/vitest`), `matchMedia` and `ResizeObserver` stubs for jsdom, the
+    MSW server lifecycle, and after each test RTL `cleanup`, MSW handler reset, `clearTokens()`
+    and `localStorage.clear()`.
+  - `render.jsx`: `renderWithProviders(ui, { preloadedState, store, queryClient, route })`
+    renders inside a fresh Redux store, a fresh React Query client (no retries), the
+    `TooltipProvider` and a `MemoryRouter` at `route`; it returns RTL's result plus `user` (a
+    `@testing-library/user-event` instance), `store` and `queryClient`. Query elements with
+    `screen` from `@testing-library/react`, by role and label first.
+  - `msw/`: API mocking with MSW. `server.js` is the `setupServer` instance; `handlers.js` holds
+    the default happy-path handlers (empty until features call the API); `apiUrl(path)` builds
+    a handler URL from an `API_PATHS` entry. A request with no handler fails the test
+    (`onUnhandledRequest: 'error'`). Override per test with
+    `server.use(http.get(apiUrl(...), () => HttpResponse.json(...)))` (`http`, `HttpResponse`
+    from `msw`). Mock the network, not `httpClient` or services, so the interceptors run.
+  - Coverage: `@vitest/coverage-v8` over `src/`, leaving out `src/core/ui/`, `main.jsx` and
+    `src/tests/`.
 - **Ignored**: `client/.gitignore` (dependencies, `dist/`, env files except `.env.example`, logs,
-  OS/editor files).
+  OS/editor files, `coverage/`).
 
 ## 2. Non-negotiables
 
@@ -345,7 +373,10 @@ Each row is added when its step in `SETUP_REMAINING.md` is decided.
 | Loading states  | shadcn `spinner` + `skeleton`, top navigation progress bar |
 | Empty states    | shadcn `empty`                                             |
 | Dates           | `Intl` (`src/utils/date.js`), no date library              |
-| Testing         | Vitest (tests only when explicitly asked)                  |
+| Testing         | Vitest + jsdom (tests only when explicitly asked)          |
+| Component tests | React Testing Library, user-event, jest-dom                |
+| API mocking     | MSW (`msw/node` in tests)                                  |
+| Coverage        | `@vitest/coverage-v8`                                      |
 
 ## 4. Git & commits
 
