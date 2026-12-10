@@ -328,6 +328,9 @@ the standard and say so in the reply.
   `docker compose --profile full up -d --build` runs the whole stack, and the API's `CLIENT_URL`
   defaults to `http://localhost:8080` there. A new `VITE_*` variable also becomes a build arg in
   the `Dockerfile` and the compose `web` service.
+- **README**: `README.md` is the human entry point: requirements, quick start, Docker, env
+  variables, scripts and the folder tree, linking here for the standards. Keep it in step when
+  a script, env variable or top-level folder changes.
 - **Ignored**: `client/.gitignore` (dependencies, `dist/`, env files except `.env.example`, logs,
   OS/editor files, `coverage/`).
 
