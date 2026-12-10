@@ -92,6 +92,20 @@
   --font-heading: 'Space Grotesk Variable', 'Inter Variable', ui-sans-serif, sans-serif;
 }
 
+/* The navigation progress bar (`NavProgress`): a segment sliding across, start to end. */
+@theme {
+  --animate-nav-progress: nav-progress 1.2s ease-in-out infinite;
+
+  @keyframes nav-progress {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(400%);
+    }
+  }
+}
+
 /* Tokens → Tailwind utilities (bg-primary, text-muted-foreground, bg-warning-soft, rounded-lg…). */
 @theme inline {
   --color-background: var(--background);

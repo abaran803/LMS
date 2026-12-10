@@ -29,12 +29,7 @@ server's modules and parts, with `auth` first.
 Steps 1 (React SPA), 2 (Vite project init), 3 (formatting), 4 (linting), 5 (editor), 6 (git
 hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tailwind CSS),
 11 (shadcn/ui and theming), 12 (icons and toasts), 13 (routing), 14 (Redux store), 15 (HTTP client),
-16 (React Query) and 17 (forms and validation) are done.
-
-### 18. Error and loading states
-
-Error boundary, loading and empty-state components in `core/`, date formatting. Date library or
-`Intl` **(ask)**.
+16 (React Query), 17 (forms and validation) and 18 (error and loading states) are done.
 
 ### 19. Testing _(only when the developer asks)_
 

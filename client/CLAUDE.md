@@ -89,8 +89,8 @@ the standard and say so in the reply.
   `@core/ui/…` and `@hooks/…` imports, delete an unused `import * as React`, turn its
   `function` declarations into arrow functions, and move any hook shadcn writes into a literal
   `client/@hooks/` folder into `src/hooks/`. In use:
-  `button`, `dropdown-menu`, `field`, `input`, `label`, `separator`, `sheet`, `sidebar`,
-  `skeleton`, `sonner`, `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
+  `button`, `dropdown-menu`, `empty`, `field`, `input`, `label`, `separator`, `sheet`,
+  `sidebar`, `skeleton`, `sonner`, `spinner`, `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
   `field` replaces it.)
   `src/hooks/use-mobile.js` (the sidebar's) was rewritten with `useSyncExternalStore`, so
   re-adding it overwrites that. Tooltips need the `TooltipProvider` mounted in `App.jsx`.
@@ -138,12 +138,39 @@ the standard and say so in the reply.
   with `generatePath(ROUTES.BOOK, { bookId })`. Pages live in `src/pages/` as `<Name>Page.jsx`,
   default-exporting the component, and are lazy-loaded per route through the `lazyPage`
   helper in `routes/index.jsx`, so each is its own chunk (the 404 page is imported eagerly).
-  Route tree: public auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`,
+  The root route renders `RootLayout` (`src/layouts/RootLayout.jsx`: `NavProgress`, then the
+  matched layout). Route tree: public auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`,
   `/reset-password`) in `AuthLayout`; then `RequireAuth` → `RequireVerifiedEmail` → `AppLayout` holding `/` (redirects
   to `/books`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, and `RequireAdmin`
   around `/admin/books`, `/admin/users`, `/admin/users/:userId`; `*` is the 404 page. Every page
-  but the 404 is a placeholder for its feature module. The root route's
-  `hydrateFallbackElement` is empty until step 18 adds loading states.
+  but the 404 is a placeholder for its feature module.
+- **Route errors**: React Router's `errorElement`, rendering `RouteError`
+  (`src/core/RouteError.jsx`), at two levels: a pathless route just inside `AuthLayout` and
+  just inside `AppLayout` wraps every page, so a page that throws while rendering, or whose lazy
+  chunk fails to download, shows the error inside the layout (the sidebar stays); the root route
+  has `<RouteError fullScreen />` for anything above that (a layout or a guard). It offers
+  "Reload page" and "Go home" (both full page loads), and in dev shows the error's stack. A new
+  page route goes inside the existing pathless route so it keeps the boundary.
+- **Loading states**: `PageLoader` (`src/core/PageLoader.jsx`) is a centred `Spinner` that
+  fills its parent; the root route's `hydrateFallbackElement` is
+  `<PageLoader className="min-h-svh" />`, shown while the first page's chunk loads. Later
+  navigations keep the current page and show `NavProgress` (`src/core/NavProgress.jsx`): a thin
+  `bg-primary` bar sliding across the top while `useNavigation().state` is not `idle`
+  (`animate-nav-progress`, defined in `index.css`). Pages show their own data loading with
+  `Skeleton` shaped like the content, or `PageLoader` where no shape fits.
+- **Empty and error states**: shadcn's `empty` parts (`Empty`, `EmptyHeader`, `EmptyMedia`
+  with `variant="icon"`, `EmptyTitle`, `EmptyDescription`, `EmptyContent` in
+  `src/core/ui/empty.jsx`) for "nothing here yet" screens, composed in place with a lucide icon
+  and an optional action. `ErrorState` (`src/core/ErrorState.jsx`) builds on them for content
+  that failed to load: `if (isError) return <ErrorState error={error} onRetry={refetch} />`.
+  It shows an `ApiError`'s message (any other error gets a generic one), a destructive-tinted
+  icon, and a "Try again" button calling `onRetry`; `title` and `action` override the defaults.
+- **Dates**: `Intl`, no date library. `src/utils/date.js` has `formatDate` (`10 Dec 2026`),
+  `formatDateTime` (`10 Dec 2026, 2:05 pm`), `formatRelative` (`in 3 days`, `yesterday`,
+  `now`) and `toDate`, in the browser's locale and time zone, with the `Intl` formatters
+  created once. Each takes an ISO string (as the API sends), a `Date` or a timestamp; a missing
+  or invalid value formats as `''`. Never format dates by hand or with `toLocaleString` in
+  components.
 - **Route guards**: `src/routes/guards/`, pathless wrapper routes that render `<Outlet />` or
   `<Navigate replace>`: `RequireAuth` (signed out → `/login`, with `state.from`),
   `RequireVerifiedEmail` (no `emailVerifiedAt` → `/verify-email`) and `RequireAdmin`
@@ -271,50 +298,54 @@ the standard and say so in the reply.
 
 Each row is added when its step in `SETUP_REMAINING.md` is decided.
 
-| Concern         | Choice                                                    |
-| --------------- | --------------------------------------------------------- |
-| Framework       | React                                                     |
-| Rendering       | Single-page app (SPA): static files that call the LMS API |
-| Build tool      | Vite, with `@vitejs/plugin-react`                         |
-| Package manager | npm (lockfile: `package-lock.json`)                       |
-| Runtime         | Node 24 (`.nvmrc`, same as `server/`)                     |
-| Linting         | ESLint (flat config), react-hooks + react-refresh plugins |
-| Editor          | VS Code, shared root `.vscode/`                           |
-| Git hooks       | lint-staged, via the shared `server/.husky/` pre-commit   |
-| Import aliases  | `@<folder>/*` per `src/` folder, plus `@/*` → `src/*`     |
-| Styling         | Tailwind CSS v4, via `@tailwindcss/vite`                  |
-| Class sorting   | `prettier-plugin-tailwindcss`                             |
-| Design system   | shadcn/ui, `radix-vega` style (Radix UI primitives)       |
-| Class merging   | `cn()` from shadcn's `cn` package                         |
-| Design tokens   | Prototype palette as shadcn CSS variables, light + dark   |
-| Fonts           | Inter + Space Grotesk, self-hosted via `@fontsource`      |
-| Dark mode       | `.dark` class; light / dark / system, saved, no flash     |
-| App-wide state  | Redux + Redux Toolkit (session + theme only)              |
-| State effects   | React hooks (`useThemeSync`), slices stay pure            |
-| Forms           | React Hook Form, validated on touch (`mode: 'onTouched'`) |
-| Form UI         | shadcn `field` parts + RHF `<Controller>`                 |
-| Form resolver   | `zodResolver` from `@hookform/resolvers`                  |
-| Form schemas    | zod, in `src/schemas/`, mirroring the server's rules      |
-| Server errors   | `applyServerErrors`: fields + root alert                  |
-| Server state    | TanStack Query (React Query)                              |
-| Query defaults  | 1 min stale, smart retry ×2, refetch on focus             |
-| Query keys      | `QUERY_KEYS` factory per resource, hierarchical           |
-| Query devtools  | `@tanstack/react-query-devtools`, dev only                |
-| HTTP client     | axios instance in `services/`, unwraps the envelope       |
-| API errors      | Own `ApiError` class (status, code, message, details)     |
-| Auth tokens     | Access in memory, refresh in `localStorage`               |
-| Token refresh   | On 401, single shared refresh, retry once                 |
-| Routing         | React Router, data mode (`createBrowserRouter`)           |
-| Route guards    | Pathless wrapper routes (`<Outlet />` / `<Navigate>`)     |
-| Code splitting  | One lazy-loaded chunk per page route                      |
-| Route paths     | `ROUTES` in `src/constants/routes.js`                     |
-| App shell       | shadcn `Sidebar` (collapsible, mobile sheet)              |
-| Validation      | zod (with React Hook Form; also validates the env)        |
-| Env config      | `src/config/` zod schema, checked at startup              |
-| Dev API access  | Vite dev-server proxy (same origin, no CORS in dev)       |
-| Icons           | lucide-react                                              |
-| Toasts          | Sonner                                                    |
-| Testing         | Vitest (tests only when explicitly asked)                 |
+| Concern         | Choice                                                     |
+| --------------- | ---------------------------------------------------------- |
+| Framework       | React                                                      |
+| Rendering       | Single-page app (SPA): static files that call the LMS API  |
+| Build tool      | Vite, with `@vitejs/plugin-react`                          |
+| Package manager | npm (lockfile: `package-lock.json`)                        |
+| Runtime         | Node 24 (`.nvmrc`, same as `server/`)                      |
+| Linting         | ESLint (flat config), react-hooks + react-refresh plugins  |
+| Editor          | VS Code, shared root `.vscode/`                            |
+| Git hooks       | lint-staged, via the shared `server/.husky/` pre-commit    |
+| Import aliases  | `@<folder>/*` per `src/` folder, plus `@/*` → `src/*`      |
+| Styling         | Tailwind CSS v4, via `@tailwindcss/vite`                   |
+| Class sorting   | `prettier-plugin-tailwindcss`                              |
+| Design system   | shadcn/ui, `radix-vega` style (Radix UI primitives)        |
+| Class merging   | `cn()` from shadcn's `cn` package                          |
+| Design tokens   | Prototype palette as shadcn CSS variables, light + dark    |
+| Fonts           | Inter + Space Grotesk, self-hosted via `@fontsource`       |
+| Dark mode       | `.dark` class; light / dark / system, saved, no flash      |
+| App-wide state  | Redux + Redux Toolkit (session + theme only)               |
+| State effects   | React hooks (`useThemeSync`), slices stay pure             |
+| Forms           | React Hook Form, validated on touch (`mode: 'onTouched'`)  |
+| Form UI         | shadcn `field` parts + RHF `<Controller>`                  |
+| Form resolver   | `zodResolver` from `@hookform/resolvers`                   |
+| Form schemas    | zod, in `src/schemas/`, mirroring the server's rules       |
+| Server errors   | `applyServerErrors`: fields + root alert                   |
+| Server state    | TanStack Query (React Query)                               |
+| Query defaults  | 1 min stale, smart retry ×2, refetch on focus              |
+| Query keys      | `QUERY_KEYS` factory per resource, hierarchical            |
+| Query devtools  | `@tanstack/react-query-devtools`, dev only                 |
+| HTTP client     | axios instance in `services/`, unwraps the envelope        |
+| API errors      | Own `ApiError` class (status, code, message, details)      |
+| Auth tokens     | Access in memory, refresh in `localStorage`                |
+| Token refresh   | On 401, single shared refresh, retry once                  |
+| Routing         | React Router, data mode (`createBrowserRouter`)            |
+| Route guards    | Pathless wrapper routes (`<Outlet />` / `<Navigate>`)      |
+| Code splitting  | One lazy-loaded chunk per page route                       |
+| Route paths     | `ROUTES` in `src/constants/routes.js`                      |
+| App shell       | shadcn `Sidebar` (collapsible, mobile sheet)               |
+| Validation      | zod (with React Hook Form; also validates the env)         |
+| Env config      | `src/config/` zod schema, checked at startup               |
+| Dev API access  | Vite dev-server proxy (same origin, no CORS in dev)        |
+| Icons           | lucide-react                                               |
+| Toasts          | Sonner                                                     |
+| Error boundary  | React Router `errorElement` (root + inside each layout)    |
+| Loading states  | shadcn `spinner` + `skeleton`, top navigation progress bar |
+| Empty states    | shadcn `empty`                                             |
+| Dates           | `Intl` (`src/utils/date.js`), no date library              |
+| Testing         | Vitest (tests only when explicitly asked)                  |
 
 ## 4. Git & commits
 
