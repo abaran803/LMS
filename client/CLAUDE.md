@@ -142,11 +142,11 @@ the standard and say so in the reply.
   default-exporting the component, and are lazy-loaded per route through the `lazyPage`
   helper in `routes/index.jsx`, so each is its own chunk (the 404 page is imported eagerly).
   The root route renders `RootLayout` (`src/layouts/RootLayout.jsx`: `NavProgress`, then the
-  matched layout). Route tree: public auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`,
-  `/reset-password`) in `AuthLayout`; then `RequireAuth` → `RequireVerifiedEmail` → `AppLayout` holding `/` (redirects
+  matched layout). Route tree: public auth pages in `AuthLayout` (`/login` and `/register` inside
+  `RequireGuest`; `/verify-email`, `/forgot-password`, `/reset-password` open to everyone); then `RequireAuth` → `RequireVerifiedEmail` → `AppLayout` holding `/` (redirects
   to `/books`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, and `RequireAdmin`
   around `/admin/books`, `/admin/users`, `/admin/users/:userId`; `*` is the 404 page. Every page
-  but the 404 and `/register` is a placeholder for its feature module.
+  but the 404, `/login` and `/register` is a placeholder for its feature module.
 - **Route errors**: React Router's `errorElement`, rendering `RouteError`
   (`src/core/RouteError.jsx`), at two levels: a pathless route just inside `AuthLayout` and
   just inside `AppLayout` wraps every page, so a page that throws while rendering, or whose lazy
@@ -175,7 +175,8 @@ the standard and say so in the reply.
   or invalid value formats as `''`. Never format dates by hand or with `toLocaleString` in
   components.
 - **Route guards**: `src/routes/guards/`, pathless wrapper routes that render `<Outlet />` or
-  `<Navigate replace>`: `RequireAuth` (signed out → `/login`, with `state.from`),
+  `<Navigate replace>`: `RequireGuest` (signed in → `/`), `RequireAuth` (signed out → `/login`,
+  with `state.from`),
   `RequireVerifiedEmail` (no `emailVerifiedAt` → `/verify-email`) and `RequireAdmin`
   (`accountType` not `admin` → `/`). The server still enforces access; guards only steer the UI.
   They read the user from `useCurrentUser()` (`src/hooks/useCurrentUser.js`), which selects
@@ -191,9 +192,8 @@ the standard and say so in the reply.
   slice, and export their action creators and selectors (defined in the slice's `selectors`, so
   they take the root state). Actions are named as past-tense events. Slices stay free of side
   effects. `sessionSlice`: `user`, actions `signedIn(user)`, `userUpdated(fields)`,
-  `signedOut()`, selector `selectCurrentUser`. **Temporary**: in dev (`config.isDev`) the
-  session starts with a stub verified admin so every page is reachable; production starts
-  signed out; module A part 2 removes the stub. `themeSlice`: `theme` (initial value from
+  `signedOut()`, selector `selectCurrentUser`; it starts signed out (`user: null`).
+  `themeSlice`: `theme` (initial value from
   `getStoredTheme()`), action `themeChanged(theme)`, selector `selectTheme`. Components use
   `useSelector` / `useDispatch` from `react-redux`.
 - **HTTP client**: axios. Every API call goes through `httpClient` (default export of
@@ -254,15 +254,23 @@ the standard and say so in the reply.
 - **API calls**: two layers. `src/services/<module>Service.js` (e.g. `authService.js`) has one
   plain async function per endpoint, calling `httpClient` with an `API_PATHS` entry and
   resolving with the response's `data` (rejecting with an `ApiError`); no React in it. React code
-  reaches it through one hook per action in `src/hooks/` (`useRegister.js`): a `useMutation` (or
+  reaches it through one hook per action in `src/hooks/` (`useRegister.js`, `useLogin.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
-  endpoint takes (e.g. not `confirmPassword`).
+  endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
+  `login`), `userService.js` (`getMe`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
   card (`rounded-xl border bg-card p-6 shadow-xs`), with a "Sign in" link below. On success
   `useRegister` stores the returned tokens and dispatches `signedIn(user)`; the page toasts and
-  replaces the route with `/verify-email`. Password inputs use `PasswordInput`
+  replaces the route with `/verify-email`. `/login` (`LoginPage`): email and password in the same
+  card, a "Forgot password?" link right of the Password label, and a "Create an account" link
+  below (`loginSchema`: the password is only required and bounded by `AUTH_LIMITS` in
+  `src/constants/auth.js`, like the server, not checked against the registration rules). On
+  success `useLogin` stores the tokens and dispatches `signedIn(user)`; the page replaces the
+  route with `state.from` (set by `RequireAuth`) or `/books`, or `/verify-email` when
+  `user.emailVerifiedAt` is empty. Wrong credentials, an inactive account and an unverified
+  account past its grace period show the server's message in the root alert. Password inputs use `PasswordInput`
   (`src/core/PasswordInput.jsx`): an `Input` with an eye button that shows or hides the value
   (`aria-pressed`), taking every `Input` prop and `ref`.
 - **Auth tokens**: `src/services/tokenStorage.js` keeps the access token in memory only and
@@ -276,12 +284,20 @@ the standard and say so in the reply.
   triggers itself. If the refresh fails with 401/403, the tokens are cleared and `signedOut()`
   is dispatched, so the route guards send the user to `/login`; a network failure keeps them.
   Two tabs refreshing at the same moment can still end the session.
+- **Session restore**: `useRestoreSession()` (`src/hooks/useRestoreSession.js`, called once in
+  `App.jsx`) runs on page load when a refresh token is saved: it calls `GET /users/me` (whose 401
+  makes `httpClient` refresh first) and dispatches `signedIn(user)`. Until it settles `App.jsx`
+  renders `<PageLoader className="min-h-svh" />` instead of the `RouterProvider`, so the guards
+  never see a half-restored session. A refused refresh clears the tokens (signed out); any other
+  failure leaves the user signed out but keeps the token for the next load. The request is
+  shared by StrictMode's second effect run.
 - **Layouts**: `src/layouts/AppLayout.jsx` is the signed-in shell: shadcn's `SidebarProvider`,
   `AppSidebar` (`src/components/AppSidebar.jsx`) and a `SidebarInset` with a header holding the
   `SidebarTrigger` and the `ThemeToggle`, and the page in `<main>`. The sidebar follows the
   prototype: logo, a Library group (Catalogue, My loans, History & fines, Profile), an Admin group
   shown to admins only, and a footer with the user's initials, name, role and a sign-out link (to
-  `/login` until module A adds sign-out). It collapses to icons on desktop (`Ctrl/Cmd+B`) and is a
+  `/login`, which `RequireGuest` now turns into `/` for a signed-in user, until module A part 3
+  adds sign-out). It collapses to icons on desktop (`Ctrl/Cmd+B`) and is a
   sheet on mobile; active items use `bg-primary-soft text-primary`. `src/layouts/AuthLayout.jsx`
   centres the signed-out pages in one column under the logo (the sidebar's teal book mark and
   "Folio").

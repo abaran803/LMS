@@ -9,6 +9,7 @@ import RootLayout from '@layouts/RootLayout.jsx';
 import NotFoundPage from '@pages/NotFoundPage.jsx';
 import RequireAdmin from '@routes/guards/RequireAdmin.jsx';
 import RequireAuth from '@routes/guards/RequireAuth.jsx';
+import RequireGuest from '@routes/guards/RequireGuest.jsx';
 import RequireVerifiedEmail from '@routes/guards/RequireVerifiedEmail.jsx';
 
 // Each page is its own chunk, loaded when its route is first visited. A page file
@@ -30,8 +31,17 @@ export const router = createBrowserRouter([
             // A page that fails shows its error inside the layout.
             errorElement: <RouteError />,
             children: [
-              { path: ROUTES.LOGIN, lazy: lazyPage(() => import('@pages/LoginPage.jsx')) },
-              { path: ROUTES.REGISTER, lazy: lazyPage(() => import('@pages/RegisterPage.jsx')) },
+              {
+                // Signed-out only; a signed-in user goes home.
+                element: <RequireGuest />,
+                children: [
+                  { path: ROUTES.LOGIN, lazy: lazyPage(() => import('@pages/LoginPage.jsx')) },
+                  {
+                    path: ROUTES.REGISTER,
+                    lazy: lazyPage(() => import('@pages/RegisterPage.jsx')),
+                  },
+                ],
+              },
               {
                 path: ROUTES.VERIFY_EMAIL,
                 lazy: lazyPage(() => import('@pages/VerifyEmailPage.jsx')),

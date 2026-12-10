@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { AUTH_LIMITS } from '@constants/auth.js';
 import { emailField, nameField, passwordField } from '@schemas/userSchemas.js';
 
 // Form schemas for the auth screens, mirroring the server's
@@ -28,3 +29,15 @@ export const registerSchema = registerFields.refine(
     when: ({ value }) => passwordPair.safeParse(value).success,
   },
 );
+
+/**
+ * The login form. Like the server, the password is only required and bounded, not checked
+ * against the registration rules.
+ */
+export const loginSchema = z.object({
+  email: emailField,
+  password: z
+    .string()
+    .min(1, { error: 'Enter your password', abort: true })
+    .max(AUTH_LIMITS.LOGIN_PASSWORD_MAX, 'This password is too long'),
+});

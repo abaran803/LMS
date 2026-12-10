@@ -14,3 +14,13 @@ export const register = async (body) => {
   const { data } = await httpClient.post(API_PATHS.AUTH.REGISTER, body);
   return data;
 };
+
+/**
+ * `POST /auth/login`. Checks the credentials and signs the user in.
+ * @param {{ email: string, password: string }} body
+ * @returns {Promise<{ user: object, tokens: object }>} Same shape as `register`.
+ */
+export const login = async (body) => {
+  const { data } = await httpClient.post(API_PATHS.AUTH.LOGIN, body);
+  return data;
+};
