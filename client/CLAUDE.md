@@ -146,7 +146,7 @@ the standard and say so in the reply.
   `RequireGuest`; `/verify-email`, `/forgot-password`, `/reset-password` open to everyone); then `RequireAuth` → `RequireVerifiedEmail` → `AppLayout` holding `/` (redirects
   to `/books`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, and `RequireAdmin`
   around `/admin/books`, `/admin/users`, `/admin/users/:userId`; `*` is the 404 page. Every page
-  but the 404, `/login` and `/register` is a placeholder for its feature module.
+  but the 404, `/login`, `/register` and `/profile` is a placeholder for its feature module.
 - **Route errors**: React Router's `errorElement`, rendering `RouteError`
   (`src/core/RouteError.jsx`), at two levels: a pathless route just inside `AuthLayout` and
   just inside `AppLayout` wraps every page, so a page that throws while rendering, or whose lazy
@@ -244,7 +244,10 @@ the standard and say so in the reply.
   `registerSchema` (name, email, password, `confirmPassword`). A check across fields (e.g.
   passwords match) is an object `.refine` with `path` on the field to blame and a `when` that
   runs it as soon as the fields it compares are valid (zod otherwise skips it while any field is
-  invalid; it still skips it while a field is empty).
+  invalid; it still skips it while a field is empty). `changePasswordSchema` (`currentPassword`,
+  `newPassword`, `confirmPassword`): the current password is only required and bounded, like the
+  login one; the new one follows `passwordField`, must differ from the current one and match
+  `confirmPassword`.
 - **Server errors on forms**: in a mutation's `onError`, call `applyServerErrors(form, error)`
   (`src/helpers/form.js`). A 422 `VALIDATION_ERROR`'s `details` go on the matching fields (the
   first is focused); everything else (`INVALID_CREDENTIALS`, `CONFLICT`, a detail for a field the
@@ -254,12 +257,13 @@ the standard and say so in the reply.
 - **API calls**: two layers. `src/services/<module>Service.js` (e.g. `authService.js`) has one
   plain async function per endpoint, calling `httpClient` with an `API_PATHS` entry and
   resolving with the response's `data` (rejecting with an `ApiError`); no React in it. React code
-  reaches it through one hook per action in `src/hooks/` (`useRegister.js`, `useLogin.js`, `useLogout.js`): a `useMutation` (or
+  reaches it through one hook per action in `src/hooks/` (`useRegister.js`, `useLogin.js`, `useLogout.js`,
+  `useChangePassword.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
   endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
-  `login`, `logout`), `userService.js` (`getMe`).
+  `login`, `logout`, `changePassword`), `userService.js` (`getMe`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
   card (`rounded-xl border bg-card p-6 shadow-xs`), with a "Sign in" link below. On success
   `useRegister` stores the returned tokens and dispatches `signedIn(user)`; the page toasts and
@@ -273,6 +277,14 @@ the standard and say so in the reply.
   account past its grace period show the server's message in the root alert. Password inputs use `PasswordInput`
   (`src/core/PasswordInput.jsx`): an `Input` with an eye button that shows or hides the value
   (`aria-pressed`), taking every `Input` prop and `ref`.
+- **Change password**: `ChangePasswordForm` (`src/components/ChangePasswordForm.jsx`), a card on
+  `/profile` (`ProfilePage`, under the page header; module B adds the details card above it):
+  current, new and confirm new password side by side (stacked below `md`), the password rules as
+  a description, and an outline "Update password" button. It sends `PATCH /auth/password` through
+  `useChangePassword`; the server keeps this session and signs out the others, so the tokens are
+  untouched. On success the form resets and toasts "Password updated. Other devices were signed
+  out." A 400 `BAD_REQUEST` (wrong current password) goes on the Current password field and
+  focuses it; every other error goes through `applyServerErrors`.
 - **Auth tokens**: `src/services/tokenStorage.js` keeps the access token in memory only and
   the refresh token in `localStorage` (`REFRESH_TOKEN_STORAGE_KEY` in `src/constants/auth.js`);
   `storeTokens(tokens)` takes the `tokens` object the API returns, `clearTokens()` drops both.

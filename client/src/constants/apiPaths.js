@@ -6,6 +6,7 @@ export const API_PATHS = Object.freeze({
     LOGIN: '/auth/login',
     REFRESH: '/auth/refresh',
     LOGOUT: '/auth/logout',
+    PASSWORD: '/auth/password',
   }),
   USERS: Object.freeze({
     ME: '/users/me',

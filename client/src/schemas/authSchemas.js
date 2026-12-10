@@ -30,14 +30,42 @@ export const registerSchema = registerFields.refine(
   },
 );
 
-/**
- * The login form. Like the server, the password is only required and bounded, not checked
- * against the registration rules.
- */
+// An existing password: like the server, only required and bounded, not checked against the
+// registration rules, so a password set under older rules still works.
+const existingPasswordField = (requiredMessage) =>
+  z
+    .string()
+    .min(1, { error: requiredMessage, abort: true })
+    .max(AUTH_LIMITS.LOGIN_PASSWORD_MAX, 'This password is too long');
+
+/** The login form. */
 export const loginSchema = z.object({
   email: emailField,
-  password: z
-    .string()
-    .min(1, { error: 'Enter your password', abort: true })
-    .max(AUTH_LIMITS.LOGIN_PASSWORD_MAX, 'This password is too long'),
+  password: existingPasswordField('Enter your password'),
 });
+
+const changePasswordFields = z.object({
+  currentPassword: existingPasswordField('Enter your current password'),
+  newPassword: passwordField,
+  confirmPassword: z.string().min(1, { error: 'Confirm your new password', abort: true }),
+});
+
+const currentAndNew = changePasswordFields.pick({ currentPassword: true, newPassword: true });
+const newPair = changePasswordFields.pick({ newPassword: true, confirmPassword: true });
+
+/**
+ * The change-password form. The new password must differ from the current one (as on the
+ * server) and match `confirmPassword`, which is checked here only; the server takes
+ * `currentPassword` and `newPassword`.
+ */
+export const changePasswordSchema = changePasswordFields
+  .refine(({ currentPassword, newPassword }) => currentPassword !== newPassword, {
+    path: ['newPassword'],
+    message: 'Choose a password different from your current one',
+    when: ({ value }) => currentAndNew.safeParse(value).success,
+  })
+  .refine(({ newPassword, confirmPassword }) => newPassword === confirmPassword, {
+    path: ['confirmPassword'],
+    message: 'The passwords do not match',
+    when: ({ value }) => newPair.safeParse(value).success,
+  });

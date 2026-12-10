@@ -34,3 +34,13 @@ export const login = async (body) => {
 export const logout = async (body) => {
   await httpClient.post(API_PATHS.AUTH.LOGOUT, body);
 };
+
+/**
+ * `PATCH /auth/password`. Changes the signed-in user's password. The server keeps this session
+ * and signs out every other one; the tokens held here stay valid.
+ * @param {{ currentPassword: string, newPassword: string }} body
+ * @returns {Promise<void>} Rejects with a 400 `BAD_REQUEST` when `currentPassword` is wrong.
+ */
+export const changePassword = async (body) => {
+  await httpClient.patch(API_PATHS.AUTH.PASSWORD, body);
+};
