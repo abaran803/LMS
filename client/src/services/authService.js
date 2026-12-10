@@ -24,3 +24,13 @@ export const login = async (body) => {
   const { data } = await httpClient.post(API_PATHS.AUTH.LOGIN, body);
   return data;
 };
+
+/**
+ * `POST /auth/logout`. Ends the server session the refresh token belongs to; needs no access
+ * token, so it works after that has expired.
+ * @param {{ refreshToken: string }} body
+ * @returns {Promise<void>}
+ */
+export const logout = async (body) => {
+  await httpClient.post(API_PATHS.AUTH.LOGOUT, body);
+};

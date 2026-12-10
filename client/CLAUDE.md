@@ -92,7 +92,7 @@ the standard and say so in the reply.
   `@core/ui/…` and `@hooks/…` imports, delete an unused `import * as React`, turn its
   `function` declarations into arrow functions, and move any hook shadcn writes into a literal
   `client/@hooks/` folder into `src/hooks/`. In use:
-  `button`, `dropdown-menu`, `empty`, `field`, `input`, `label`, `separator`, `sheet`,
+  `alert-dialog`, `button`, `dropdown-menu`, `empty`, `field`, `input`, `label`, `separator`, `sheet`,
   `sidebar`, `skeleton`, `sonner`, `spinner`, `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
   `field` replaces it.)
   `src/hooks/use-mobile.js` (the sidebar's) was rewritten with `useSyncExternalStore`, so
@@ -254,12 +254,12 @@ the standard and say so in the reply.
 - **API calls**: two layers. `src/services/<module>Service.js` (e.g. `authService.js`) has one
   plain async function per endpoint, calling `httpClient` with an `API_PATHS` entry and
   resolving with the response's `data` (rejecting with an `ApiError`); no React in it. React code
-  reaches it through one hook per action in `src/hooks/` (`useRegister.js`, `useLogin.js`): a `useMutation` (or
+  reaches it through one hook per action in `src/hooks/` (`useRegister.js`, `useLogin.js`, `useLogout.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
   endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
-  `login`), `userService.js` (`getMe`).
+  `login`, `logout`), `userService.js` (`getMe`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
   card (`rounded-xl border bg-card p-6 shadow-xs`), with a "Sign in" link below. On success
   `useRegister` stores the returned tokens and dispatches `signedIn(user)`; the page toasts and
@@ -284,6 +284,14 @@ the standard and say so in the reply.
   triggers itself. If the refresh fails with 401/403, the tokens are cleared and `signedOut()`
   is dispatched, so the route guards send the user to `/login`; a network failure keeps them.
   Two tabs refreshing at the same moment can still end the session.
+- **Sign out**: `SignOutButton` opens a shadcn `AlertDialog` ("Sign out?", Cancel / Sign out).
+  Confirming navigates to `/login` (replace, no `state.from`, so the next person to sign in isn't
+  sent to this user's page), then calls the function `useLogout()` returns, then toasts "Signed
+  out". `useLogout` is local-first, not a mutation: it clears the tokens, dispatches
+  `signedOut()` and clears the React Query cache at once, then calls `POST /auth/logout` with the
+  saved refresh token in the background, ignoring a failure (the server session then lasts until
+  that token expires). Always navigate before signing out, or `RequireAuth` redirects with
+  `state.from`.
 - **Session restore**: `useRestoreSession()` (`src/hooks/useRestoreSession.js`, called once in
   `App.jsx`) runs on page load when a refresh token is saved: it calls `GET /users/me` (whose 401
   makes `httpClient` refresh first) and dispatches `signedIn(user)`. Until it settles `App.jsx`
@@ -295,9 +303,9 @@ the standard and say so in the reply.
   `AppSidebar` (`src/components/AppSidebar.jsx`) and a `SidebarInset` with a header holding the
   `SidebarTrigger` and the `ThemeToggle`, and the page in `<main>`. The sidebar follows the
   prototype: logo, a Library group (Catalogue, My loans, History & fines, Profile), an Admin group
-  shown to admins only, and a footer with the user's initials, name, role and a sign-out link (to
-  `/login`, which `RequireGuest` now turns into `/` for a signed-in user, until module A part 3
-  adds sign-out). It collapses to icons on desktop (`Ctrl/Cmd+B`) and is a
+  shown to admins only, and a footer with the user's initials, name, role and `SignOutButton`
+  (`src/components/SignOutButton.jsx`: a log-out icon button with a "Sign out" tooltip, hidden
+  while the sidebar is collapsed to icons). It collapses to icons on desktop (`Ctrl/Cmd+B`) and is a
   sheet on mobile; active items use `bg-primary-soft text-primary`. `src/layouts/AuthLayout.jsx`
   centres the signed-out pages in one column under the logo (the sidebar's teal book mark and
   "Folio").
