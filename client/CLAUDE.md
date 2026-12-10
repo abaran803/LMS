@@ -146,7 +146,7 @@ the standard and say so in the reply.
   `/reset-password`) in `AuthLayout`; then `RequireAuth` → `RequireVerifiedEmail` → `AppLayout` holding `/` (redirects
   to `/books`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, and `RequireAdmin`
   around `/admin/books`, `/admin/users`, `/admin/users/:userId`; `*` is the 404 page. Every page
-  but the 404 is a placeholder for its feature module.
+  but the 404 and `/register` is a placeholder for its feature module.
 - **Route errors**: React Router's `errorElement`, rendering `RouteError`
   (`src/core/RouteError.jsx`), at two levels: a pathless route just inside `AuthLayout` and
   just inside `AppLayout` wraps every page, so a page that throws while rendering, or whose lazy
@@ -240,12 +240,31 @@ the standard and say so in the reply.
   `withPhonePair(schema)` (country code and phone number set together). The limits and patterns
   are in `src/constants/user.js`, mirroring the server's `user.constants.js`: change both
   together. A form's request schema is built from these in its feature module. Empty-field
-  checks use `abort: true` so a blank field shows one error.
+  checks use `abort: true` so a blank field shows one error. `authSchemas.js` has
+  `registerSchema` (name, email, password, `confirmPassword`). A check across fields (e.g.
+  passwords match) is an object `.refine` with `path` on the field to blame and a `when` that
+  runs it as soon as the fields it compares are valid (zod otherwise skips it while any field is
+  invalid; it still skips it while a field is empty).
 - **Server errors on forms**: in a mutation's `onError`, call `applyServerErrors(form, error)`
   (`src/helpers/form.js`). A 422 `VALIDATION_ERROR`'s `details` go on the matching fields (the
   first is focused); everything else (`INVALID_CREDENTIALS`, `CONFLICT`, a detail for a field the
   form lacks, network errors) goes on `errors.root.server` (`ROOT_SERVER_ERROR`), which the form
-  shows above its submit button. It returns the `ApiError` for branching on `code`.
+  shows above its submit button (a `role="alert"` line, `bg-destructive-soft text-destructive`).
+  It returns the `ApiError` for branching on `code`.
+- **API calls**: two layers. `src/services/<module>Service.js` (e.g. `authService.js`) has one
+  plain async function per endpoint, calling `httpClient` with an `API_PATHS` entry and
+  resolving with the response's `data` (rejecting with an `ApiError`); no React in it. React code
+  reaches it through one hook per action in `src/hooks/` (`useRegister.js`): a `useMutation` (or
+  `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
+  session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
+  what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
+  endpoint takes (e.g. not `confirmPassword`).
+- **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
+  card (`rounded-xl border bg-card p-6 shadow-xs`), with a "Sign in" link below. On success
+  `useRegister` stores the returned tokens and dispatches `signedIn(user)`; the page toasts and
+  replaces the route with `/verify-email`. Password inputs use `PasswordInput`
+  (`src/core/PasswordInput.jsx`): an `Input` with an eye button that shows or hides the value
+  (`aria-pressed`), taking every `Input` prop and `ref`.
 - **Auth tokens**: `src/services/tokenStorage.js` keeps the access token in memory only and
   the refresh token in `localStorage` (`REFRESH_TOKEN_STORAGE_KEY` in `src/constants/auth.js`);
   `storeTokens(tokens)` takes the `tokens` object the API returns, `clearTokens()` drops both.
@@ -264,7 +283,8 @@ the standard and say so in the reply.
   shown to admins only, and a footer with the user's initials, name, role and a sign-out link (to
   `/login` until module A adds sign-out). It collapses to icons on desktop (`Ctrl/Cmd+B`) and is a
   sheet on mobile; active items use `bg-primary-soft text-primary`. `src/layouts/AuthLayout.jsx`
-  centres the signed-out pages in one column.
+  centres the signed-out pages in one column under the logo (the sidebar's teal book mark and
+  "Folio").
 - **Code style**: write new functions, components and hooks as arrow functions
   (`const BooksPage = () => { … }; export default BooksPage;`, `export const useX = () => …`).
   Files written before this rule (step 13's pages, guards, layouts, `AppSidebar`, and the older

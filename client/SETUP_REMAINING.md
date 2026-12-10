@@ -39,7 +39,6 @@ order except that `auth` comes first. Each builds the screens for its server mod
 
 ### A. `auth`
 
-1. Register.
 2. Login (and token refresh).
 3. Logout.
 4. Change password.

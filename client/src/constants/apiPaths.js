@@ -2,6 +2,7 @@
 // the server's route paths. Build paths with params with `generatePath` from react-router.
 export const API_PATHS = Object.freeze({
   AUTH: Object.freeze({
+    REGISTER: '/auth/register',
     REFRESH: '/auth/refresh',
   }),
 });

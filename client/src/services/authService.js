@@ -1,0 +1,16 @@
+import { API_PATHS } from '@constants/apiPaths.js';
+import httpClient from '@services/httpClient.js';
+
+// Calls to the server's auth endpoints. Each resolves with the response's `data` and rejects
+// with an `ApiError`. React code uses them through the hooks in `src/hooks/`.
+
+/**
+ * `POST /auth/register`. Creates a `user` account, signs it in and emails a verification link.
+ * @param {{ name: string, email: string, password: string }} body
+ * @returns {Promise<{ user: object, tokens: object }>} `user.emailVerification` holds the
+ *   verification status; `tokens` is the pair to pass to `storeTokens`.
+ */
+export const register = async (body) => {
+  const { data } = await httpClient.post(API_PATHS.AUTH.REGISTER, body);
+  return data;
+};
