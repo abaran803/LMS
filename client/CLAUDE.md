@@ -146,7 +146,8 @@ the standard and say so in the reply.
   `RequireGuest`; `/verify-email`, `/forgot-password`, `/reset-password` open to everyone); then `RequireAuth` → `RequireVerifiedEmail` → `AppLayout` holding `/` (redirects
   to `/books`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, and `RequireAdmin`
   around `/admin/books`, `/admin/users`, `/admin/users/:userId`; `*` is the 404 page. Every page
-  but the 404, `/login`, `/register` and `/profile` is a placeholder for its feature module.
+  but the 404, `/login`, `/register`, `/verify-email` and `/profile` is a placeholder for its
+  feature module.
 - **Route errors**: React Router's `errorElement`, rendering `RouteError`
   (`src/core/RouteError.jsx`), at two levels: a pathless route just inside `AuthLayout` and
   just inside `AppLayout` wraps every page, so a page that throws while rendering, or whose lazy
@@ -258,12 +259,14 @@ the standard and say so in the reply.
   plain async function per endpoint, calling `httpClient` with an `API_PATHS` entry and
   resolving with the response's `data` (rejecting with an `ApiError`); no React in it. React code
   reaches it through one hook per action in `src/hooks/` (`useRegister.js`, `useLogin.js`, `useLogout.js`,
-  `useChangePassword.js`): a `useMutation` (or
+  `useChangePassword.js`, `useVerifyEmail.js`, `useResendVerification.js`,
+  `useRefreshSession.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
   endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
-  `login`, `logout`, `changePassword`), `userService.js` (`getMe`).
+  `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`), `userService.js`
+  (`getMe`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
   card (`rounded-xl border bg-card p-6 shadow-xs`), with a "Sign in" link below. On success
   `useRegister` stores the returned tokens and dispatches `signedIn(user)`; the page toasts and
@@ -274,9 +277,36 @@ the standard and say so in the reply.
   success `useLogin` stores the tokens and dispatches `signedIn(user)`; the page replaces the
   route with `state.from` (set by `RequireAuth`) or `/books`, or `/verify-email` when
   `user.emailVerifiedAt` is empty. Wrong credentials, an inactive account and an unverified
-  account past its grace period show the server's message in the root alert. Password inputs use `PasswordInput`
+  account past its grace period show the server's message in the root alert; for the last one
+  (`EMAIL_NOT_VERIFIED`) the alert also holds a "Send a new verification link" button for the
+  email that was submitted. Password inputs use `PasswordInput`
   (`src/core/PasswordInput.jsx`): an `Input` with an eye button that shows or hides the value
   (`aria-pressed`), taking every `Input` prop and `ref`.
+- **Email verification**: `/verify-email` (`VerifyEmailPage`, open to everyone) has two modes.
+  With `?token=…` (the emailed link) it renders `EmailLinkVerification`
+  (`src/components/EmailLinkVerification.jsx`, keyed by the token), which sends the token once on
+  mount (a ref stops StrictMode's second effect run: the token works one time only) through
+  `useVerifyEmail`. That hook, when this browser holds a session, then calls `refreshSession()`
+  and `getMe()` and dispatches `signedIn(user)`, because an access token issued before
+  verification still says "unverified" (the server accepts it only on `GET /users/me`); a failed
+  refresh doesn't fail the verification. The card shows a spinner, then "Email verified" with
+  Continue to Folio / Sign in (signed out) / Continue (signed in as an account still unverified),
+  or for `ACCOUNT_TOKEN_INVALID` / `VALIDATION_ERROR` "This link doesn't work" with "Send a new
+  link" (signed in, unverified) or a way on; other errors use `ErrorState` with retry. Without a
+  token a signed-out visitor goes to `/login`, a verified one to `/`, and an unverified one sees
+  `CheckInboxCard` (`src/components/CheckInboxCard.jsx`): the email, the grace-period deadline
+  (`user.emailVerification.deadline`, absolute and relative), an "I've verified, continue" button
+  (`useRefreshSession`: refresh + `getMe`, then `signedIn`; the page then redirects in if
+  verified, else an info toast; it uses `mutateAsync` because the redirect unmounts the card),
+  a resend link and a "Sign out" link (no confirm dialog). The app stays closed to unverified
+  users: `RequireVerifiedEmail` is unchanged. `ResendVerificationButton`
+  (`src/components/ResendVerificationButton.jsx`, takes `email` and `Button` props) sends
+  `POST /auth/verify-email/resend`, toasts, then stays disabled with a "Resend in Ns" countdown
+  for `RESEND_LINK_COOLDOWN_SECONDS` (60, mirroring the server's cooldown, in
+  `src/constants/auth.js`) via `useCooldown(seconds)` (`src/hooks/useCooldown.js`, returns
+  `{ secondsLeft, start }`; resets on reload). `refreshSession()`, a named export of
+  `httpClient.js`, refreshes the tokens now through the same shared single refresh as the 401
+  path (a 401/403 signs out).
 - **Change password**: `ChangePasswordForm` (`src/components/ChangePasswordForm.jsx`), a card on
   `/profile` (`ProfilePage`, under the page header; module B adds the details card above it):
   current, new and confirm new password side by side (stacked below `md`), the password rules as

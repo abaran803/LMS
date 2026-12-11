@@ -44,3 +44,26 @@ export const logout = async (body) => {
 export const changePassword = async (body) => {
   await httpClient.patch(API_PATHS.AUTH.PASSWORD, body);
 };
+
+/**
+ * `POST /auth/verify-email`. Verifies the email with the one-time token from the emailed link
+ * (`/verify-email?token=…`). Needs no access token. An access token issued before still says
+ * "unverified": refresh the session afterwards (`refreshSession`).
+ * @param {{ token: string }} body
+ * @returns {Promise<void>} Rejects with a 400 `ACCOUNT_TOKEN_INVALID` when the link is used,
+ *   expired or wrong.
+ */
+export const verifyEmail = async (body) => {
+  await httpClient.post(API_PATHS.AUTH.VERIFY_EMAIL, body);
+};
+
+/**
+ * `POST /auth/verify-email/resend`. Emails a new verification link if the account exists, is
+ * active and unverified, at most once a minute (the previous link stops working). Needs no access
+ * token, so it works after the grace period too. The answer is the same in every case.
+ * @param {{ email: string }} body
+ * @returns {Promise<void>}
+ */
+export const resendVerification = async (body) => {
+  await httpClient.post(API_PATHS.AUTH.RESEND_VERIFICATION, body);
+};

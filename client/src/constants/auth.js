@@ -8,3 +8,8 @@ export const AUTH_LIMITS = Object.freeze({
   // under older rules still works.
   LOGIN_PASSWORD_MAX: 1024,
 });
+
+// Mirrors the server's `ACCOUNT_TOKEN_RESEND_COOLDOWN_MS`
+// (server/src/modules/auth/auth.constants.js): it emails at most one link per account per minute.
+// Change both together.
+export const RESEND_LINK_COOLDOWN_SECONDS = 60;

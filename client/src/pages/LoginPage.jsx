@@ -1,7 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router';
 
+import ResendVerificationButton from '@components/ResendVerificationButton.jsx';
+import { ERROR_CODES } from '@constants/errorCodes.js';
 import { ROUTES } from '@constants/routes.js';
 import PasswordInput from '@core/PasswordInput.jsx';
 import { Button } from '@core/ui/button.jsx';
@@ -24,6 +27,10 @@ const LoginPage = () => {
     defaultValues: DEFAULT_VALUES,
   });
   const serverError = form.formState.errors.root?.server;
+  // The email of the last attempt refused for an unverified email (grace period over), to send a
+  // new link to. Kept apart from the field, which the user may have edited since.
+  const [unverifiedEmail, setUnverifiedEmail] = useState(null);
+  const showResend = serverError?.type === ERROR_CODES.EMAIL_NOT_VERIFIED && unverifiedEmail;
 
   // Back to the page `RequireAuth` sent them from, else the catalogue. An unverified account (in
   // its grace period) goes to the verify-email page instead.
@@ -35,7 +42,10 @@ const LoginPage = () => {
           : ROUTES.VERIFY_EMAIL;
         navigate(destination, { replace: true });
       },
-      onError: (error) => applyServerErrors(form, error),
+      onError: (error) => {
+        const apiError = applyServerErrors(form, error);
+        if (apiError.code === ERROR_CODES.EMAIL_NOT_VERIFIED) setUnverifiedEmail(credentials.email);
+      },
     });
 
   return (
@@ -94,12 +104,21 @@ const LoginPage = () => {
             />
 
             {serverError && (
-              <p
+              <div
                 role="alert"
-                className="rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive"
+                className="space-y-1 rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive"
               >
-                {serverError.message}
-              </p>
+                <p>{serverError.message}</p>
+                {showResend && (
+                  <ResendVerificationButton
+                    email={unverifiedEmail}
+                    variant="link"
+                    className="h-auto p-0 font-medium text-destructive"
+                  >
+                    Send a new verification link
+                  </ResendVerificationButton>
+                )}
+              </div>
             )}
 
             <Button type="submit" className="w-full" disabled={isPending}>

@@ -63,6 +63,14 @@ const refreshTokensOnce = () => {
   return refreshPromise;
 };
 
+/**
+ * Gets a new token pair now, without waiting for a 401: for when the access token is still valid
+ * but out of date, e.g. it says "unverified" and the email was just verified. Shares a refresh
+ * already in progress. A 401/403 signs out, like a refresh after a 401.
+ * @returns {Promise<void>} Rejects with an `ApiError`.
+ */
+export const refreshSession = () => refreshTokensOnce();
+
 // Retry after refreshing when the access token expired, or when none was sent (after a reload
 // it is not in memory yet) but a refresh token is saved. Each request is retried only once.
 const shouldRefresh = (apiError, requestConfig) => {
