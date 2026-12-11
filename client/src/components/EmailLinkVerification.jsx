@@ -1,20 +1,13 @@
-import { CircleCheckIcon, LinkIcon } from 'lucide-react';
+import { CircleCheckIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 
+import BadLinkCard from '@components/BadLinkCard.jsx';
 import ResendVerificationButton from '@components/ResendVerificationButton.jsx';
 import { ERROR_CODES } from '@constants/errorCodes.js';
 import { ROUTES } from '@constants/routes.js';
 import ErrorState from '@core/ErrorState.jsx';
 import { Button } from '@core/ui/button.jsx';
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from '@core/ui/empty.jsx';
 import { Spinner } from '@core/ui/spinner.jsx';
 import { useCurrentUser } from '@hooks/useCurrentUser.js';
 import { useVerifyEmail } from '@hooks/useVerifyEmail.js';
@@ -113,23 +106,9 @@ const EmailLinkVerification = ({ token }) => {
 
   if (isError && BAD_LINK_CODES.has(error.code)) {
     return (
-      <div className={CARD_CLASS}>
-        <Empty className="p-0">
-          <EmptyHeader>
-            <EmptyMedia variant="icon" className="bg-destructive-soft text-destructive">
-              <LinkIcon />
-            </EmptyMedia>
-            <EmptyTitle>This link doesn’t work</EmptyTitle>
-            <EmptyDescription>
-              It may have been used already, replaced by a newer link, or expired (links last 24
-              hours).
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <BadLinkAction user={user} />
-          </EmptyContent>
-        </Empty>
-      </div>
+      <BadLinkCard description="It may have been used already, replaced by a newer link, or expired (links last 24 hours).">
+        <BadLinkAction user={user} />
+      </BadLinkCard>
     );
   }
 

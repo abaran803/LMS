@@ -67,3 +67,26 @@ export const verifyEmail = async (body) => {
 export const resendVerification = async (body) => {
   await httpClient.post(API_PATHS.AUTH.RESEND_VERIFICATION, body);
 };
+
+/**
+ * `POST /auth/forgot-password`. Emails a password reset link (`/reset-password?token=…`, valid
+ * 1 hour) if the account exists and is active, at most once a minute. The answer is the same in
+ * every case.
+ * @param {{ email: string }} body
+ * @returns {Promise<void>}
+ */
+export const forgotPassword = async (body) => {
+  await httpClient.post(API_PATHS.AUTH.FORGOT_PASSWORD, body);
+};
+
+/**
+ * `POST /auth/reset-password`. Sets a new password with the one-time token from the reset link.
+ * The server also marks the email verified and signs out every session, this browser's too; no
+ * tokens come back.
+ * @param {{ token: string, password: string }} body
+ * @returns {Promise<void>} Rejects with a 400 `ACCOUNT_TOKEN_INVALID` when the link is used,
+ *   expired or wrong, and a 403 when the account is inactive.
+ */
+export const resetPassword = async (body) => {
+  await httpClient.post(API_PATHS.AUTH.RESET_PASSWORD, body);
+};

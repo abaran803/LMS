@@ -3,7 +3,7 @@ import { Navigate, Outlet } from 'react-router';
 import { ROUTES } from '@constants/routes.js';
 import { useCurrentUser } from '@hooks/useCurrentUser.js';
 
-// Around the signed-out-only pages (login, register). A signed-in user goes home.
+// Around the signed-out-only pages (login, register, forgot password). A signed-in user goes home.
 const RequireGuest = () => {
   const user = useCurrentUser();
 

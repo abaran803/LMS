@@ -40,15 +40,15 @@ export const router = createBrowserRouter([
                     path: ROUTES.REGISTER,
                     lazy: lazyPage(() => import('@pages/RegisterPage.jsx')),
                   },
+                  {
+                    path: ROUTES.FORGOT_PASSWORD,
+                    lazy: lazyPage(() => import('@pages/ForgotPasswordPage.jsx')),
+                  },
                 ],
               },
               {
                 path: ROUTES.VERIFY_EMAIL,
                 lazy: lazyPage(() => import('@pages/VerifyEmailPage.jsx')),
-              },
-              {
-                path: ROUTES.FORGOT_PASSWORD,
-                lazy: lazyPage(() => import('@pages/ForgotPasswordPage.jsx')),
               },
               {
                 path: ROUTES.RESET_PASSWORD,

@@ -69,3 +69,23 @@ export const changePasswordSchema = changePasswordFields
     message: 'The passwords do not match',
     when: ({ value }) => newPair.safeParse(value).success,
   });
+
+/** The forgot-password form. */
+export const forgotPasswordSchema = z.object({
+  email: emailField,
+});
+
+const resetPasswordFields = registerFields.pick({ password: true, confirmPassword: true });
+
+/**
+ * The reset-password form: a new password following the registration rules, and
+ * `confirmPassword`, checked here only. The server takes `password` and the link's `token`.
+ */
+export const resetPasswordSchema = resetPasswordFields.refine(
+  ({ password, confirmPassword }) => password === confirmPassword,
+  {
+    path: ['confirmPassword'],
+    message: 'The passwords do not match',
+    when: ({ value }) => resetPasswordFields.safeParse(value).success,
+  },
+);

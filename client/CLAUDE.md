@@ -142,12 +142,13 @@ the standard and say so in the reply.
   default-exporting the component, and are lazy-loaded per route through the `lazyPage`
   helper in `routes/index.jsx`, so each is its own chunk (the 404 page is imported eagerly).
   The root route renders `RootLayout` (`src/layouts/RootLayout.jsx`: `NavProgress`, then the
-  matched layout). Route tree: public auth pages in `AuthLayout` (`/login` and `/register` inside
-  `RequireGuest`; `/verify-email`, `/forgot-password`, `/reset-password` open to everyone); then `RequireAuth` → `RequireVerifiedEmail` → `AppLayout` holding `/` (redirects
+  matched layout). Route tree: public auth pages in `AuthLayout` (`/login`, `/register` and
+  `/forgot-password` inside `RequireGuest`; `/verify-email` and `/reset-password` open to
+  everyone); then `RequireAuth` → `RequireVerifiedEmail` → `AppLayout` holding `/` (redirects
   to `/books`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, and `RequireAdmin`
   around `/admin/books`, `/admin/users`, `/admin/users/:userId`; `*` is the 404 page. Every page
-  but the 404, `/login`, `/register`, `/verify-email` and `/profile` is a placeholder for its
-  feature module.
+  but the 404, the auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`,
+  `/reset-password`) and `/profile` is a placeholder for its feature module.
 - **Route errors**: React Router's `errorElement`, rendering `RouteError`
   (`src/core/RouteError.jsx`), at two levels: a pathless route just inside `AuthLayout` and
   just inside `AppLayout` wraps every page, so a page that throws while rendering, or whose lazy
@@ -260,13 +261,13 @@ the standard and say so in the reply.
   resolving with the response's `data` (rejecting with an `ApiError`); no React in it. React code
   reaches it through one hook per action in `src/hooks/` (`useRegister.js`, `useLogin.js`, `useLogout.js`,
   `useChangePassword.js`, `useVerifyEmail.js`, `useResendVerification.js`,
-  `useRefreshSession.js`): a `useMutation` (or
+  `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
   endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
-  `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`), `userService.js`
-  (`getMe`).
+  `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`, `forgotPassword`,
+  `resetPassword`), `userService.js` (`getMe`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
   card (`rounded-xl border bg-card p-6 shadow-xs`), with a "Sign in" link below. On success
   `useRegister` stores the returned tokens and dispatches `signedIn(user)`; the page toasts and
@@ -291,7 +292,7 @@ the standard and say so in the reply.
   verification still says "unverified" (the server accepts it only on `GET /users/me`); a failed
   refresh doesn't fail the verification. The card shows a spinner, then "Email verified" with
   Continue to Folio / Sign in (signed out) / Continue (signed in as an account still unverified),
-  or for `ACCOUNT_TOKEN_INVALID` / `VALIDATION_ERROR` "This link doesn't work" with "Send a new
+  or for `ACCOUNT_TOKEN_INVALID` / `VALIDATION_ERROR` `BadLinkCard` ("This link doesn't work") with "Send a new
   link" (signed in, unverified) or a way on; other errors use `ErrorState` with retry. Without a
   token a signed-out visitor goes to `/login`, a verified one to `/`, and an unverified one sees
   `CheckInboxCard` (`src/components/CheckInboxCard.jsx`): the email, the grace-period deadline
@@ -307,6 +308,21 @@ the standard and say so in the reply.
   `{ secondsLeft, start }`; resets on reload). `refreshSession()`, a named export of
   `httpClient.js`, refreshes the tokens now through the same shared single refresh as the 401
   path (a 401/403 signs out).
+- **Password reset**: `/forgot-password` (`ForgotPasswordPage`, guests only): an email form
+  (`forgotPasswordSchema`) sending `POST /auth/forgot-password` through `useForgotPassword`; on
+  success the form is replaced by a "Check your email" card ("If an account exists for …", the
+  1-hour validity), an outline "Resend link" button with the same 60 s `useCooldown` countdown,
+  "Use a different email" (back to the form, value kept) and "Back to sign in" below.
+  `/reset-password?token=…` (`ResetPasswordPage`, open to everyone): new and confirm password
+  (`resetPasswordSchema`: `passwordField` + match) with the rules as a description, sending
+  `POST /auth/reset-password` (`token`, `password`) through `useResetPassword`. The server signs
+  out every session and returns no tokens, so the hook drops this browser's session on success
+  (clear tokens, `signedOut()`, clear the query cache; no `POST /auth/logout`), and the page
+  replaces the route with `/login` and toasts "Password updated. Sign in with your new
+  password." A missing token, an `ACCOUNT_TOKEN_INVALID`, or a 422 with a `token` detail shows
+  `BadLinkCard` with "Request a new link" (to `/forgot-password`); other errors go through
+  `applyServerErrors`. `BadLinkCard` (`src/components/BadLinkCard.jsx`, props `description` and
+  `children` for the action) is the shared "This link doesn't work" card of both link pages.
 - **Change password**: `ChangePasswordForm` (`src/components/ChangePasswordForm.jsx`), a card on
   `/profile` (`ProfilePage`, under the page header; module B adds the details card above it):
   current, new and confirm new password side by side (stacked below `md`), the password rules as
