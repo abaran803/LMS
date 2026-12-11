@@ -37,15 +37,6 @@ hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tai
 The same modules and parts as the server (see `server/SETUP_REMAINING.md`), in the server's
 order except that `auth` comes first. Each builds the screens for its server module.
 
-### A. `auth`
-
-1. Register.
-2. Login (and token refresh).
-3. Logout.
-4. Change password.
-5. Email verification.
-6. Password reset.
-
 ### B. `user`
 
 1. Get and update my profile.

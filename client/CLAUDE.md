@@ -92,7 +92,7 @@ the standard and say so in the reply.
   `@core/ui/…` and `@hooks/…` imports, delete an unused `import * as React`, turn its
   `function` declarations into arrow functions, and move any hook shadcn writes into a literal
   `client/@hooks/` folder into `src/hooks/`. In use:
-  `button`, `dropdown-menu`, `empty`, `field`, `input`, `label`, `separator`, `sheet`,
+  `alert-dialog`, `button`, `dropdown-menu`, `empty`, `field`, `input`, `label`, `separator`, `sheet`,
   `sidebar`, `skeleton`, `sonner`, `spinner`, `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
   `field` replaces it.)
   `src/hooks/use-mobile.js` (the sidebar's) was rewritten with `useSyncExternalStore`, so
@@ -142,11 +142,13 @@ the standard and say so in the reply.
   default-exporting the component, and are lazy-loaded per route through the `lazyPage`
   helper in `routes/index.jsx`, so each is its own chunk (the 404 page is imported eagerly).
   The root route renders `RootLayout` (`src/layouts/RootLayout.jsx`: `NavProgress`, then the
-  matched layout). Route tree: public auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`,
-  `/reset-password`) in `AuthLayout`; then `RequireAuth` → `RequireVerifiedEmail` → `AppLayout` holding `/` (redirects
+  matched layout). Route tree: public auth pages in `AuthLayout` (`/login`, `/register` and
+  `/forgot-password` inside `RequireGuest`; `/verify-email` and `/reset-password` open to
+  everyone); then `RequireAuth` → `RequireVerifiedEmail` → `AppLayout` holding `/` (redirects
   to `/books`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, and `RequireAdmin`
   around `/admin/books`, `/admin/users`, `/admin/users/:userId`; `*` is the 404 page. Every page
-  but the 404 is a placeholder for its feature module.
+  but the 404, the auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`,
+  `/reset-password`) and `/profile` is a placeholder for its feature module.
 - **Route errors**: React Router's `errorElement`, rendering `RouteError`
   (`src/core/RouteError.jsx`), at two levels: a pathless route just inside `AuthLayout` and
   just inside `AppLayout` wraps every page, so a page that throws while rendering, or whose lazy
@@ -175,7 +177,8 @@ the standard and say so in the reply.
   or invalid value formats as `''`. Never format dates by hand or with `toLocaleString` in
   components.
 - **Route guards**: `src/routes/guards/`, pathless wrapper routes that render `<Outlet />` or
-  `<Navigate replace>`: `RequireAuth` (signed out → `/login`, with `state.from`),
+  `<Navigate replace>`: `RequireGuest` (signed in → `/`), `RequireAuth` (signed out → `/login`,
+  with `state.from`),
   `RequireVerifiedEmail` (no `emailVerifiedAt` → `/verify-email`) and `RequireAdmin`
   (`accountType` not `admin` → `/`). The server still enforces access; guards only steer the UI.
   They read the user from `useCurrentUser()` (`src/hooks/useCurrentUser.js`), which selects
@@ -191,9 +194,8 @@ the standard and say so in the reply.
   slice, and export their action creators and selectors (defined in the slice's `selectors`, so
   they take the root state). Actions are named as past-tense events. Slices stay free of side
   effects. `sessionSlice`: `user`, actions `signedIn(user)`, `userUpdated(fields)`,
-  `signedOut()`, selector `selectCurrentUser`. **Temporary**: in dev (`config.isDev`) the
-  session starts with a stub verified admin so every page is reachable; production starts
-  signed out; module A part 2 removes the stub. `themeSlice`: `theme` (initial value from
+  `signedOut()`, selector `selectCurrentUser`; it starts signed out (`user: null`).
+  `themeSlice`: `theme` (initial value from
   `getStoredTheme()`), action `themeChanged(theme)`, selector `selectTheme`. Components use
   `useSelector` / `useDispatch` from `react-redux`.
 - **HTTP client**: axios. Every API call goes through `httpClient` (default export of
@@ -240,12 +242,95 @@ the standard and say so in the reply.
   `withPhonePair(schema)` (country code and phone number set together). The limits and patterns
   are in `src/constants/user.js`, mirroring the server's `user.constants.js`: change both
   together. A form's request schema is built from these in its feature module. Empty-field
-  checks use `abort: true` so a blank field shows one error.
+  checks use `abort: true` so a blank field shows one error. `authSchemas.js` has
+  `registerSchema` (name, email, password, `confirmPassword`). A check across fields (e.g.
+  passwords match) is an object `.refine` with `path` on the field to blame and a `when` that
+  runs it as soon as the fields it compares are valid (zod otherwise skips it while any field is
+  invalid; it still skips it while a field is empty). `changePasswordSchema` (`currentPassword`,
+  `newPassword`, `confirmPassword`): the current password is only required and bounded, like the
+  login one; the new one follows `passwordField`, must differ from the current one and match
+  `confirmPassword`.
 - **Server errors on forms**: in a mutation's `onError`, call `applyServerErrors(form, error)`
   (`src/helpers/form.js`). A 422 `VALIDATION_ERROR`'s `details` go on the matching fields (the
   first is focused); everything else (`INVALID_CREDENTIALS`, `CONFLICT`, a detail for a field the
   form lacks, network errors) goes on `errors.root.server` (`ROOT_SERVER_ERROR`), which the form
-  shows above its submit button. It returns the `ApiError` for branching on `code`.
+  shows above its submit button (a `role="alert"` line, `bg-destructive-soft text-destructive`).
+  It returns the `ApiError` for branching on `code`.
+- **API calls**: two layers. `src/services/<module>Service.js` (e.g. `authService.js`) has one
+  plain async function per endpoint, calling `httpClient` with an `API_PATHS` entry and
+  resolving with the response's `data` (rejecting with an `ApiError`); no React in it. React code
+  reaches it through one hook per action in `src/hooks/` (`useRegister.js`, `useLogin.js`, `useLogout.js`,
+  `useChangePassword.js`, `useVerifyEmail.js`, `useResendVerification.js`,
+  `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`): a `useMutation` (or
+  `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
+  session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
+  what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
+  endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
+  `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`, `forgotPassword`,
+  `resetPassword`), `userService.js` (`getMe`).
+- **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
+  card (`rounded-xl border bg-card p-6 shadow-xs`), with a "Sign in" link below. On success
+  `useRegister` stores the returned tokens and dispatches `signedIn(user)`; the page toasts and
+  replaces the route with `/verify-email`. `/login` (`LoginPage`): email and password in the same
+  card, a "Forgot password?" link right of the Password label, and a "Create an account" link
+  below (`loginSchema`: the password is only required and bounded by `AUTH_LIMITS` in
+  `src/constants/auth.js`, like the server, not checked against the registration rules). On
+  success `useLogin` stores the tokens and dispatches `signedIn(user)`; the page replaces the
+  route with `state.from` (set by `RequireAuth`) or `/books`, or `/verify-email` when
+  `user.emailVerifiedAt` is empty. Wrong credentials, an inactive account and an unverified
+  account past its grace period show the server's message in the root alert; for the last one
+  (`EMAIL_NOT_VERIFIED`) the alert also holds a "Send a new verification link" button for the
+  email that was submitted. Password inputs use `PasswordInput`
+  (`src/core/PasswordInput.jsx`): an `Input` with an eye button that shows or hides the value
+  (`aria-pressed`), taking every `Input` prop and `ref`.
+- **Email verification**: `/verify-email` (`VerifyEmailPage`, open to everyone) has two modes.
+  With `?token=…` (the emailed link) it renders `EmailLinkVerification`
+  (`src/components/EmailLinkVerification.jsx`, keyed by the token), which sends the token once on
+  mount (a ref stops StrictMode's second effect run: the token works one time only) through
+  `useVerifyEmail`. That hook, when this browser holds a session, then calls `refreshSession()`
+  and `getMe()` and dispatches `signedIn(user)`, because an access token issued before
+  verification still says "unverified" (the server accepts it only on `GET /users/me`); a failed
+  refresh doesn't fail the verification. The card shows a spinner, then "Email verified" with
+  Continue to Folio / Sign in (signed out) / Continue (signed in as an account still unverified),
+  or for `ACCOUNT_TOKEN_INVALID` / `VALIDATION_ERROR` `BadLinkCard` ("This link doesn't work") with "Send a new
+  link" (signed in, unverified) or a way on; other errors use `ErrorState` with retry. Without a
+  token a signed-out visitor goes to `/login`, a verified one to `/`, and an unverified one sees
+  `CheckInboxCard` (`src/components/CheckInboxCard.jsx`): the email, the grace-period deadline
+  (`user.emailVerification.deadline`, absolute and relative), an "I've verified, continue" button
+  (`useRefreshSession`: refresh + `getMe`, then `signedIn`; the page then redirects in if
+  verified, else an info toast; it uses `mutateAsync` because the redirect unmounts the card),
+  a resend link and a "Sign out" link (no confirm dialog). The app stays closed to unverified
+  users: `RequireVerifiedEmail` is unchanged. `ResendVerificationButton`
+  (`src/components/ResendVerificationButton.jsx`, takes `email` and `Button` props) sends
+  `POST /auth/verify-email/resend`, toasts, then stays disabled with a "Resend in Ns" countdown
+  for `RESEND_LINK_COOLDOWN_SECONDS` (60, mirroring the server's cooldown, in
+  `src/constants/auth.js`) via `useCooldown(seconds)` (`src/hooks/useCooldown.js`, returns
+  `{ secondsLeft, start }`; resets on reload). `refreshSession()`, a named export of
+  `httpClient.js`, refreshes the tokens now through the same shared single refresh as the 401
+  path (a 401/403 signs out).
+- **Password reset**: `/forgot-password` (`ForgotPasswordPage`, guests only): an email form
+  (`forgotPasswordSchema`) sending `POST /auth/forgot-password` through `useForgotPassword`; on
+  success the form is replaced by a "Check your email" card ("If an account exists for …", the
+  1-hour validity), an outline "Resend link" button with the same 60 s `useCooldown` countdown,
+  "Use a different email" (back to the form, value kept) and "Back to sign in" below.
+  `/reset-password?token=…` (`ResetPasswordPage`, open to everyone): new and confirm password
+  (`resetPasswordSchema`: `passwordField` + match) with the rules as a description, sending
+  `POST /auth/reset-password` (`token`, `password`) through `useResetPassword`. The server signs
+  out every session and returns no tokens, so the hook drops this browser's session on success
+  (clear tokens, `signedOut()`, clear the query cache; no `POST /auth/logout`), and the page
+  replaces the route with `/login` and toasts "Password updated. Sign in with your new
+  password." A missing token, an `ACCOUNT_TOKEN_INVALID`, or a 422 with a `token` detail shows
+  `BadLinkCard` with "Request a new link" (to `/forgot-password`); other errors go through
+  `applyServerErrors`. `BadLinkCard` (`src/components/BadLinkCard.jsx`, props `description` and
+  `children` for the action) is the shared "This link doesn't work" card of both link pages.
+- **Change password**: `ChangePasswordForm` (`src/components/ChangePasswordForm.jsx`), a card on
+  `/profile` (`ProfilePage`, under the page header; module B adds the details card above it):
+  current, new and confirm new password side by side (stacked below `md`), the password rules as
+  a description, and an outline "Update password" button. It sends `PATCH /auth/password` through
+  `useChangePassword`; the server keeps this session and signs out the others, so the tokens are
+  untouched. On success the form resets and toasts "Password updated. Other devices were signed
+  out." A 400 `BAD_REQUEST` (wrong current password) goes on the Current password field and
+  focuses it; every other error goes through `applyServerErrors`.
 - **Auth tokens**: `src/services/tokenStorage.js` keeps the access token in memory only and
   the refresh token in `localStorage` (`REFRESH_TOKEN_STORAGE_KEY` in `src/constants/auth.js`);
   `storeTokens(tokens)` takes the `tokens` object the API returns, `clearTokens()` drops both.
@@ -257,14 +342,31 @@ the standard and say so in the reply.
   triggers itself. If the refresh fails with 401/403, the tokens are cleared and `signedOut()`
   is dispatched, so the route guards send the user to `/login`; a network failure keeps them.
   Two tabs refreshing at the same moment can still end the session.
+- **Sign out**: `SignOutButton` opens a shadcn `AlertDialog` ("Sign out?", Cancel / Sign out).
+  Confirming navigates to `/login` (replace, no `state.from`, so the next person to sign in isn't
+  sent to this user's page), then calls the function `useLogout()` returns, then toasts "Signed
+  out". `useLogout` is local-first, not a mutation: it clears the tokens, dispatches
+  `signedOut()` and clears the React Query cache at once, then calls `POST /auth/logout` with the
+  saved refresh token in the background, ignoring a failure (the server session then lasts until
+  that token expires). Always navigate before signing out, or `RequireAuth` redirects with
+  `state.from`.
+- **Session restore**: `useRestoreSession()` (`src/hooks/useRestoreSession.js`, called once in
+  `App.jsx`) runs on page load when a refresh token is saved: it calls `GET /users/me` (whose 401
+  makes `httpClient` refresh first) and dispatches `signedIn(user)`. Until it settles `App.jsx`
+  renders `<PageLoader className="min-h-svh" />` instead of the `RouterProvider`, so the guards
+  never see a half-restored session. A refused refresh clears the tokens (signed out); any other
+  failure leaves the user signed out but keeps the token for the next load. The request is
+  shared by StrictMode's second effect run.
 - **Layouts**: `src/layouts/AppLayout.jsx` is the signed-in shell: shadcn's `SidebarProvider`,
   `AppSidebar` (`src/components/AppSidebar.jsx`) and a `SidebarInset` with a header holding the
   `SidebarTrigger` and the `ThemeToggle`, and the page in `<main>`. The sidebar follows the
   prototype: logo, a Library group (Catalogue, My loans, History & fines, Profile), an Admin group
-  shown to admins only, and a footer with the user's initials, name, role and a sign-out link (to
-  `/login` until module A adds sign-out). It collapses to icons on desktop (`Ctrl/Cmd+B`) and is a
+  shown to admins only, and a footer with the user's initials, name, role and `SignOutButton`
+  (`src/components/SignOutButton.jsx`: a log-out icon button with a "Sign out" tooltip, hidden
+  while the sidebar is collapsed to icons). It collapses to icons on desktop (`Ctrl/Cmd+B`) and is a
   sheet on mobile; active items use `bg-primary-soft text-primary`. `src/layouts/AuthLayout.jsx`
-  centres the signed-out pages in one column.
+  centres the signed-out pages in one column under the logo (the sidebar's teal book mark and
+  "Folio").
 - **Code style**: write new functions, components and hooks as arrow functions
   (`const BooksPage = () => { … }; export default BooksPage;`, `export const useX = () => …`).
   Files written before this rule (step 13's pages, guards, layouts, `AppSidebar`, and the older

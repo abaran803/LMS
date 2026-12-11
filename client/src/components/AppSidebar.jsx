@@ -4,15 +4,14 @@ import {
   BookPlusIcon,
   CalendarIcon,
   HistoryIcon,
-  LogOutIcon,
   UserIcon,
   UsersIcon,
 } from 'lucide-react';
 import { Link, NavLink, useMatch } from 'react-router';
 
+import SignOutButton from '@components/SignOutButton.jsx';
 import { ACCOUNT_TYPES } from '@constants/accountType.js';
 import { ROUTES } from '@constants/routes.js';
-import { Button } from '@core/ui/button.jsx';
 import {
   Sidebar,
   SidebarContent,
@@ -121,18 +120,7 @@ export default function AppSidebar() {
               {user.accountType}
             </span>
           </span>
-          {/* Placeholder: real sign-out comes in module A, part 3. */}
-          <Button
-            asChild
-            variant="ghost"
-            size="icon"
-            aria-label="Sign out"
-            className="group-data-[collapsible=icon]:hidden"
-          >
-            <Link to={ROUTES.LOGIN}>
-              <LogOutIcon />
-            </Link>
-          </Button>
+          <SignOutButton className="group-data-[collapsible=icon]:hidden" />
         </div>
       </SidebarFooter>
     </Sidebar>
