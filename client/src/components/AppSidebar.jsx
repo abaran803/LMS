@@ -26,6 +26,7 @@ import {
   useSidebar,
 } from '@core/ui/sidebar.jsx';
 import { useCurrentUser } from '@hooks/useCurrentUser.js';
+import { getInitials } from '@utils/user.js';
 
 const LIBRARY_ITEMS = [
   { to: ROUTES.BOOKS, label: 'Catalogue', icon: BookOpenTextIcon },
@@ -38,15 +39,6 @@ const ADMIN_ITEMS = [
   { to: ROUTES.ADMIN_BOOKS, label: 'Manage books', icon: BookPlusIcon },
   { to: ROUTES.ADMIN_USERS, label: 'Manage users', icon: UsersIcon },
 ];
-
-function getInitials(name) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
-    .join('');
-}
 
 // Active styles follow the prototype: soft teal background, teal text.
 function NavItem({ to, label, icon: Icon }) {

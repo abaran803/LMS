@@ -12,3 +12,15 @@ export const getMe = async () => {
   const { data } = await httpClient.get(API_PATHS.USERS.ME);
   return data;
 };
+
+/**
+ * `PATCH /users/me`. Updates the signed-in user's profile fields (`name`, `country`, `state`,
+ * `city`, `address`, `postalCode`, `countryCode`, `phoneNumber`; `null` clears an optional one).
+ * Send at least one field, and `countryCode` with `phoneNumber` together or not at all.
+ * @param {object} body
+ * @returns {Promise<object>} The updated user, without `emailVerification`.
+ */
+export const updateMe = async (body) => {
+  const { data } = await httpClient.patch(API_PATHS.USERS.ME, body);
+  return data;
+};

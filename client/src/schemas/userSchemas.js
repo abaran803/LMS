@@ -89,3 +89,14 @@ export const withPhonePair = (schema) =>
       ctx.addIssue({ code: 'custom', path: ['phoneNumber'], message: 'Add the phone number' });
     }
   });
+
+/**
+ * The profile form (`PATCH /users/me`): name and the optional profile fields. Email, password and
+ * account type are changed elsewhere.
+ */
+export const profileSchema = withPhonePair(
+  z.object({
+    name: nameField,
+    ...profileFields,
+  }),
+);

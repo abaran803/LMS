@@ -249,7 +249,8 @@ the standard and say so in the reply.
   invalid; it still skips it while a field is empty). `changePasswordSchema` (`currentPassword`,
   `newPassword`, `confirmPassword`): the current password is only required and bounded, like the
   login one; the new one follows `passwordField`, must differ from the current one and match
-  `confirmPassword`.
+  `confirmPassword`. `profileSchema` (in `userSchemas.js`, `withPhonePair` over `name` and
+  `profileFields`) is the profile form.
 - **Server errors on forms**: in a mutation's `onError`, call `applyServerErrors(form, error)`
   (`src/helpers/form.js`). A 422 `VALIDATION_ERROR`'s `details` go on the matching fields (the
   first is focused); everything else (`INVALID_CREDENTIALS`, `CONFLICT`, a detail for a field the
@@ -261,13 +262,13 @@ the standard and say so in the reply.
   resolving with the response's `data` (rejecting with an `ApiError`); no React in it. React code
   reaches it through one hook per action in `src/hooks/` (`useRegister.js`, `useLogin.js`, `useLogout.js`,
   `useChangePassword.js`, `useVerifyEmail.js`, `useResendVerification.js`,
-  `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`): a `useMutation` (or
+  `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`, `useUpdateProfile.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
   endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
   `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`, `forgotPassword`,
-  `resetPassword`), `userService.js` (`getMe`).
+  `resetPassword`), `userService.js` (`getMe`, `updateMe`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
   card (`rounded-xl border bg-card p-6 shadow-xs`), with a "Sign in" link below. On success
   `useRegister` stores the returned tokens and dispatches `signedIn(user)`; the page toasts and
@@ -323,8 +324,21 @@ the standard and say so in the reply.
   `BadLinkCard` with "Request a new link" (to `/forgot-password`); other errors go through
   `applyServerErrors`. `BadLinkCard` (`src/components/BadLinkCard.jsx`, props `description` and
   `children` for the action) is the shared "This link doesn't work" card of both link pages.
+- **Profile details**: `ProfileDetailsForm` (`src/components/ProfileDetailsForm.jsx`), the
+  first card on `/profile`, as in the prototype: the user's initials in an `info-soft` circle,
+  "Personal details" and "Member since" (`createdAt`), then full name, a read-only email with a
+  "Verified" badge, country code + phone side by side, address, city, state, country and postal
+  code, in a 1/2/3-column grid, and a primary "Save changes" button. Its values come from the
+  session user (`useCurrentUser`), not a query. Save stays disabled until a field differs from
+  its starting value, and sends only the changed fields (`formState.dirtyFields`; a change to
+  the country code or phone sends both, as the server needs) as `PATCH /users/me` through
+  `useUpdateProfile`, which merges the returned user into the session with `userUpdated` (the
+  response lacks `emailVerification`, which the merge keeps) and invalidates
+  `QUERY_KEYS.users.all`. On success the form resets to the saved values and toasts "Profile
+  updated"; errors go through `applyServerErrors`. `getInitials(name)` (`src/utils/user.js`,
+  up to two initials) is shared with the sidebar footer.
 - **Change password**: `ChangePasswordForm` (`src/components/ChangePasswordForm.jsx`), a card on
-  `/profile` (`ProfilePage`, under the page header; module B adds the details card above it):
+  `/profile` (`ProfilePage`, under the details card):
   current, new and confirm new password side by side (stacked below `md`), the password rules as
   a description, and an outline "Update password" button. It sends `PATCH /auth/password` through
   `useChangePassword`; the server keeps this session and signs out the others, so the tokens are
