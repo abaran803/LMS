@@ -13,6 +13,7 @@ export const API_PATHS = Object.freeze({
     RESET_PASSWORD: '/auth/reset-password',
   }),
   USERS: Object.freeze({
+    LIST: '/users',
     ME: '/users/me',
   }),
 });

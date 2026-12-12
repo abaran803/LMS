@@ -10,6 +10,7 @@ export const USER_LIMITS = Object.freeze({
   REGION_MAX: 100,
   ADDRESS_MAX: 500,
   POSTAL_CODE_MAX: 20,
+  SEARCH_MAX: 100,
 });
 
 /** `+` and 1-3 digits, no leading zero (ITU E.164 country codes). */
@@ -20,3 +21,14 @@ export const PHONE_NUMBER_PATTERN = /^\d{4,14}$/;
 export const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/;
 /** Letters, digits, spaces and hyphens. */
 export const POSTAL_CODE_PATTERN = /^[\dA-Za-z][\dA-Za-z -]*$/;
+
+/** `?sortBy=` values the user list accepts (the server's `USER_SORTABLE_FIELDS` keys). */
+export const USER_SORT_FIELDS = Object.freeze({
+  CREATED_AT: 'createdAt',
+  UPDATED_AT: 'updatedAt',
+  NAME: 'name',
+  EMAIL: 'email',
+  LAST_LOGIN_AT: 'lastLoginAt',
+});
+
+export const USER_DEFAULT_SORT_BY = USER_SORT_FIELDS.CREATED_AT;

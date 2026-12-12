@@ -39,7 +39,6 @@ order except that `auth` comes first. Each builds the screens for its server mod
 
 ### B. `user`
 
-2. Admin: list users.
 3. Admin: create a user.
 4. Admin: get a user.
 5. Admin: update a user.

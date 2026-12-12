@@ -1,11 +1,15 @@
 import { z } from 'zod';
 
+import { ACCOUNT_TYPES } from '@constants/accountType.js';
+import { PAGE_SIZE_OPTIONS, PAGINATION, SORT_ORDER } from '@constants/pagination.js';
 import {
   COUNTRY_CODE_PATTERN,
   PASSWORD_PATTERN,
   PHONE_NUMBER_PATTERN,
   POSTAL_CODE_PATTERN,
+  USER_DEFAULT_SORT_BY,
   USER_LIMITS,
+  USER_SORT_FIELDS,
 } from '@constants/user.js';
 
 // Field schemas mirroring the server's joi rules (server/src/modules/user/user.validation.js), so
@@ -100,3 +104,26 @@ export const profileSchema = withPhonePair(
     ...profileFields,
   }),
 );
+
+/**
+ * The admin user list's URL query (`/admin/users?search=…&page=2`), mirroring the server's
+ * `listUsersQuery`. It reads what anyone may type in the address bar, so it never fails: a
+ * missing or invalid value falls back to its default (`.catch`). `isActive` arrives as the
+ * string `true` / `false`.
+ */
+export const userListParamsSchema = z.object({
+  page: z.coerce.number().int().min(1).catch(PAGINATION.DEFAULT_PAGE),
+  limit: z.coerce
+    .number()
+    .refine((value) => PAGE_SIZE_OPTIONS.includes(value))
+    .catch(PAGINATION.DEFAULT_LIMIT),
+  sortBy: z.enum(Object.values(USER_SORT_FIELDS)).catch(USER_DEFAULT_SORT_BY),
+  sortOrder: z.enum(Object.values(SORT_ORDER)).catch(SORT_ORDER.DESC),
+  search: z.string().trim().max(USER_LIMITS.SEARCH_MAX).catch(''),
+  accountType: z.enum(Object.values(ACCOUNT_TYPES)).optional().catch(undefined),
+  isActive: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional()
+    .catch(undefined),
+});

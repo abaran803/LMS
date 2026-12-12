@@ -98,8 +98,8 @@ the standard and say so in the reply.
   `@core/ui/…` and `@hooks/…` imports, delete an unused `import * as React`, turn its
   `function` declarations into arrow functions, and move any hook shadcn writes into a literal
   `client/@hooks/` folder into `src/hooks/`. In use:
-  `alert-dialog`, `button`, `dropdown-menu`, `empty`, `field`, `input`, `label`, `separator`, `sheet`,
-  `sidebar`, `skeleton`, `sonner`, `spinner`, `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
+  `alert-dialog`, `badge`, `button`, `dropdown-menu`, `empty`, `field`, `input`, `label`, `select`,
+  `separator`, `sheet`, `sidebar`, `skeleton`, `sonner`, `spinner`, `table`, `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
   `field` replaces it.)
   `src/hooks/use-mobile.js` (the sidebar's) was rewritten with `useSyncExternalStore`, so
   re-adding it overwrites that. Tooltips need the `TooltipProvider` mounted in `App.jsx`.
@@ -154,7 +154,7 @@ the standard and say so in the reply.
   to `/books`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, and `RequireAdmin`
   around `/admin/books`, `/admin/users`, `/admin/users/:userId`; `*` is the 404 page. Every page
   but the 404, the auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`,
-  `/reset-password`) and `/profile` is a placeholder for its feature module.
+  `/reset-password`), `/profile` and `/admin/users` is a placeholder for its feature module.
 - **Route errors**: React Router's `errorElement`, rendering `RouteError`
   (`src/core/RouteError.jsx`), at two levels: a pathless route just inside `AuthLayout` and
   just inside `AppLayout` wraps every page, so a page that throws while rendering, or whose lazy
@@ -256,7 +256,9 @@ the standard and say so in the reply.
   `newPassword`, `confirmPassword`): the current password is only required and bounded, like the
   login one; the new one follows `passwordField`, must differ from the current one and match
   `confirmPassword`. `profileSchema` (in `userSchemas.js`, `withPhonePair` over `name` and
-  `profileFields`) is the profile form.
+  `profileFields`) is the profile form. `userListParamsSchema` parses the admin user list's URL
+  query (see Lists): every field has a `.catch` default, so a bad value in the address bar falls
+  back instead of failing.
 - **Server errors on forms**: in a mutation's `onError`, call `applyServerErrors(form, error)`
   (`src/helpers/form.js`). A 422 `VALIDATION_ERROR`'s `details` go on the matching fields (the
   first is focused); everything else (`INVALID_CREDENTIALS`, `CONFLICT`, a detail for a field the
@@ -268,13 +270,16 @@ the standard and say so in the reply.
   resolving with the response's `data` (rejecting with an `ApiError`); no React in it. React code
   reaches it through one hook per action in `src/hooks/` (`useRegister.js`, `useLogin.js`, `useLogout.js`,
   `useChangePassword.js`, `useVerifyEmail.js`, `useResendVerification.js`,
-  `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`, `useUpdateProfile.js`): a `useMutation` (or
+  `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`, `useUpdateProfile.js`,
+  `useUsers.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
   endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
   `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`, `forgotPassword`,
-  `resetPassword`), `userService.js` (`getMe`, `updateMe`).
+  `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`). A list endpoint's
+  function resolves with `{ <items>, meta }` (e.g. `{ users, meta }`), keeping the pagination
+  `meta` (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
   card (`rounded-xl border bg-card p-6 shadow-xs`), with a "Sign in" link below. On success
   `useRegister` stores the returned tokens and dispatches `signedIn(user)`; the page toasts and
@@ -343,6 +348,32 @@ the standard and say so in the reply.
   `QUERY_KEYS.users.all`. On success the form resets to the saved values and toasts "Profile
   updated"; errors go through `applyServerErrors`. `getInitials(name)` (`src/utils/user.js`,
   up to two initials) is shared with the sidebar footer.
+- **Lists**: a paginated, filterable list keeps its search, filters, sort and page in the URL
+  query (`useSearchParams`), parsed by a zod schema whose fields all `.catch` to their defaults,
+  through one hook per list (`useUserListParams` in `src/hooks/useUserListParams.js`: returns
+  `{ params, setParams }`; `setParams(changes, { replace })` merges the changes, goes back to page
+  1 unless the page is what changed, and leaves default values out of the URL). The query hook
+  (`useUsers(params)`) uses `placeholderData: keepPreviousData`, so the old rows stay, dimmed
+  (`opacity-60`, `aria-busy`), while the next page loads; the first load shows `Skeleton` rows. A
+  search box searches as you type through `useDebouncedValue(value, 300)`
+  (`src/hooks/useDebouncedValue.js`), writing to the URL with `replace`; filters are shadcn
+  `Select`s (`all` stands for "no filter", since Radix items can't have an empty value). Shared
+  table parts in `src/core/`: `SortableTableHead` (a header button with an up/down arrow and
+  `aria-sort`; a column sorted for the first time goes A→Z for text, newest first for dates) and
+  `TablePagination` ("Showing 21–40 of 132", a rows-per-page select of `PAGE_SIZE_OPTIONS`,
+  Previous / Next). `src/constants/pagination.js` mirrors the server's `PAGINATION` and
+  `SORT_ORDER` and holds `PAGE_SIZE_OPTIONS` (10, 20, 50). A page past the end is replaced by the
+  last page. No results shows an `Empty`: "No users match" with "Clear filters" when filtering,
+  else "No users yet".
+- **Admin user list**: `/admin/users` (`AdminUsersPage`), as in the prototype: the title,
+  `UserListToolbar` (`src/components/UserListToolbar.jsx`: search by name or email, Account type
+  and Status selects) and `UsersTable` (`src/components/UsersTable.jsx`, shadcn `table` in a
+  card): initials, the name linking to `/admin/users/:userId` and the email; an Admin
+  (`info-soft`) or Member badge; Verified / Not verified; Active / Deactivated with a dot; last
+  sign-in (relative, full date-time on hover, "Never" when empty); joined date. User (name), Last
+  sign-in and Joined sort the list (default newest joined first). Calls `GET /users` through
+  `useUsers`. No add, edit or delete yet. The sort fields are `USER_SORT_FIELDS` /
+  `USER_DEFAULT_SORT_BY` in `src/constants/user.js`, mirroring the server's.
 - **Change password**: `ChangePasswordForm` (`src/components/ChangePasswordForm.jsx`), a card on
   `/profile` (`ProfilePage`, under the details card):
   current, new and confirm new password side by side (stacked below `md`), the password rules as

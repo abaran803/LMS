@@ -24,3 +24,15 @@ export const updateMe = async (body) => {
   const { data } = await httpClient.patch(API_PATHS.USERS.ME, body);
   return data;
 };
+
+/**
+ * `GET /users` (admin). One page of users.
+ * @param {{ page?: number, limit?: number, sortBy?: string, sortOrder?: string, search?: string,
+ *   accountType?: string, isActive?: boolean }} params Left-out values use the server's defaults.
+ * @returns {Promise<{ users: object[], meta: { page: number, limit: number, total: number,
+ *   totalPages: number, hasNextPage: boolean, hasPrevPage: boolean } }>}
+ */
+export const listUsers = async (params) => {
+  const { data, meta } = await httpClient.get(API_PATHS.USERS.LIST, { params });
+  return { users: data, meta };
+};
