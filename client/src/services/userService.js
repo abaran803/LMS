@@ -73,3 +73,13 @@ export const updateUser = async (userId, body) => {
   const { data } = await httpClient.patch(generatePath(API_PATHS.USERS.UPDATE, { userId }), body);
   return data;
 };
+
+/**
+ * `DELETE /users/:id` (admin). Soft-deletes an account: it disappears from every read. An admin
+ * can't delete their own account (403); a missing or already deleted user is a 404.
+ * @param {string} userId
+ * @returns {Promise<void>} No body (204).
+ */
+export const deleteUser = async (userId) => {
+  await httpClient.delete(generatePath(API_PATHS.USERS.DELETE, { userId }));
+};

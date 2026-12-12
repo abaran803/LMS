@@ -18,5 +18,6 @@ export const API_PATHS = Object.freeze({
     ME: '/users/me',
     BY_ID: '/users/:userId',
     UPDATE: '/users/:userId',
+    DELETE: '/users/:userId',
   }),
 });

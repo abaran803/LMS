@@ -281,13 +281,13 @@ the standard and say so in the reply.
   reaches it through one hook per action in `src/hooks/` (`useRegister.js`, `useLogin.js`, `useLogout.js`,
   `useChangePassword.js`, `useVerifyEmail.js`, `useResendVerification.js`,
   `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`, `useUpdateProfile.js`,
-  `useUsers.js`, `useUser.js`, `useCreateUser.js`, `useUpdateUser.js`): a `useMutation` (or
+  `useUsers.js`, `useUser.js`, `useCreateUser.js`, `useUpdateUser.js`, `useDeleteUser.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
   endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
   `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`, `forgotPassword`,
-  `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `getUser`, `createUser`, `updateUser`). A list endpoint's
+  `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `getUser`, `createUser`, `updateUser`, `deleteUser`). A list endpoint's
   function resolves with `{ <items>, meta }` (e.g. `{ users, meta }`), keeping the pagination
   `meta` (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
@@ -414,6 +414,16 @@ the standard and say so in the reply.
   dialog closes and toasts "<name> updated" (plus "They need to verify the new email address."
   when the email changed). A 409 `CONFLICT` goes on the email field; other errors go through
   `applyServerErrors`. It can't be closed while sending.
+- **Delete user**: `DeleteUserDialog` (`src/components/DeleteUserDialog.jsx`), a `destructive`
+  "Delete" button right of Edit in the header card of `/admin/users/:userId` (not in the
+  prototype), opening a shadcn `AlertDialog` ("Delete <name>?", Cancel and a destructive Delete
+  with a spinner while sending; it stays open and can't be closed until the request settles). It
+  sends `DELETE /users/:id` through `useDeleteUser` (`mutate(userId)`), which drops the user from
+  every cached list page, invalidates the lists and removes `QUERY_KEYS.users.detail(id)`; on a
+  404 it invalidates that detail instead, so the page shows "User not found". On success the page
+  replaces the route with `/admin/users` and toasts "<name> deleted"; an error closes the dialog
+  and toasts the message. On your own account the button is disabled, with "You can't delete
+  your own account" in a tooltip (the server answers 403).
 - **Add user**: `CreateUserDialog` (`src/components/CreateUserDialog.jsx`), right of the
   `/admin/users` title, as in the prototype: an "Add user" button opening a shadcn `Dialog` with
   full name, email, temporary password (`PasswordInput`, the rules as a description), account

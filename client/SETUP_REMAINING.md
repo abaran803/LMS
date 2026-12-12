@@ -37,10 +37,6 @@ hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tai
 The same modules and parts as the server (see `server/SETUP_REMAINING.md`), in the server's
 order except that `auth` comes first. Each builds the screens for its server module.
 
-### B. `user`
-
-6. Admin: delete a user.
-
 ### C. `book`
 
 1. Add a book (admin only).
