@@ -2,18 +2,17 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
+import { PHONE_PAIR } from '@constants/user.js';
 import { Button } from '@core/ui/button.jsx';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@core/ui/field.jsx';
 import { Input } from '@core/ui/input.jsx';
 import { Spinner } from '@core/ui/spinner.jsx';
-import { applyServerErrors } from '@helpers/form.js';
+import { applyServerErrors, pickDirtyValues } from '@helpers/form.js';
 import { useCurrentUser } from '@hooks/useCurrentUser.js';
 import { useUpdateProfile } from '@hooks/useUpdateProfile.js';
 import { profileSchema } from '@schemas/userSchemas.js';
 import { formatDate } from '@utils/date.js';
 import { getInitials } from '@utils/user.js';
-
-const PHONE_PAIR = ['countryCode', 'phoneNumber'];
 
 const ADDRESS_FIELDS = [
   { name: 'address', label: 'Address', autoComplete: 'street-address' },
@@ -34,18 +33,6 @@ const toFormValues = (user) => ({
   country: user.country ?? '',
   postalCode: user.postalCode ?? '',
 });
-
-// Only the fields the user changed; the server takes the phone pair together, so a change to
-// either one sends both.
-const pickChanged = (values, dirtyFields) => {
-  const changed = Object.fromEntries(Object.entries(values).filter(([name]) => dirtyFields[name]));
-  if (PHONE_PAIR.some((name) => name in changed)) {
-    PHONE_PAIR.forEach((name) => {
-      changed[name] = values[name];
-    });
-  }
-  return changed;
-};
 
 // One text input wired to the form.
 const TextField = ({ control, name, label, disabled, ...inputProps }) => (
@@ -82,7 +69,8 @@ const ProfileDetailsForm = () => {
   const serverError = form.formState.errors.root?.server;
 
   const onSubmit = (values) =>
-    updateProfile(pickChanged(values, dirtyFields), {
+    // Only what changed; a change to either phone field sends both, as the server needs.
+    updateProfile(pickDirtyValues(values, dirtyFields, [PHONE_PAIR]), {
       onSuccess: (updatedUser) => {
         form.reset(toFormValues(updatedUser));
         toast.success('Profile updated');

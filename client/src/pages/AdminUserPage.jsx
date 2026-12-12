@@ -1,6 +1,7 @@
 import { ArrowLeftIcon, UserXIcon } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 
+import EditUserDialog from '@components/EditUserDialog.jsx';
 import UserDetails, { UserDetailsSkeleton } from '@components/UserDetails.jsx';
 import { ERROR_CODES } from '@constants/errorCodes.js';
 import { ROUTES } from '@constants/routes.js';
@@ -45,7 +46,7 @@ const AdminUserPage = () => {
     if (!isValidId || error?.code === ERROR_CODES.NOT_FOUND) return <UserNotFound />;
     if (isError && !user) return <ErrorState error={error} onRetry={refetch} />;
     if (!user) return <UserDetailsSkeleton />;
-    return <UserDetails user={user} />;
+    return <UserDetails user={user} actions={<EditUserDialog user={user} />} />;
   };
 
   return (

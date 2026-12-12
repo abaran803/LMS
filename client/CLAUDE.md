@@ -258,7 +258,9 @@ the standard and say so in the reply.
   login one; the new one follows `passwordField`, must differ from the current one and match
   `confirmPassword`. `profileSchema` (in `userSchemas.js`, `withPhonePair` over `name` and
   `profileFields`) is the profile form. `createUserSchema` (name, email, password,
-  `accountType`, `isActive`) is the admin "Add user" form. `userIdSchema` (a UUID) checks a
+  `accountType`, `isActive`) is the admin "Add user" form. `updateUserSchema` (`withPhonePair`
+  over name, email, `accountType`, `isActive` and `profileFields`) is the admin "Edit user"
+  form. `userIdSchema` (a UUID) checks a
   `:userId` URL param before it is sent. `userListParamsSchema` parses the admin user list's URL
   query (see Lists): every field has a `.catch` default, so a bad value in the address bar falls
   back instead of failing.
@@ -268,19 +270,24 @@ the standard and say so in the reply.
   form lacks, network errors) goes on `errors.root.server` (`ROOT_SERVER_ERROR`), which the form
   shows above its submit button (a `role="alert"` line, `bg-destructive-soft text-destructive`).
   It returns the `ApiError` for branching on `code`.
+- **Partial updates**: an edit form sends only the fields that changed, through
+  `pickDirtyValues(values, formState.dirtyFields, together)` (`src/helpers/form.js`); each group in
+  `together` is sent whole when any of its fields changed (`PHONE_PAIR` in
+  `src/constants/user.js`, as the server takes the phone fields together). Save stays disabled
+  until the form is dirty.
 - **API calls**: two layers. `src/services/<module>Service.js` (e.g. `authService.js`) has one
   plain async function per endpoint, calling `httpClient` with an `API_PATHS` entry and
   resolving with the response's `data` (rejecting with an `ApiError`); no React in it. React code
   reaches it through one hook per action in `src/hooks/` (`useRegister.js`, `useLogin.js`, `useLogout.js`,
   `useChangePassword.js`, `useVerifyEmail.js`, `useResendVerification.js`,
   `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`, `useUpdateProfile.js`,
-  `useUsers.js`, `useUser.js`, `useCreateUser.js`): a `useMutation` (or
+  `useUsers.js`, `useUser.js`, `useCreateUser.js`, `useUpdateUser.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
   endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
   `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`, `forgotPassword`,
-  `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `getUser`, `createUser`). A list endpoint's
+  `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `getUser`, `createUser`, `updateUser`). A list endpoint's
   function resolves with `{ <items>, meta }` (e.g. `{ users, meta }`), keeping the pagination
   `meta` (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
@@ -344,8 +351,7 @@ the standard and say so in the reply.
   "Verified" badge, country code + phone side by side, address, city, state, country and postal
   code, in a 1/2/3-column grid, and a primary "Save changes" button. Its values come from the
   session user (`useCurrentUser`), not a query. Save stays disabled until a field differs from
-  its starting value, and sends only the changed fields (`formState.dirtyFields`; a change to
-  the country code or phone sends both, as the server needs) as `PATCH /users/me` through
+  its starting value, and sends only the changed fields (`pickDirtyValues`) as `PATCH /users/me` through
   `useUpdateProfile`, which merges the returned user into the session with `userUpdated` (the
   response lacks `emailVerification`, which the merge keeps) and invalidates
   `QUERY_KEYS.users.all`. On success the form resets to the saved values and toasts "Profile
@@ -375,7 +381,7 @@ the standard and say so in the reply.
   (`info-soft`) or Member badge; Verified / Not verified; Active / Deactivated with a dot; last
   sign-in (relative, full date-time on hover, "Never" when empty); joined date. User (name), Last
   sign-in and Joined sort the list (default newest joined first). Calls `GET /users` through
-  `useUsers`. No edit or delete yet. The badge, verification and status cells are
+  `useUsers`. Editing is on the user's page; no delete yet. The badge, verification and status cells are
   `AccountTypeBadge`, `EmailVerificationStatus` and `ActiveStatus` from
   `src/components/UserStatus.jsx`, shared with the user's page. The sort fields are `USER_SORT_FIELDS` /
   `USER_DEFAULT_SORT_BY` in `src/constants/user.js`, mirroring the server's.
@@ -390,7 +396,24 @@ the standard and say so in the reply.
   (list rows have the same fields), so arriving from the list shows the user at once; without
   one, `UserDetailsSkeleton`. An id that fails `userIdSchema` (no request is sent) or a 404
   `NOT_FOUND`, even on a background refetch, shows a "User not found" `Empty` with "Back to
-  users"; other first-load errors show `ErrorState`.
+  users"; other first-load errors show `ErrorState`. `UserDetails` takes an `actions` node,
+  shown at the end of the header card.
+- **Edit user**: `EditUserDialog` (`src/components/EditUserDialog.jsx`), an outline "Edit" button
+  in the header card of `/admin/users/:userId` (not in the prototype), opening a shadcn `Dialog`
+  (scrolls inside when taller than the screen) with an "Account" set (full name, email, account
+  type `Select`, "Account is active" `Switch`) and a "Contact & address" set (country code +
+  phone, address, city, state, country, postal code). No password: only its owner changes it.
+  Opening fills it from the user as shown; Save stays disabled until something changed and
+  sends only the changed fields as `PATCH /users/:id` through `useUpdateUser`
+  (`mutate({ userId, body })`), which puts the returned user in `QUERY_KEYS.users.detail(id)`,
+  invalidates the lists and, when admins edit themselves, merges it into the session with
+  `userUpdated` (a new email then sends them to `/verify-email`). On your own account the
+  account type and status are disabled with "You can't change your own account type or
+  status." (the server answers 403). An email different from the current one shows a
+  `text-warning` "The new address will need to be verified." under the field. On success the
+  dialog closes and toasts "<name> updated" (plus "They need to verify the new email address."
+  when the email changed). A 409 `CONFLICT` goes on the email field; other errors go through
+  `applyServerErrors`. It can't be closed while sending.
 - **Add user**: `CreateUserDialog` (`src/components/CreateUserDialog.jsx`), right of the
   `/admin/users` title, as in the prototype: an "Add user" button opening a shadcn `Dialog` with
   full name, email, temporary password (`PasswordInput`, the rules as a description), account

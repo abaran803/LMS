@@ -59,3 +59,17 @@ export const createUser = async (body) => {
   const { data } = await httpClient.post(API_PATHS.USERS.CREATE, body);
   return data;
 };
+
+/**
+ * `PATCH /users/:id` (admin). Updates any account: `name`, `email`, `accountType`, `isActive` and
+ * the profile fields (`null` clears an optional one). Send at least one field, and `countryCode`
+ * with `phoneNumber` together or not at all. An admin can't change their own `accountType` or
+ * `isActive` (403); a new email is unverified until its owner verifies it.
+ * @param {string} userId
+ * @param {object} body
+ * @returns {Promise<object>} The updated user.
+ */
+export const updateUser = async (userId, body) => {
+  const { data } = await httpClient.patch(generatePath(API_PATHS.USERS.UPDATE, { userId }), body);
+  return data;
+};

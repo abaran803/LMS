@@ -22,6 +22,9 @@ export const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/;
 /** Letters, digits, spaces and hyphens. */
 export const POSTAL_CODE_PATTERN = /^[\dA-Za-z][\dA-Za-z -]*$/;
 
+/** The phone fields, which the server takes together (both set, both `null`, or neither sent). */
+export const PHONE_PAIR = Object.freeze(['countryCode', 'phoneNumber']);
+
 /** `?sortBy=` values the user list accepts (the server's `USER_SORTABLE_FIELDS` keys). */
 export const USER_SORT_FIELDS = Object.freeze({
   CREATED_AT: 'createdAt',

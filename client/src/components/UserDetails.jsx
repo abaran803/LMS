@@ -37,9 +37,10 @@ const DetailsCard = ({ title, rows }) => (
 
 /**
  * One user's details for admins: a header card (initials, name, email, account type,
- * verification and status), then "Contact & address" and "Account" cards side by side.
+ * verification and status, then `actions` such as the Edit button), then "Contact & address"
+ * and "Account" cards side by side.
  */
-const UserDetails = ({ user }) => {
+const UserDetails = ({ user, actions }) => {
   const phone = user.phoneNumber ? `${user.countryCode} ${user.phoneNumber}` : null;
 
   return (
@@ -60,6 +61,7 @@ const UserDetails = ({ user }) => {
           <EmailVerificationStatus emailVerifiedAt={user.emailVerifiedAt} />
           <ActiveStatus isActive={user.isActive} />
         </div>
+        {actions}
       </section>
 
       <div className="grid items-start gap-5 lg:grid-cols-2">

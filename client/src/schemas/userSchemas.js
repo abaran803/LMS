@@ -117,6 +117,20 @@ export const createUserSchema = z.object({
   isActive: z.boolean(),
 });
 
+/**
+ * The admin "Edit user" form (`PATCH /users/:id`): every field the server lets an admin change.
+ * The password isn't here; it changes only through the auth flows.
+ */
+export const updateUserSchema = withPhonePair(
+  z.object({
+    name: nameField,
+    email: emailField,
+    accountType: z.enum(Object.values(ACCOUNT_TYPES)),
+    isActive: z.boolean(),
+    ...profileFields,
+  }),
+);
+
 /** A user id in a URL (`/admin/users/:userId`): the server's ids are UUIDs. */
 export const userIdSchema = z.uuid();
 
