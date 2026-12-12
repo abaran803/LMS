@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { SearchXIcon, UsersIcon } from 'lucide-react';
 
+import CreateUserDialog from '@components/CreateUserDialog.jsx';
 import UserListToolbar from '@components/UserListToolbar.jsx';
 import UsersTable from '@components/UsersTable.jsx';
 import ErrorState from '@core/ErrorState.jsx';
@@ -60,7 +61,9 @@ const AdminUsersPage = () => {
               <UsersIcon />
             </EmptyMedia>
             <EmptyTitle>No users yet</EmptyTitle>
-            <EmptyDescription>Members appear here once they register.</EmptyDescription>
+            <EmptyDescription>
+              Members appear here once they register or you add them.
+            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       );
@@ -92,9 +95,12 @@ const AdminUsersPage = () => {
 
   return (
     <div className="max-w-6xl space-y-5">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold">Manage users</h1>
-        <p className="text-muted-foreground">Members and admins of the library.</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex-1 basis-72 space-y-1">
+          <h1 className="text-2xl font-semibold">Manage users</h1>
+          <p className="text-muted-foreground">Members and admins of the library.</p>
+        </div>
+        <CreateUserDialog />
       </div>
 
       <UserListToolbar params={params} setParams={setParams} />

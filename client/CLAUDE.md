@@ -98,8 +98,9 @@ the standard and say so in the reply.
   `@core/ui/…` and `@hooks/…` imports, delete an unused `import * as React`, turn its
   `function` declarations into arrow functions, and move any hook shadcn writes into a literal
   `client/@hooks/` folder into `src/hooks/`. In use:
-  `alert-dialog`, `badge`, `button`, `dropdown-menu`, `empty`, `field`, `input`, `label`, `select`,
-  `separator`, `sheet`, `sidebar`, `skeleton`, `sonner`, `spinner`, `table`, `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
+  `alert-dialog`, `badge`, `button`, `dialog`, `dropdown-menu`, `empty`, `field`, `input`, `label`,
+  `select`, `separator`, `sheet`, `sidebar`, `skeleton`, `sonner`, `spinner`, `switch`, `table`,
+  `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
   `field` replaces it.)
   `src/hooks/use-mobile.js` (the sidebar's) was rewritten with `useSyncExternalStore`, so
   re-adding it overwrites that. Tooltips need the `TooltipProvider` mounted in `App.jsx`.
@@ -256,7 +257,8 @@ the standard and say so in the reply.
   `newPassword`, `confirmPassword`): the current password is only required and bounded, like the
   login one; the new one follows `passwordField`, must differ from the current one and match
   `confirmPassword`. `profileSchema` (in `userSchemas.js`, `withPhonePair` over `name` and
-  `profileFields`) is the profile form. `userListParamsSchema` parses the admin user list's URL
+  `profileFields`) is the profile form. `createUserSchema` (name, email, password,
+  `accountType`, `isActive`) is the admin "Add user" form. `userListParamsSchema` parses the admin user list's URL
   query (see Lists): every field has a `.catch` default, so a bad value in the address bar falls
   back instead of failing.
 - **Server errors on forms**: in a mutation's `onError`, call `applyServerErrors(form, error)`
@@ -271,13 +273,13 @@ the standard and say so in the reply.
   reaches it through one hook per action in `src/hooks/` (`useRegister.js`, `useLogin.js`, `useLogout.js`,
   `useChangePassword.js`, `useVerifyEmail.js`, `useResendVerification.js`,
   `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`, `useUpdateProfile.js`,
-  `useUsers.js`): a `useMutation` (or
+  `useUsers.js`, `useCreateUser.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
   endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
   `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`, `forgotPassword`,
-  `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`). A list endpoint's
+  `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `createUser`). A list endpoint's
   function resolves with `{ <items>, meta }` (e.g. `{ users, meta }`), keeping the pagination
   `meta` (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
@@ -372,8 +374,17 @@ the standard and say so in the reply.
   (`info-soft`) or Member badge; Verified / Not verified; Active / Deactivated with a dot; last
   sign-in (relative, full date-time on hover, "Never" when empty); joined date. User (name), Last
   sign-in and Joined sort the list (default newest joined first). Calls `GET /users` through
-  `useUsers`. No add, edit or delete yet. The sort fields are `USER_SORT_FIELDS` /
+  `useUsers`. No edit or delete yet. The sort fields are `USER_SORT_FIELDS` /
   `USER_DEFAULT_SORT_BY` in `src/constants/user.js`, mirroring the server's.
+- **Add user**: `CreateUserDialog` (`src/components/CreateUserDialog.jsx`), right of the
+  `/admin/users` title, as in the prototype: an "Add user" button opening a shadcn `Dialog` with
+  full name, email, temporary password (`PasswordInput`, the rules as a description), account
+  type (`Select`, Member by default) and "Account is active" (`Switch`, on by default). It sends
+  `POST /users` through `useCreateUser`, which invalidates `QUERY_KEYS.users.lists()`. On success
+  the dialog closes and resets and toasts "<name> added". A 409 `CONFLICT` (email taken) goes on
+  the email field; other errors go through `applyServerErrors`. Closing the dialog throws the
+  input away; it can't be closed while sending. A dialog form gives its inputs prefixed ids
+  (`create-user-name`) so they can't clash with the page's.
 - **Change password**: `ChangePasswordForm` (`src/components/ChangePasswordForm.jsx`), a card on
   `/profile` (`ProfilePage`, under the details card):
   current, new and confirm new password side by side (stacked below `md`), the password rules as

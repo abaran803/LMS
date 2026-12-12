@@ -36,3 +36,14 @@ export const listUsers = async (params) => {
   const { data, meta } = await httpClient.get(API_PATHS.USERS.LIST, { params });
   return { users: data, meta };
 };
+
+/**
+ * `POST /users` (admin). Creates an account of any type.
+ * @param {{ name: string, email: string, password: string, accountType?: string,
+ *   isActive?: boolean }} body The profile fields (`country`, `phoneNumber`…) are also accepted.
+ * @returns {Promise<object>} The new user.
+ */
+export const createUser = async (body) => {
+  const { data } = await httpClient.post(API_PATHS.USERS.CREATE, body);
+  return data;
+};

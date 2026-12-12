@@ -14,6 +14,7 @@ export const API_PATHS = Object.freeze({
   }),
   USERS: Object.freeze({
     LIST: '/users',
+    CREATE: '/users',
     ME: '/users/me',
   }),
 });

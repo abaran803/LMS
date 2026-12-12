@@ -106,6 +106,18 @@ export const profileSchema = withPhonePair(
 );
 
 /**
+ * The admin "Add user" form (`POST /users`): the account details. The profile fields are left
+ * for the user to fill in on their own profile.
+ */
+export const createUserSchema = z.object({
+  name: nameField,
+  email: emailField,
+  password: passwordField,
+  accountType: z.enum(Object.values(ACCOUNT_TYPES)),
+  isActive: z.boolean(),
+});
+
+/**
  * The admin user list's URL query (`/admin/users?search=…&page=2`), mirroring the server's
  * `listUsersQuery`. It reads what anyone may type in the address bar, so it never fails: a
  * missing or invalid value falls back to its default (`.catch`). `isActive` arrives as the
