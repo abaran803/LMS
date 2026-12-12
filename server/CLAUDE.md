@@ -127,7 +127,7 @@ by `npm run docs:bruno` (see **API docs** → Bruno below). The remaining steps 
 `config.db.{url, poolMax, ssl}`, `config.rateLimit.{windowMs, max}` (global API limiter),
 `config.auth.{accessSecret, accessExpiresIn, refreshSecret, refreshExpiresIn, bcryptSaltRounds}`
 (lifetimes in seconds), `config.mail.{provider, from, resendApiKey}`,
-`config.seed.{adminEmail, adminPassword}` (dev seed only). Later steps add
+`config.seed.{adminEmail, adminPassword, userEmail, userPassword}` (dev seed only). Later steps add
 their own groups together with their env vars.
 
 **Available shared code** (`src/common/…`, with import path):
@@ -509,7 +509,9 @@ password), `DB_POOL_MAX` (1-100, default `10`), `DB_SSL` (boolean, default `fals
 no trailing `/`/query/fragment, default `http://localhost:5173`), `MAIL_PROVIDER` (`log`|`resend`,
 default `log`), `MAIL_FROM` (default `LMS <no-reply@example.com>`), `RESEND_API_KEY` (no default,
 required when `MAIL_PROVIDER=resend`, empty = unset), `SEED_ADMIN_EMAIL` (default
-`admin@example.com`), `SEED_ADMIN_PASSWORD` (no default; the seed refuses to run without it).
+`admin@example.com`), `SEED_ADMIN_PASSWORD` (no default; the seed refuses to run without it),
+`SEED_USER_EMAIL` (default `user@example.com`), `SEED_USER_PASSWORD` (no default; no dev user
+without it).
 CI, the Dockerfile `build` stage and tests set placeholder JWT secrets, because `prisma generate`
 loads the config. The compose `api` service takes the secrets, `CLIENT_URL` and the `MAIL_*` /
 `RESEND_API_KEY` values from the shell or `./.env` (default `MAIL_PROVIDER=log`).
@@ -577,8 +579,9 @@ Prisma 7's `migrate dev` and `migrate reset` no longer run `generate` or the see
 
 **Seed** (`prisma/seed.js`): refuses to run in production; creates the dev admin
 (`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`, name `Admin`, `accountType: admin`, email already
-verified) through
-`UserModule`'s service, skipping it if the email already exists. It can use the `#` aliases.
+verified) and, when `SEED_USER_PASSWORD` is set, a dev user (`SEED_USER_EMAIL`, name
+`Test User`, `accountType: user`, verified), through
+`UserModule`'s service, skipping each if its email already exists. It can use the `#` aliases.
 
 **Models & migrations** (`prisma/schema.prisma`, `prisma/migrations/`):
 

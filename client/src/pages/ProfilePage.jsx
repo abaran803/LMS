@@ -1,6 +1,6 @@
 import ChangePasswordForm from '@components/ChangePasswordForm.jsx';
+import ProfileDetailsForm from '@components/ProfileDetailsForm.jsx';
 
-// Personal details come in module B (user), part 1, as a card above the password one.
 const ProfilePage = () => (
   <div className="max-w-4xl space-y-6">
     <div className="space-y-1">
@@ -8,6 +8,7 @@ const ProfilePage = () => (
       <p className="text-muted-foreground">Your details and password.</p>
     </div>
 
+    <ProfileDetailsForm />
     <ChangePasswordForm />
   </div>
 );

@@ -1,11 +1,15 @@
 import { z } from 'zod';
 
+import { ACCOUNT_TYPES } from '@constants/accountType.js';
+import { PAGE_SIZE_OPTIONS, PAGINATION, SORT_ORDER } from '@constants/pagination.js';
 import {
   COUNTRY_CODE_PATTERN,
   PASSWORD_PATTERN,
   PHONE_NUMBER_PATTERN,
   POSTAL_CODE_PATTERN,
+  USER_DEFAULT_SORT_BY,
   USER_LIMITS,
+  USER_SORT_FIELDS,
 } from '@constants/user.js';
 
 // Field schemas mirroring the server's joi rules (server/src/modules/user/user.validation.js), so
@@ -89,3 +93,66 @@ export const withPhonePair = (schema) =>
       ctx.addIssue({ code: 'custom', path: ['phoneNumber'], message: 'Add the phone number' });
     }
   });
+
+/**
+ * The profile form (`PATCH /users/me`): name and the optional profile fields. Email, password and
+ * account type are changed elsewhere.
+ */
+export const profileSchema = withPhonePair(
+  z.object({
+    name: nameField,
+    ...profileFields,
+  }),
+);
+
+/**
+ * The admin "Add user" form (`POST /users`): the account details. The profile fields are left
+ * for the user to fill in on their own profile.
+ */
+export const createUserSchema = z.object({
+  name: nameField,
+  email: emailField,
+  password: passwordField,
+  accountType: z.enum(Object.values(ACCOUNT_TYPES)),
+  isActive: z.boolean(),
+});
+
+/**
+ * The admin "Edit user" form (`PATCH /users/:id`): every field the server lets an admin change.
+ * The password isn't here; it changes only through the auth flows.
+ */
+export const updateUserSchema = withPhonePair(
+  z.object({
+    name: nameField,
+    email: emailField,
+    accountType: z.enum(Object.values(ACCOUNT_TYPES)),
+    isActive: z.boolean(),
+    ...profileFields,
+  }),
+);
+
+/** A user id in a URL (`/admin/users/:userId`): the server's ids are UUIDs. */
+export const userIdSchema = z.uuid();
+
+/**
+ * The admin user list's URL query (`/admin/users?search=…&page=2`), mirroring the server's
+ * `listUsersQuery`. It reads what anyone may type in the address bar, so it never fails: a
+ * missing or invalid value falls back to its default (`.catch`). `isActive` arrives as the
+ * string `true` / `false`.
+ */
+export const userListParamsSchema = z.object({
+  page: z.coerce.number().int().min(1).catch(PAGINATION.DEFAULT_PAGE),
+  limit: z.coerce
+    .number()
+    .refine((value) => PAGE_SIZE_OPTIONS.includes(value))
+    .catch(PAGINATION.DEFAULT_LIMIT),
+  sortBy: z.enum(Object.values(USER_SORT_FIELDS)).catch(USER_DEFAULT_SORT_BY),
+  sortOrder: z.enum(Object.values(SORT_ORDER)).catch(SORT_ORDER.DESC),
+  search: z.string().trim().max(USER_LIMITS.SEARCH_MAX).catch(''),
+  accountType: z.enum(Object.values(ACCOUNT_TYPES)).optional().catch(undefined),
+  isActive: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional()
+    .catch(undefined),
+});

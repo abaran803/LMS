@@ -12,9 +12,21 @@ const baseUrl = z
     message: 'must not end with "/"',
   });
 
+// Optional; an empty value counts as unset.
+const optionalString = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => value || undefined);
+
 // Every VITE_* variable the app reads. Keep in step with .env.example.
 const envSchema = z.object({
   VITE_API_BASE_URL: baseUrl,
+  // Dev only: the seeded accounts the dev sign-in tab uses (see .env.example).
+  VITE_DEV_ADMIN_EMAIL: optionalString,
+  VITE_DEV_ADMIN_PASSWORD: optionalString,
+  VITE_DEV_USER_EMAIL: optionalString,
+  VITE_DEV_USER_PASSWORD: optionalString,
 });
 
 export default envSchema;

@@ -1,6 +1,27 @@
 import { ERROR_CODES } from '@constants/errorCodes.js';
 import ApiError from '@services/ApiError.js';
 
+/**
+ * The values of the fields the user changed, for a PATCH that sends only those. A group in
+ * `together` (such as `PHONE_PAIR`) is sent whole when any of its fields changed.
+ *
+ * @param {Record<string, unknown>} values the submitted values
+ * @param {Record<string, boolean>} dirtyFields `formState.dirtyFields`
+ * @param {string[][]} [together]
+ * @returns {Record<string, unknown>}
+ */
+export const pickDirtyValues = (values, dirtyFields, together = []) => {
+  const changed = Object.fromEntries(Object.entries(values).filter(([name]) => dirtyFields[name]));
+  for (const group of together) {
+    if (group.some((name) => name in changed)) {
+      group.forEach((name) => {
+        changed[name] = values[name];
+      });
+    }
+  }
+  return changed;
+};
+
 /** Where `applyServerErrors` puts an error no single field owns. Forms show it above submit. */
 export const ROOT_SERVER_ERROR = 'root.server';
 

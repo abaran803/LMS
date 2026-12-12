@@ -44,10 +44,16 @@ the standard and say so in the reply.
   `VITE_*` variables reach the browser bundle, so never put a secret in one.
   `VITE_API_BASE_URL` is the API base including the server's `API_PREFIX`, with no trailing `/`:
   a same-origin path (`/api/v1`) or a full http(s) URL. `API_PROXY_TARGET` (dev only, read by
-  `vite.config.js`) is the server's address (`http://localhost:3000`).
+  `vite.config.js`) is the server's address (`http://localhost:3000`). `VITE_DEV_ADMIN_EMAIL`,
+  `VITE_DEV_ADMIN_PASSWORD`, `VITE_DEV_USER_EMAIL` and `VITE_DEV_USER_PASSWORD` (optional, dev
+  only) are the seeded accounts for the dev sign-in tab; they go in `.env.development.local`,
+  which only the dev server loads, and `vite.config.js` fails `vite build` when any `VITE_DEV_*`
+  is set for it, so they never reach a bundle.
 - **App config**: `src/config/env.schema.js` is a zod schema of every `VITE_*` variable;
   `src/config/index.js` parses `import.meta.env` with it, throws one error listing every problem,
-  and exports a frozen `config` object (`mode`, `isDev`, `isProd`, `api.baseUrl`). `main.jsx`
+  and exports a frozen `config` object (`mode`, `isDev`, `isProd`, `api.baseUrl`,
+  `devAccounts`: `[{ accountType, email, password }]` for each dev pair with both values set,
+  always empty outside dev). `main.jsx`
   imports it first so a bad env fails before anything renders. Read settings from `@config/index.js`,
   never from `import.meta.env` directly. A new variable goes in the schema, `config` and
   `.env.example` together.
@@ -92,8 +98,9 @@ the standard and say so in the reply.
   `@core/ui/…` and `@hooks/…` imports, delete an unused `import * as React`, turn its
   `function` declarations into arrow functions, and move any hook shadcn writes into a literal
   `client/@hooks/` folder into `src/hooks/`. In use:
-  `alert-dialog`, `button`, `dropdown-menu`, `empty`, `field`, `input`, `label`, `separator`, `sheet`,
-  `sidebar`, `skeleton`, `sonner`, `spinner`, `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
+  `alert-dialog`, `badge`, `button`, `dialog`, `dropdown-menu`, `empty`, `field`, `input`, `label`,
+  `select`, `separator`, `sheet`, `sidebar`, `skeleton`, `sonner`, `spinner`, `switch`, `table`,
+  `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
   `field` replaces it.)
   `src/hooks/use-mobile.js` (the sidebar's) was rewritten with `useSyncExternalStore`, so
   re-adding it overwrites that. Tooltips need the `TooltipProvider` mounted in `App.jsx`.
@@ -148,7 +155,7 @@ the standard and say so in the reply.
   to `/books`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, and `RequireAdmin`
   around `/admin/books`, `/admin/users`, `/admin/users/:userId`; `*` is the 404 page. Every page
   but the 404, the auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`,
-  `/reset-password`) and `/profile` is a placeholder for its feature module.
+  `/reset-password`), `/profile`, `/admin/users` and `/admin/users/:userId` is a placeholder for its feature module.
 - **Route errors**: React Router's `errorElement`, rendering `RouteError`
   (`src/core/RouteError.jsx`), at two levels: a pathless route just inside `AuthLayout` and
   just inside `AppLayout` wraps every page, so a page that throws while rendering, or whose lazy
@@ -249,25 +256,40 @@ the standard and say so in the reply.
   invalid; it still skips it while a field is empty). `changePasswordSchema` (`currentPassword`,
   `newPassword`, `confirmPassword`): the current password is only required and bounded, like the
   login one; the new one follows `passwordField`, must differ from the current one and match
-  `confirmPassword`.
+  `confirmPassword`. `profileSchema` (in `userSchemas.js`, `withPhonePair` over `name` and
+  `profileFields`) is the profile form. `createUserSchema` (name, email, password,
+  `accountType`, `isActive`) is the admin "Add user" form. `updateUserSchema` (`withPhonePair`
+  over name, email, `accountType`, `isActive` and `profileFields`) is the admin "Edit user"
+  form. `userIdSchema` (a UUID) checks a
+  `:userId` URL param before it is sent. `userListParamsSchema` parses the admin user list's URL
+  query (see Lists): every field has a `.catch` default, so a bad value in the address bar falls
+  back instead of failing.
 - **Server errors on forms**: in a mutation's `onError`, call `applyServerErrors(form, error)`
   (`src/helpers/form.js`). A 422 `VALIDATION_ERROR`'s `details` go on the matching fields (the
   first is focused); everything else (`INVALID_CREDENTIALS`, `CONFLICT`, a detail for a field the
   form lacks, network errors) goes on `errors.root.server` (`ROOT_SERVER_ERROR`), which the form
   shows above its submit button (a `role="alert"` line, `bg-destructive-soft text-destructive`).
   It returns the `ApiError` for branching on `code`.
+- **Partial updates**: an edit form sends only the fields that changed, through
+  `pickDirtyValues(values, formState.dirtyFields, together)` (`src/helpers/form.js`); each group in
+  `together` is sent whole when any of its fields changed (`PHONE_PAIR` in
+  `src/constants/user.js`, as the server takes the phone fields together). Save stays disabled
+  until the form is dirty.
 - **API calls**: two layers. `src/services/<module>Service.js` (e.g. `authService.js`) has one
   plain async function per endpoint, calling `httpClient` with an `API_PATHS` entry and
   resolving with the response's `data` (rejecting with an `ApiError`); no React in it. React code
   reaches it through one hook per action in `src/hooks/` (`useRegister.js`, `useLogin.js`, `useLogout.js`,
   `useChangePassword.js`, `useVerifyEmail.js`, `useResendVerification.js`,
-  `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`): a `useMutation` (or
+  `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`, `useUpdateProfile.js`,
+  `useUsers.js`, `useUser.js`, `useCreateUser.js`, `useUpdateUser.js`, `useDeleteUser.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
   endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
   `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`, `forgotPassword`,
-  `resetPassword`), `userService.js` (`getMe`).
+  `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `getUser`, `createUser`, `updateUser`, `deleteUser`). A list endpoint's
+  function resolves with `{ <items>, meta }` (e.g. `{ users, meta }`), keeping the pagination
+  `meta` (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
   card (`rounded-xl border bg-card p-6 shadow-xs`), with a "Sign in" link below. On success
   `useRegister` stores the returned tokens and dispatches `signedIn(user)`; the page toasts and
@@ -323,8 +345,96 @@ the standard and say so in the reply.
   `BadLinkCard` with "Request a new link" (to `/forgot-password`); other errors go through
   `applyServerErrors`. `BadLinkCard` (`src/components/BadLinkCard.jsx`, props `description` and
   `children` for the action) is the shared "This link doesn't work" card of both link pages.
+- **Profile details**: `ProfileDetailsForm` (`src/components/ProfileDetailsForm.jsx`), the
+  first card on `/profile`, as in the prototype: the user's initials in an `info-soft` circle,
+  "Personal details" and "Member since" (`createdAt`), then full name, a read-only email with a
+  "Verified" badge, country code + phone side by side, address, city, state, country and postal
+  code, in a 1/2/3-column grid, and a primary "Save changes" button. Its values come from the
+  session user (`useCurrentUser`), not a query. Save stays disabled until a field differs from
+  its starting value, and sends only the changed fields (`pickDirtyValues`) as `PATCH /users/me` through
+  `useUpdateProfile`, which merges the returned user into the session with `userUpdated` (the
+  response lacks `emailVerification`, which the merge keeps) and invalidates
+  `QUERY_KEYS.users.all`. On success the form resets to the saved values and toasts "Profile
+  updated"; errors go through `applyServerErrors`. `getInitials(name)` (`src/utils/user.js`,
+  up to two initials) is shared with the sidebar footer.
+- **Lists**: a paginated, filterable list keeps its search, filters, sort and page in the URL
+  query (`useSearchParams`), parsed by a zod schema whose fields all `.catch` to their defaults,
+  through one hook per list (`useUserListParams` in `src/hooks/useUserListParams.js`: returns
+  `{ params, setParams }`; `setParams(changes, { replace })` merges the changes, goes back to page
+  1 unless the page is what changed, and leaves default values out of the URL). The query hook
+  (`useUsers(params)`) uses `placeholderData: keepPreviousData`, so the old rows stay, dimmed
+  (`opacity-60`, `aria-busy`), while the next page loads; the first load shows `Skeleton` rows. A
+  search box searches as you type through `useDebouncedValue(value, 300)`
+  (`src/hooks/useDebouncedValue.js`), writing to the URL with `replace`; filters are shadcn
+  `Select`s (`all` stands for "no filter", since Radix items can't have an empty value). Shared
+  table parts in `src/core/`: `SortableTableHead` (a header button with an up/down arrow and
+  `aria-sort`; a column sorted for the first time goes A→Z for text, newest first for dates) and
+  `TablePagination` ("Showing 21–40 of 132", a rows-per-page select of `PAGE_SIZE_OPTIONS`,
+  Previous / Next). `src/constants/pagination.js` mirrors the server's `PAGINATION` and
+  `SORT_ORDER` and holds `PAGE_SIZE_OPTIONS` (10, 20, 50). A page past the end is replaced by the
+  last page. No results shows an `Empty`: "No users match" with "Clear filters" when filtering,
+  else "No users yet".
+- **Admin user list**: `/admin/users` (`AdminUsersPage`), as in the prototype: the title,
+  `UserListToolbar` (`src/components/UserListToolbar.jsx`: search by name or email, Account type
+  and Status selects) and `UsersTable` (`src/components/UsersTable.jsx`, shadcn `table` in a
+  card): initials, the name linking to `/admin/users/:userId` and the email; an Admin
+  (`info-soft`) or Member badge; Verified / Not verified; Active / Deactivated with a dot; last
+  sign-in (relative, full date-time on hover, "Never" when empty); joined date. User (name), Last
+  sign-in and Joined sort the list (default newest joined first). Calls `GET /users` through
+  `useUsers`. Editing is on the user's page; no delete yet. The badge, verification and status cells are
+  `AccountTypeBadge`, `EmailVerificationStatus` and `ActiveStatus` from
+  `src/components/UserStatus.jsx`, shared with the user's page. The sort fields are `USER_SORT_FIELDS` /
+  `USER_DEFAULT_SORT_BY` in `src/constants/user.js`, mirroring the server's.
+- **Admin user page**: `/admin/users/:userId` (`AdminUserPage`; not in the prototype): an "All
+  users" back link, then `UserDetails` (`src/components/UserDetails.jsx`): a header card
+  (initials in an `info-soft` circle, name as the page's `h1`, email, the account type badge,
+  verification and status), then "Contact & address" (phone, address, city, state, country,
+  postal code; "Not set" when empty) and "Account" (email verified, last sign-in, joined, last
+  updated, each as date + relative with the date-time on hover; user ID) cards, side by side
+  from `lg`. It calls `GET /users/:id` through `useUser(userId, { enabled })`
+  (`src/hooks/useUser.js`), whose `placeholderData` is the user's row from any cached list page
+  (list rows have the same fields), so arriving from the list shows the user at once; without
+  one, `UserDetailsSkeleton`. An id that fails `userIdSchema` (no request is sent) or a 404
+  `NOT_FOUND`, even on a background refetch, shows a "User not found" `Empty` with "Back to
+  users"; other first-load errors show `ErrorState`. `UserDetails` takes an `actions` node,
+  shown at the end of the header card.
+- **Edit user**: `EditUserDialog` (`src/components/EditUserDialog.jsx`), an outline "Edit" button
+  in the header card of `/admin/users/:userId` (not in the prototype), opening a shadcn `Dialog`
+  (scrolls inside when taller than the screen) with an "Account" set (full name, email, account
+  type `Select`, "Account is active" `Switch`) and a "Contact & address" set (country code +
+  phone, address, city, state, country, postal code). No password: only its owner changes it.
+  Opening fills it from the user as shown; Save stays disabled until something changed and
+  sends only the changed fields as `PATCH /users/:id` through `useUpdateUser`
+  (`mutate({ userId, body })`), which puts the returned user in `QUERY_KEYS.users.detail(id)`,
+  invalidates the lists and, when admins edit themselves, merges it into the session with
+  `userUpdated` (a new email then sends them to `/verify-email`). On your own account the
+  account type and status are disabled with "You can't change your own account type or
+  status." (the server answers 403). An email different from the current one shows a
+  `text-warning` "The new address will need to be verified." under the field. On success the
+  dialog closes and toasts "<name> updated" (plus "They need to verify the new email address."
+  when the email changed). A 409 `CONFLICT` goes on the email field; other errors go through
+  `applyServerErrors`. It can't be closed while sending.
+- **Delete user**: `DeleteUserDialog` (`src/components/DeleteUserDialog.jsx`), a `destructive`
+  "Delete" button right of Edit in the header card of `/admin/users/:userId` (not in the
+  prototype), opening a shadcn `AlertDialog` ("Delete <name>?", Cancel and a destructive Delete
+  with a spinner while sending; it stays open and can't be closed until the request settles). It
+  sends `DELETE /users/:id` through `useDeleteUser` (`mutate(userId)`), which drops the user from
+  every cached list page, invalidates the lists and removes `QUERY_KEYS.users.detail(id)`; on a
+  404 it invalidates that detail instead, so the page shows "User not found". On success the page
+  replaces the route with `/admin/users` and toasts "<name> deleted"; an error closes the dialog
+  and toasts the message. On your own account the button is disabled, with "You can't delete
+  your own account" in a tooltip (the server answers 403).
+- **Add user**: `CreateUserDialog` (`src/components/CreateUserDialog.jsx`), right of the
+  `/admin/users` title, as in the prototype: an "Add user" button opening a shadcn `Dialog` with
+  full name, email, temporary password (`PasswordInput`, the rules as a description), account
+  type (`Select`, Member by default) and "Account is active" (`Switch`, on by default). It sends
+  `POST /users` through `useCreateUser`, which invalidates `QUERY_KEYS.users.lists()`. On success
+  the dialog closes and resets and toasts "<name> added". A 409 `CONFLICT` (email taken) goes on
+  the email field; other errors go through `applyServerErrors`. Closing the dialog throws the
+  input away; it can't be closed while sending. A dialog form gives its inputs prefixed ids
+  (`create-user-name`) so they can't clash with the page's.
 - **Change password**: `ChangePasswordForm` (`src/components/ChangePasswordForm.jsx`), a card on
-  `/profile` (`ProfilePage`, under the page header; module B adds the details card above it):
+  `/profile` (`ProfilePage`, under the details card):
   current, new and confirm new password side by side (stacked below `md`), the password rules as
   a description, and an outline "Update password" button. It sends `PATCH /auth/password` through
   `useChangePassword`; the server keeps this session and signs out the others, so the tokens are
@@ -350,6 +460,15 @@ the standard and say so in the reply.
   saved refresh token in the background, ignoring a failure (the server session then lasts until
   that token expires). Always navigate before signing out, or `RequireAuth` redirects with
   `state.from`.
+- **Dev sign-in tab**: `DevSignInTab` (`src/components/DevSignInTab.jsx`), dev only: `RootLayout`
+  lazy-loads it when `config.devAccounts` has entries, so it shows on every page, fixed
+  bottom-left (the Query Devtools button is bottom-right). A dashed warning-coloured "Dev ·
+  <account type>" button opens a dropdown with the signed-in email, "Sign in as admin" / "Sign in
+  as user" and "Sign out". Signing in is real (`POST /auth/login` with the seeded credentials),
+  so every API call works: `useDevSignIn` (`src/hooks/useDevSignIn.js`) replaces the session
+  without signing out first (the guards then redirect only if the new account can't see the
+  page), clears the query cache and ends the previous server session in the background. The
+  accounts come from the server seed (`SEED_ADMIN_*`, `SEED_USER_*`).
 - **Session restore**: `useRestoreSession()` (`src/hooks/useRestoreSession.js`, called once in
   `App.jsx`) runs on page load when a refresh token is saved: it calls `GET /users/me` (whose 401
   makes `httpClient` refresh first) and dispatches `signedIn(user)`. Until it settles `App.jsx`

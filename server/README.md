@@ -21,7 +21,7 @@ npm install                 # also runs `prisma generate`
 docker compose up -d        # PostgreSQL 18 on localhost:5432
 npm run db:migrate          # apply migrations
 npm run db:generate         # migrate dev no longer regenerates the client (Prisma 7)
-npm run db:seed             # dev admin from SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD
+npm run db:seed             # dev admin (+ dev user if SEED_USER_PASSWORD is set)
 npm run dev                 # http://localhost:3000, restarts on change, pretty logs
 ```
 
@@ -71,28 +71,30 @@ Variables already set in the shell win over `.env`.
 | `RESEND_API_KEY`         | _(none)_                       | Resend API key; required when `MAIL_PROVIDER=resend`    |
 | `SEED_ADMIN_EMAIL`       | `admin@example.com`            | Dev admin created by `npm run db:seed`                  |
 | `SEED_ADMIN_PASSWORD`    | _(none)_                       | Dev admin password; the seed refuses to run without it  |
+| `SEED_USER_EMAIL`        | `user@example.com`             | Dev `user` account created by `npm run db:seed`         |
+| `SEED_USER_PASSWORD`     | _(none)_                       | Dev user password; no dev user is created without it    |
 
 ## Scripts
 
-| Script                      | What it does                                              |
-| --------------------------- | --------------------------------------------------------- |
-| `npm start`                 | Run the server (`node src/server.js`)                     |
-| `npm run dev`               | Run with nodemon and `pino-pretty` logs                   |
-| `npm run lint`              | ESLint                                                    |
-| `npm run lint:fix`          | ESLint with auto-fix                                      |
-| `npm run format`            | Format every file with Prettier                           |
-| `npm run format:check`      | Check formatting (used by CI)                             |
-| `npm test`                  | Run the tests once (Vitest)                               |
-| `npm run test:watch`        | Run the tests in watch mode                               |
-| `npm run test:coverage`     | Run the tests with a coverage report in `coverage/`       |
-| `npm run db:generate`       | Generate the Prisma client into `src/generated/prisma/`   |
-| `npm run db:migrate`        | Create and apply a migration from schema changes (dev)    |
-| `npm run db:migrate:create` | Create a migration without applying it                    |
-| `npm run db:migrate:deploy` | Apply pending migrations (production / CI)                |
-| `npm run db:reset`          | Drop the database and re-apply every migration (dev only) |
-| `npm run db:seed`           | Create the dev admin (idempotent, refuses in production)  |
-| `npm run db:studio`         | Open Prisma Studio                                        |
-| `npm run docs:bruno`        | Regenerate the Bruno collection in `bruno/` from the docs |
+| Script                      | What it does                                                |
+| --------------------------- | ----------------------------------------------------------- |
+| `npm start`                 | Run the server (`node src/server.js`)                       |
+| `npm run dev`               | Run with nodemon and `pino-pretty` logs                     |
+| `npm run lint`              | ESLint                                                      |
+| `npm run lint:fix`          | ESLint with auto-fix                                        |
+| `npm run format`            | Format every file with Prettier                             |
+| `npm run format:check`      | Check formatting (used by CI)                               |
+| `npm test`                  | Run the tests once (Vitest)                                 |
+| `npm run test:watch`        | Run the tests in watch mode                                 |
+| `npm run test:coverage`     | Run the tests with a coverage report in `coverage/`         |
+| `npm run db:generate`       | Generate the Prisma client into `src/generated/prisma/`     |
+| `npm run db:migrate`        | Create and apply a migration from schema changes (dev)      |
+| `npm run db:migrate:create` | Create a migration without applying it                      |
+| `npm run db:migrate:deploy` | Apply pending migrations (production / CI)                  |
+| `npm run db:reset`          | Drop the database and re-apply every migration (dev only)   |
+| `npm run db:seed`           | Create the dev accounts (idempotent, refuses in production) |
+| `npm run db:studio`         | Open Prisma Studio                                          |
+| `npm run docs:bruno`        | Regenerate the Bruno collection in `bruno/` from the docs   |
 
 Prisma 7's `migrate dev` and `migrate reset` don't regenerate the client: run
 `npm run db:generate` after them.
