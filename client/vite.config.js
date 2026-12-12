@@ -44,9 +44,21 @@ const createApiProxy = (env) => {
   return { [apiPath]: { target, changeOrigin: true } };
 };
 
+// The dev sign-in accounts' passwords belong in .env.development.local, which `vite build` never
+// loads. Set anywhere a build reads them (e.g. .env), Vite would bundle them, so refuse.
+const assertNoDevAccounts = (env) => {
+  const found = Object.keys(env).filter((key) => key.startsWith('VITE_DEV_') && env[key].trim());
+  if (found.length > 0) {
+    throw new Error(
+      `${found.join(', ')} must not be set for a build: move them to .env.development.local`,
+    );
+  }
+};
+
 export default defineConfig(({ command, mode }) => {
   // '' loads every variable, not only VITE_*, for use here; only VITE_* reach the bundle.
   const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), '');
+  if (command === 'build') assertNoDevAccounts(env);
 
   return {
     plugins: [react(), tailwindcss()],

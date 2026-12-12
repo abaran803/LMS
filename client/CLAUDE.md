@@ -44,10 +44,16 @@ the standard and say so in the reply.
   `VITE_*` variables reach the browser bundle, so never put a secret in one.
   `VITE_API_BASE_URL` is the API base including the server's `API_PREFIX`, with no trailing `/`:
   a same-origin path (`/api/v1`) or a full http(s) URL. `API_PROXY_TARGET` (dev only, read by
-  `vite.config.js`) is the server's address (`http://localhost:3000`).
+  `vite.config.js`) is the server's address (`http://localhost:3000`). `VITE_DEV_ADMIN_EMAIL`,
+  `VITE_DEV_ADMIN_PASSWORD`, `VITE_DEV_USER_EMAIL` and `VITE_DEV_USER_PASSWORD` (optional, dev
+  only) are the seeded accounts for the dev sign-in tab; they go in `.env.development.local`,
+  which only the dev server loads, and `vite.config.js` fails `vite build` when any `VITE_DEV_*`
+  is set for it, so they never reach a bundle.
 - **App config**: `src/config/env.schema.js` is a zod schema of every `VITE_*` variable;
   `src/config/index.js` parses `import.meta.env` with it, throws one error listing every problem,
-  and exports a frozen `config` object (`mode`, `isDev`, `isProd`, `api.baseUrl`). `main.jsx`
+  and exports a frozen `config` object (`mode`, `isDev`, `isProd`, `api.baseUrl`,
+  `devAccounts`: `[{ accountType, email, password }]` for each dev pair with both values set,
+  always empty outside dev). `main.jsx`
   imports it first so a bad env fails before anything renders. Read settings from `@config/index.js`,
   never from `import.meta.env` directly. A new variable goes in the schema, `config` and
   `.env.example` together.
@@ -364,6 +370,15 @@ the standard and say so in the reply.
   saved refresh token in the background, ignoring a failure (the server session then lasts until
   that token expires). Always navigate before signing out, or `RequireAuth` redirects with
   `state.from`.
+- **Dev sign-in tab**: `DevSignInTab` (`src/components/DevSignInTab.jsx`), dev only: `RootLayout`
+  lazy-loads it when `config.devAccounts` has entries, so it shows on every page, fixed
+  bottom-left (the Query Devtools button is bottom-right). A dashed warning-coloured "Dev ·
+  <account type>" button opens a dropdown with the signed-in email, "Sign in as admin" / "Sign in
+  as user" and "Sign out". Signing in is real (`POST /auth/login` with the seeded credentials),
+  so every API call works: `useDevSignIn` (`src/hooks/useDevSignIn.js`) replaces the session
+  without signing out first (the guards then redirect only if the new account can't see the
+  page), clears the query cache and ends the previous server session in the background. The
+  accounts come from the server seed (`SEED_ADMIN_*`, `SEED_USER_*`).
 - **Session restore**: `useRestoreSession()` (`src/hooks/useRestoreSession.js`, called once in
   `App.jsx`) runs on page load when a refresh token is saved: it calls `GET /users/me` (whose 401
   makes `httpClient` refresh first) and dispatches `signedIn(user)`. Until it settles `App.jsx`

@@ -11,6 +11,18 @@ if (!result.success) {
 
 const env = result.data;
 
+// Dev sign-in accounts: only in dev, and only those with both an email and a password.
+const devAccounts = import.meta.env.DEV
+  ? [
+      {
+        accountType: 'admin',
+        email: env.VITE_DEV_ADMIN_EMAIL,
+        password: env.VITE_DEV_ADMIN_PASSWORD,
+      },
+      { accountType: 'user', email: env.VITE_DEV_USER_EMAIL, password: env.VITE_DEV_USER_PASSWORD },
+    ].filter(({ email, password }) => email && password)
+  : [];
+
 // The app's settings. Read them from here, never from import.meta.env directly.
 const config = Object.freeze({
   mode: import.meta.env.MODE,
@@ -19,6 +31,8 @@ const config = Object.freeze({
   api: Object.freeze({
     baseUrl: env.VITE_API_BASE_URL,
   }),
+  // `[{ accountType, email, password }]`, empty outside dev. Read by `DevSignInTab`.
+  devAccounts: Object.freeze(devAccounts.map((account) => Object.freeze(account))),
 });
 
 export default config;

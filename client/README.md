@@ -44,10 +44,18 @@ nginx serves the built app on `http://localhost:8080` and proxies `/api/` to the
 Every variable is listed in [.env.example](.env.example). The `VITE_*` ones are validated at
 startup by `src/config/`; only they reach the browser bundle, so never put a secret in one.
 
-| Variable            | Default                 | Description                                               |
-| ------------------- | ----------------------- | --------------------------------------------------------- |
-| `VITE_API_BASE_URL` | `/api/v1`               | API base incl. the server's `API_PREFIX`, no trailing `/` |
-| `API_PROXY_TARGET`  | `http://localhost:3000` | Dev only: where the Vite dev server forwards API requests |
+| Variable                             | Default                 | Description                                               |
+| ------------------------------------ | ----------------------- | --------------------------------------------------------- |
+| `VITE_API_BASE_URL`                  | `/api/v1`               | API base incl. the server's `API_PREFIX`, no trailing `/` |
+| `API_PROXY_TARGET`                   | `http://localhost:3000` | Dev only: where the Vite dev server forwards API requests |
+| `VITE_DEV_ADMIN_EMAIL` / `_PASSWORD` | _(empty)_               | Dev only: seeded admin for the dev sign-in tab            |
+| `VITE_DEV_USER_EMAIL` / `_PASSWORD`  | _(empty)_               | Dev only: seeded user for the dev sign-in tab             |
+
+**Dev sign-in tab.** To skip the login form while developing, set `SEED_USER_PASSWORD` (and
+`SEED_ADMIN_PASSWORD`) in `server/.env`, run `npm run db:seed` there, then put the same emails and
+passwords in `client/.env.development.local` (never `.env`: `npm run build` refuses to run when
+any `VITE_DEV_*` is set for it). A "Dev" tab then appears bottom-left on every page, signing in as
+the admin or the user with one click.
 
 In the Docker image `VITE_API_BASE_URL` is a build arg (baked into the bundle) and
 `API_UPSTREAM` (default `http://api:3000`) is read by nginx at start.
