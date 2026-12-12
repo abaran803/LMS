@@ -1,3 +1,5 @@
+import { generatePath } from 'react-router';
+
 import { API_PATHS } from '@constants/apiPaths.js';
 import httpClient from '@services/httpClient.js';
 
@@ -35,6 +37,16 @@ export const updateMe = async (body) => {
 export const listUsers = async (params) => {
   const { data, meta } = await httpClient.get(API_PATHS.USERS.LIST, { params });
   return { users: data, meta };
+};
+
+/**
+ * `GET /users/:id` (admin). One user.
+ * @param {string} userId
+ * @returns {Promise<object>} The user (no `emailVerification`, which only `GET /users/me` adds).
+ */
+export const getUser = async (userId) => {
+  const { data } = await httpClient.get(generatePath(API_PATHS.USERS.BY_ID, { userId }));
+  return data;
 };
 
 /**

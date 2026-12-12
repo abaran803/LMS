@@ -1,11 +1,14 @@
 import { generatePath, Link } from 'react-router';
 
-import { ACCOUNT_TYPES } from '@constants/accountType.js';
+import {
+  AccountTypeBadge,
+  ActiveStatus,
+  EmailVerificationStatus,
+} from '@components/UserStatus.jsx';
 import { SORT_ORDER } from '@constants/pagination.js';
 import { ROUTES } from '@constants/routes.js';
 import { USER_SORT_FIELDS } from '@constants/user.js';
 import SortableTableHead from '@core/SortableTableHead.jsx';
-import { Badge } from '@core/ui/badge.jsx';
 import { Skeleton } from '@core/ui/skeleton.jsx';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@core/ui/table.jsx';
 import { cn } from '@utils/cn.js';
@@ -40,37 +43,13 @@ const UserRow = ({ user }) => (
       </div>
     </TableCell>
     <TableCell className={CELL_CLASS}>
-      {user.accountType === ACCOUNT_TYPES.ADMIN ? (
-        <Badge className="bg-info-soft font-semibold text-info">Admin</Badge>
-      ) : (
-        <Badge variant="secondary" className="font-semibold text-muted-foreground">
-          Member
-        </Badge>
-      )}
+      <AccountTypeBadge accountType={user.accountType} />
     </TableCell>
     <TableCell className={CELL_CLASS}>
-      {user.emailVerifiedAt ? (
-        <span className="font-medium text-primary">Verified</span>
-      ) : (
-        <span className="font-medium text-warning">Not verified</span>
-      )}
+      <EmailVerificationStatus emailVerifiedAt={user.emailVerifiedAt} />
     </TableCell>
     <TableCell className={CELL_CLASS}>
-      <span
-        className={cn(
-          'inline-flex items-center gap-1.5',
-          !user.isActive && 'text-muted-foreground',
-        )}
-      >
-        <span
-          aria-hidden="true"
-          className={cn(
-            'size-2 rounded-full',
-            user.isActive ? 'bg-primary' : 'bg-muted-foreground',
-          )}
-        />
-        {user.isActive ? 'Active' : 'Deactivated'}
-      </span>
+      <ActiveStatus isActive={user.isActive} />
     </TableCell>
     <TableCell className={cn(CELL_CLASS, 'text-muted-foreground')}>
       {user.lastLoginAt ? (

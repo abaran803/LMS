@@ -117,6 +117,9 @@ export const createUserSchema = z.object({
   isActive: z.boolean(),
 });
 
+/** A user id in a URL (`/admin/users/:userId`): the server's ids are UUIDs. */
+export const userIdSchema = z.uuid();
+
 /**
  * The admin user list's URL query (`/admin/users?search=…&page=2`), mirroring the server's
  * `listUsersQuery`. It reads what anyone may type in the address bar, so it never fails: a

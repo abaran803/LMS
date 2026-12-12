@@ -155,7 +155,7 @@ the standard and say so in the reply.
   to `/books`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, and `RequireAdmin`
   around `/admin/books`, `/admin/users`, `/admin/users/:userId`; `*` is the 404 page. Every page
   but the 404, the auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`,
-  `/reset-password`), `/profile` and `/admin/users` is a placeholder for its feature module.
+  `/reset-password`), `/profile`, `/admin/users` and `/admin/users/:userId` is a placeholder for its feature module.
 - **Route errors**: React Router's `errorElement`, rendering `RouteError`
   (`src/core/RouteError.jsx`), at two levels: a pathless route just inside `AuthLayout` and
   just inside `AppLayout` wraps every page, so a page that throws while rendering, or whose lazy
@@ -258,7 +258,8 @@ the standard and say so in the reply.
   login one; the new one follows `passwordField`, must differ from the current one and match
   `confirmPassword`. `profileSchema` (in `userSchemas.js`, `withPhonePair` over `name` and
   `profileFields`) is the profile form. `createUserSchema` (name, email, password,
-  `accountType`, `isActive`) is the admin "Add user" form. `userListParamsSchema` parses the admin user list's URL
+  `accountType`, `isActive`) is the admin "Add user" form. `userIdSchema` (a UUID) checks a
+  `:userId` URL param before it is sent. `userListParamsSchema` parses the admin user list's URL
   query (see Lists): every field has a `.catch` default, so a bad value in the address bar falls
   back instead of failing.
 - **Server errors on forms**: in a mutation's `onError`, call `applyServerErrors(form, error)`
@@ -273,13 +274,13 @@ the standard and say so in the reply.
   reaches it through one hook per action in `src/hooks/` (`useRegister.js`, `useLogin.js`, `useLogout.js`,
   `useChangePassword.js`, `useVerifyEmail.js`, `useResendVerification.js`,
   `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`, `useUpdateProfile.js`,
-  `useUsers.js`, `useCreateUser.js`): a `useMutation` (or
+  `useUsers.js`, `useUser.js`, `useCreateUser.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
   endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
   `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`, `forgotPassword`,
-  `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `createUser`). A list endpoint's
+  `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `getUser`, `createUser`). A list endpoint's
   function resolves with `{ <items>, meta }` (e.g. `{ users, meta }`), keeping the pagination
   `meta` (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
@@ -374,8 +375,22 @@ the standard and say so in the reply.
   (`info-soft`) or Member badge; Verified / Not verified; Active / Deactivated with a dot; last
   sign-in (relative, full date-time on hover, "Never" when empty); joined date. User (name), Last
   sign-in and Joined sort the list (default newest joined first). Calls `GET /users` through
-  `useUsers`. No edit or delete yet. The sort fields are `USER_SORT_FIELDS` /
+  `useUsers`. No edit or delete yet. The badge, verification and status cells are
+  `AccountTypeBadge`, `EmailVerificationStatus` and `ActiveStatus` from
+  `src/components/UserStatus.jsx`, shared with the user's page. The sort fields are `USER_SORT_FIELDS` /
   `USER_DEFAULT_SORT_BY` in `src/constants/user.js`, mirroring the server's.
+- **Admin user page**: `/admin/users/:userId` (`AdminUserPage`; not in the prototype): an "All
+  users" back link, then `UserDetails` (`src/components/UserDetails.jsx`): a header card
+  (initials in an `info-soft` circle, name as the page's `h1`, email, the account type badge,
+  verification and status), then "Contact & address" (phone, address, city, state, country,
+  postal code; "Not set" when empty) and "Account" (email verified, last sign-in, joined, last
+  updated, each as date + relative with the date-time on hover; user ID) cards, side by side
+  from `lg`. It calls `GET /users/:id` through `useUser(userId, { enabled })`
+  (`src/hooks/useUser.js`), whose `placeholderData` is the user's row from any cached list page
+  (list rows have the same fields), so arriving from the list shows the user at once; without
+  one, `UserDetailsSkeleton`. An id that fails `userIdSchema` (no request is sent) or a 404
+  `NOT_FOUND`, even on a background refetch, shows a "User not found" `Empty` with "Back to
+  users"; other first-load errors show `ErrorState`.
 - **Add user**: `CreateUserDialog` (`src/components/CreateUserDialog.jsx`), right of the
   `/admin/users` title, as in the prototype: an "Add user" button opening a shadcn `Dialog` with
   full name, email, temporary password (`PasswordInput`, the rules as a description), account
