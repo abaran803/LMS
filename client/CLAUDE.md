@@ -500,7 +500,9 @@ the standard and say so in the reply.
 - **Editor**: VS Code, using the repo root's shared `.vscode/` (no `client/.vscode/`), so open
   the repo root. `settings.json` formats with Prettier on save and runs ESLint fixes on save
   (`eslint.workingDirectories: auto` finds `client/eslint.config.js`); `extensions.json`
-  recommends ESLint, Prettier and EditorConfig. It is shared with `server/`: change it with both
+  recommends ESLint, Prettier and EditorConfig. `launch.json`'s `client: Brave` config runs the
+  `client: dev` task (`npm run dev`, in `tasks.json`) and then opens Brave on
+  `http://localhost:5173` with the debugger attached. It is shared with `server/`: change it with both
   in mind.
 - **Git hooks**: lint-staged only (no husky in `client/`). Git has one hooks folder per repo, so
   the client shares `server/.husky/`, which `server/`'s `prepare` script installs: run

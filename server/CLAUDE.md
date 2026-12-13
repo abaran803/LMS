@@ -606,7 +606,11 @@ save. Auto-imports use the `#` aliases from `package.json` `imports` and end in 
 (`javascript.preferences.importModuleSpecifier: non-relative` +
 `importModuleSpecifierEnding: js`). `server/jsconfig.json` (editor-only, `nodenext` resolution,
 `checkJs: false`) is what lets VS Code read those aliases. `.vscode/extensions.json` recommends the ESLint, Prettier and EditorConfig extensions.
-Both are committed so every developer gets the same setup.
+`.vscode/launch.json` has the debug configs: `server: dev` (`npm run dev` with the debugger
+re-attaching on every nodemon restart; its `server: db up` task in `.vscode/tasks.json` starts
+the compose `postgres` service first), `server: test current file` and `server: all tests`
+(Vitest), and the compound `full stack: server + client`. All of these files are committed so
+every developer gets the same setup.
 
 **Deviations from the original plan:**
 
