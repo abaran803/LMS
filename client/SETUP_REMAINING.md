@@ -39,7 +39,6 @@ order except that `auth` comes first. Each builds the screens for its server mod
 
 ### C. `book`
 
-4. Update a book (admin only).
 5. Delete a book (admin only).
 
 ### D. `borrow`: borrowing and returning _(waits for the server module)_

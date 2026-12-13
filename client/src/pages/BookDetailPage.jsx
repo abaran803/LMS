@@ -1,7 +1,9 @@
-import { BookXIcon } from 'lucide-react';
+import { BookXIcon, PencilIcon } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 
 import BookDetails, { BookDetailsSkeleton } from '@components/BookDetails.jsx';
+import EditBookDialog from '@components/EditBookDialog.jsx';
+import { ACCOUNT_TYPES } from '@constants/accountType.js';
 import { ERROR_CODES } from '@constants/errorCodes.js';
 import { ROUTES } from '@constants/routes.js';
 import ErrorState from '@core/ErrorState.jsx';
@@ -23,6 +25,7 @@ import {
   EmptyTitle,
 } from '@core/ui/empty.jsx';
 import { useBook } from '@hooks/useBook.js';
+import { useCurrentUser } from '@hooks/useCurrentUser.js';
 import { bookIdSchema } from '@schemas/bookSchemas.js';
 
 const BookNotFound = () => (
@@ -45,12 +48,15 @@ const BookNotFound = () => (
 );
 
 // `/books/:bookId`: one book. An id that isn't a UUID is "not found" without a request; so is a
-// 404, even on a background refetch (the book was deleted meanwhile).
+// 404, even on a background refetch (the book was deleted meanwhile). Admins get an "Edit"
+// button right of the breadcrumb once the book is shown.
 const BookDetailPage = () => {
   const { bookId } = useParams();
   const isValidId = bookIdSchema.safeParse(bookId).success;
   const { data: book, error, isError, refetch } = useBook(bookId, { enabled: isValidId });
   const isNotFound = !isValidId || error?.code === ERROR_CODES.NOT_FOUND;
+  const isAdmin = useCurrentUser()?.accountType === ACCOUNT_TYPES.ADMIN;
+  const isShown = book && !isNotFound;
 
   const renderContent = () => {
     if (isNotFound) return <BookNotFound />;
@@ -61,23 +67,34 @@ const BookDetailPage = () => {
 
   return (
     <div className="max-w-6xl space-y-6">
-      <Breadcrumb>
-        <BreadcrumbList>
-          <BreadcrumbItem>
-            <BreadcrumbLink asChild>
-              <Link to={ROUTES.BOOKS}>Catalogue</Link>
-            </BreadcrumbLink>
-          </BreadcrumbItem>
-          {book && !isNotFound && (
-            <>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem className="min-w-0">
-                <BreadcrumbPage className="truncate">{book.title}</BreadcrumbPage>
-              </BreadcrumbItem>
-            </>
-          )}
-        </BreadcrumbList>
-      </Breadcrumb>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Breadcrumb className="min-w-0">
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink asChild>
+                <Link to={ROUTES.BOOKS}>Catalogue</Link>
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            {isShown && (
+              <>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem className="min-w-0">
+                  <BreadcrumbPage className="truncate">{book.title}</BreadcrumbPage>
+                </BreadcrumbItem>
+              </>
+            )}
+          </BreadcrumbList>
+        </Breadcrumb>
+
+        {isAdmin && isShown && (
+          <EditBookDialog book={book}>
+            <Button variant="outline">
+              <PencilIcon />
+              Edit
+            </Button>
+          </EditBookDialog>
+        )}
+      </div>
 
       {renderContent()}
     </div>

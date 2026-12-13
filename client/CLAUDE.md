@@ -267,7 +267,8 @@ the standard and say so in the reply.
   (required), `isbn` (hyphens and spaces stripped, uppercased, 10 or 13 digits, an ISBN-10 may end
   in `X`), `publishedYear` (typed as text, sent as a number, from 1000 to the current year),
   `publisher`, `genre`, `description` (optional; an empty input becomes `null`), and
-  `createBookSchema` built from them for the admin "Add a book" form. `bookListParamsSchema`
+  `createBookSchema` and `updateBookSchema` built from them for the admin "Add a book" and
+  "Edit book" forms. `bookListParamsSchema`
   parses the catalogue's URL query (`genre` one of `BOOK_GENRES`, `isAvailable` from `true` /
   `false`) and `adminBookListParamsSchema` (the same without `genre` and `isAvailable`) the admin
   book list's. `userIdSchema` and `bookIdSchema` (UUIDs) check a `:userId` / `:bookId` URL
@@ -292,14 +293,15 @@ the standard and say so in the reply.
   `useChangePassword.js`, `useVerifyEmail.js`, `useResendVerification.js`,
   `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`, `useUpdateProfile.js`,
   `useUsers.js`, `useUser.js`, `useCreateUser.js`, `useUpdateUser.js`, `useDeleteUser.js`,
-  `useBooks.js`, `useBook.js`, `useCreateBook.js`): a `useMutation` (or
+  `useBooks.js`, `useBook.js`, `useCreateBook.js`, `useUpdateBook.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
   endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
   `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`, `forgotPassword`,
   `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `getUser`, `createUser`,
-  `updateUser`, `deleteUser`), `bookService.js` (`listBooks`, `getBook`, `createBook`). A list endpoint's
+  `updateUser`, `deleteUser`), `bookService.js` (`listBooks`, `getBook`, `createBook`,
+  `updateBook`). A list endpoint's
   function resolves with `{ <items>, meta }` (e.g. `{ users, meta }`), keeping the pagination
   `meta` (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
@@ -468,7 +470,8 @@ the standard and say so in the reply.
   and its subtitle, with `CreateBookDialog` on the right; `BookListToolbar` without filters
   (search and a Sort `Select` that adds Recently updated, Recently added being the default),
   `AdminBooksTable` (`src/components/AdminBooksTable.jsx`: title linking to `/books/:bookId` and
-  author, ISBN, genre, year, `AvailabilityBadge`; no edit or delete buttons yet) and
+  author, ISBN, genre, year, `AvailabilityBadge`, and an Actions column with an outline pencil
+  icon button (`aria-label` "Edit <title>") opening `EditBookDialog`; no delete yet) and
   `TablePagination`. Its URL query is parsed by `adminBookListParamsSchema`. Both book tables use
   `table-fixed`: the narrow columns have set widths (`w-20`…`w-44`), the book/title column takes
   the rest, and long titles, authors and genres are cut with `truncate` (full text in `title`). No results: "No books
@@ -486,15 +489,29 @@ the standard and say so in the reply.
   book's row from any cached list page, so arriving from a list shows the book at once; without
   one, `BookDetailsSkeleton`. An id that fails `bookIdSchema` (no request is sent) or a 404
   `NOT_FOUND`, even on a background refetch, shows a "Book not found" `Empty` with "Back to
-  catalogue"; other first-load errors show `ErrorState`.
+  catalogue"; other first-load errors show `ErrorState`. Admins also get an outline "Edit" button
+  right of the breadcrumb (once the book is shown) opening `EditBookDialog`.
 - **Add book**: `CreateBookDialog` (`src/components/CreateBookDialog.jsx`), as in the prototype:
   an "Add book" button opening a shadcn `Dialog` (scrolls inside when taller than the screen) with
   title and author (full width, marked `*`), ISBN and published year, publisher and genre (two
-  columns from `sm`) and a description `Textarea`. It sends `POST /books` through
+  columns from `sm`) and a description `Textarea`; the inputs are `BookFormFields`
+  (`src/components/BookFormFields.jsx`, props `control`, `idPrefix`, `disabled`), shared with
+  the edit form, and the empty values `EMPTY_BOOK_VALUES` (`src/utils/book.js`). It sends `POST /books` through
   `useCreateBook`, which invalidates `QUERY_KEYS.books.lists()`. On success the dialog closes and
   resets and toasts "“<title>” added". A 409 `CONFLICT` (ISBN taken) goes on the ISBN field;
   other errors go through `applyServerErrors`. Closing throws the input away; it can't be closed
   while sending.
+- **Edit book**: `EditBookDialog` (`src/components/EditBookDialog.jsx`, props `book` and
+  `children`, the trigger button), used by the `AdminBooksTable` row and the book page. The
+  "Edit book" `Dialog` holds `BookFormFields` (ids `edit-book-*`) filled by `toBookFormValues(book)`
+  (`src/utils/book.js`); availability isn't editable. The form is an inner component mounted only
+  while the dialog is open, so it starts from the book as shown and a table keeps no idle forms.
+  Save stays disabled until something changed and sends only the changed fields as
+  `PATCH /books/:id` through `useUpdateBook` (`mutate({ bookId, body })`), which puts the
+  returned book in `QUERY_KEYS.books.detail(id)` and invalidates the lists. On success the dialog
+  closes and toasts "“<title>” updated". A 409 `CONFLICT` (ISBN another book has) goes on the
+  ISBN field; other errors (a 404 for a book deleted meanwhile included) go through
+  `applyServerErrors`. It can't be closed while sending.
 - **Change password**: `ChangePasswordForm` (`src/components/ChangePasswordForm.jsx`), a card on
   `/profile` (`ProfilePage`, under the details card):
   current, new and confirm new password side by side (stacked below `md`), the password rules as

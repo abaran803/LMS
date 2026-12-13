@@ -24,5 +24,6 @@ export const API_PATHS = Object.freeze({
     LIST: '/books',
     CREATE: '/books',
     BY_ID: '/books/:bookId',
+    UPDATE: '/books/:bookId',
   }),
 });

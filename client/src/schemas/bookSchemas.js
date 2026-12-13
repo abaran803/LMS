@@ -72,6 +72,12 @@ export const bookFields = {
  */
 export const createBookSchema = z.object(bookFields);
 
+/**
+ * The admin "Edit book" form (`PATCH /books/:id`). The same fields as adding one; the form sends
+ * only the ones that changed. Availability isn't set here either.
+ */
+export const updateBookSchema = z.object(bookFields);
+
 /** A book id in a URL (`/books/:bookId`): the server's ids are UUIDs. */
 export const bookIdSchema = z.uuid();
 

@@ -40,3 +40,17 @@ export const createBook = async (body) => {
   const { data } = await httpClient.post(API_PATHS.BOOKS.CREATE, body);
   return data;
 };
+
+/**
+ * `PATCH /books/:id` (admin). Changes the fields sent (at least one); an optional field sent as
+ * `null` is cleared. Availability can't be set: only borrowing and reservations change it.
+ * @param {string} bookId
+ * @param {{ title?: string, author?: string, isbn?: string | null, publisher?: string | null,
+ *   publishedYear?: number | null, genre?: string | null, description?: string | null }} body
+ *   A deleted or unknown id is a 404 `NOT_FOUND`; an ISBN another book has is a 409 `CONFLICT`.
+ * @returns {Promise<object>} The updated book.
+ */
+export const updateBook = async (bookId, body) => {
+  const { data } = await httpClient.patch(generatePath(API_PATHS.BOOKS.UPDATE, { bookId }), body);
+  return data;
+};
