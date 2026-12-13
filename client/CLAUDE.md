@@ -100,7 +100,7 @@ the standard and say so in the reply.
   `client/@hooks/` folder into `src/hooks/`. In use:
   `alert-dialog`, `badge`, `button`, `dialog`, `dropdown-menu`, `empty`, `field`, `input`, `label`,
   `select`, `separator`, `sheet`, `sidebar`, `skeleton`, `sonner`, `spinner`, `switch`, `table`,
-  `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
+  `textarea`, `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
   `field` replaces it.)
   `src/hooks/use-mobile.js` (the sidebar's) was rewritten with `useSyncExternalStore`, so
   re-adding it overwrites that. Tooltips need the `TooltipProvider` mounted in `App.jsx`.
@@ -155,7 +155,8 @@ the standard and say so in the reply.
   to `/books`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, and `RequireAdmin`
   around `/admin/books`, `/admin/users`, `/admin/users/:userId`; `*` is the 404 page. Every page
   but the 404, the auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`,
-  `/reset-password`), `/profile`, `/admin/users` and `/admin/users/:userId` is a placeholder for its feature module.
+  `/reset-password`), `/profile`, `/admin/books`, `/admin/users` and `/admin/users/:userId` is a
+  placeholder for its feature module.
 - **Route errors**: React Router's `errorElement`, rendering `RouteError`
   (`src/core/RouteError.jsx`), at two levels: a pathless route just inside `AuthLayout` and
   just inside `AppLayout` wraps every page, so a page that throws while rendering, or whose lazy
@@ -229,7 +230,7 @@ the standard and say so in the reply.
   never written by hand. One factory per resource, with only the keys a screen uses:
   `all` (`['<resource>']`), `lists()`, `list(params)`, `details()`, `detail(id)`, plus extras
   such as `users.me()`. Invalidate a parent key to refetch everything under it
-  (`QUERY_KEYS.users.all`). Defined so far: `users`.
+  (`QUERY_KEYS.users.all`). Defined so far: `users`, `books` (`all`, `lists()`).
 - **React Query Devtools**: `@tanstack/react-query-devtools` (dev dependency), rendered in
   `App.jsx`; it renders nothing in a production build. Its button sits bottom-right.
 - **Forms**: React Hook Form with zod through `zodResolver` (`@hookform/resolvers/zod`). Every
@@ -260,7 +261,12 @@ the standard and say so in the reply.
   `profileFields`) is the profile form. `createUserSchema` (name, email, password,
   `accountType`, `isActive`) is the admin "Add user" form. `updateUserSchema` (`withPhonePair`
   over name, email, `accountType`, `isActive` and `profileFields`) is the admin "Edit user"
-  form. `userIdSchema` (a UUID) checks a
+  form. `bookSchemas.js` (limits and ISBN patterns in `src/constants/book.js`, mirroring the
+  server's `book.constants.js`: change both together) has `bookFields`: `title` and `author`
+  (required), `isbn` (hyphens and spaces stripped, uppercased, 10 or 13 digits, an ISBN-10 may end
+  in `X`), `publishedYear` (typed as text, sent as a number, from 1000 to the current year),
+  `publisher`, `genre`, `description` (optional; an empty input becomes `null`), and
+  `createBookSchema` built from them for the admin "Add a book" form. `userIdSchema` (a UUID) checks a
   `:userId` URL param before it is sent. `userListParamsSchema` parses the admin user list's URL
   query (see Lists): every field has a `.catch` default, so a bad value in the address bar falls
   back instead of failing.
@@ -281,13 +287,15 @@ the standard and say so in the reply.
   reaches it through one hook per action in `src/hooks/` (`useRegister.js`, `useLogin.js`, `useLogout.js`,
   `useChangePassword.js`, `useVerifyEmail.js`, `useResendVerification.js`,
   `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`, `useUpdateProfile.js`,
-  `useUsers.js`, `useUser.js`, `useCreateUser.js`, `useUpdateUser.js`, `useDeleteUser.js`): a `useMutation` (or
+  `useUsers.js`, `useUser.js`, `useCreateUser.js`, `useUpdateUser.js`, `useDeleteUser.js`,
+  `useCreateBook.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
   endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
   `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`, `forgotPassword`,
-  `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `getUser`, `createUser`, `updateUser`, `deleteUser`). A list endpoint's
+  `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `getUser`, `createUser`,
+  `updateUser`, `deleteUser`), `bookService.js` (`createBook`). A list endpoint's
   function resolves with `{ <items>, meta }` (e.g. `{ users, meta }`), keeping the pagination
   `meta` (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
@@ -433,6 +441,16 @@ the standard and say so in the reply.
   the email field; other errors go through `applyServerErrors`. Closing the dialog throws the
   input away; it can't be closed while sending. A dialog form gives its inputs prefixed ids
   (`create-user-name`) so they can't clash with the page's.
+- **Admin books page**: `/admin/books` (`AdminBooksPage`), as in the prototype: "Manage books"
+  and its subtitle, with `CreateBookDialog` on the right. The book list comes in module C part 2.
+- **Add book**: `CreateBookDialog` (`src/components/CreateBookDialog.jsx`), as in the prototype:
+  an "Add book" button opening a shadcn `Dialog` (scrolls inside when taller than the screen) with
+  title and author (full width, marked `*`), ISBN and published year, publisher and genre (two
+  columns from `sm`) and a description `Textarea`. It sends `POST /books` through
+  `useCreateBook`, which invalidates `QUERY_KEYS.books.lists()`. On success the dialog closes and
+  resets and toasts "“<title>” added". A 409 `CONFLICT` (ISBN taken) goes on the ISBN field;
+  other errors go through `applyServerErrors`. Closing throws the input away; it can't be closed
+  while sending.
 - **Change password**: `ChangePasswordForm` (`src/components/ChangePasswordForm.jsx`), a card on
   `/profile` (`ProfilePage`, under the details card):
   current, new and confirm new password side by side (stacked below `md`), the password rules as
