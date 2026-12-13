@@ -54,3 +54,14 @@ export const updateBook = async (bookId, body) => {
   const { data } = await httpClient.patch(generatePath(API_PATHS.BOOKS.UPDATE, { bookId }), body);
   return data;
 };
+
+/**
+ * `DELETE /books/:id` (admin). Soft-deletes a book: it disappears from every read and its ISBN
+ * can be used again. A book that is lent out or reserved is a 409 `CONFLICT`; a missing or
+ * already deleted book is a 404 `NOT_FOUND`.
+ * @param {string} bookId
+ * @returns {Promise<void>} No body (204).
+ */
+export const deleteBook = async (bookId) => {
+  await httpClient.delete(generatePath(API_PATHS.BOOKS.DELETE, { bookId }));
+};

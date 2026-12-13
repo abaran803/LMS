@@ -293,7 +293,7 @@ the standard and say so in the reply.
   `useChangePassword.js`, `useVerifyEmail.js`, `useResendVerification.js`,
   `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`, `useUpdateProfile.js`,
   `useUsers.js`, `useUser.js`, `useCreateUser.js`, `useUpdateUser.js`, `useDeleteUser.js`,
-  `useBooks.js`, `useBook.js`, `useCreateBook.js`, `useUpdateBook.js`): a `useMutation` (or
+  `useBooks.js`, `useBook.js`, `useCreateBook.js`, `useUpdateBook.js`, `useDeleteBook.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
@@ -301,7 +301,7 @@ the standard and say so in the reply.
   `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`, `forgotPassword`,
   `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `getUser`, `createUser`,
   `updateUser`, `deleteUser`), `bookService.js` (`listBooks`, `getBook`, `createBook`,
-  `updateBook`). A list endpoint's
+  `updateBook`, `deleteBook`). A list endpoint's
   function resolves with `{ <items>, meta }` (e.g. `{ users, meta }`), keeping the pagination
   `meta` (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
@@ -471,7 +471,8 @@ the standard and say so in the reply.
   (search and a Sort `Select` that adds Recently updated, Recently added being the default),
   `AdminBooksTable` (`src/components/AdminBooksTable.jsx`: title linking to `/books/:bookId` and
   author, ISBN, genre, year, `AvailabilityBadge`, and an Actions column with an outline pencil
-  icon button (`aria-label` "Edit <title>") opening `EditBookDialog`; no delete yet) and
+  icon button (`aria-label` "Edit <title>") opening `EditBookDialog` and a destructive-tinted
+  outline trash icon button (`aria-label` "Delete <title>") opening `DeleteBookDialog`) and
   `TablePagination`. Its URL query is parsed by `adminBookListParamsSchema`. Both book tables use
   `table-fixed`: the narrow columns have set widths (`w-20`…`w-44`), the book/title column takes
   the rest, and long titles, authors and genres are cut with `truncate` (full text in `title`). No results: "No books
@@ -490,7 +491,9 @@ the standard and say so in the reply.
   one, `BookDetailsSkeleton`. An id that fails `bookIdSchema` (no request is sent) or a 404
   `NOT_FOUND`, even on a background refetch, shows a "Book not found" `Empty` with "Back to
   catalogue"; other first-load errors show `ErrorState`. Admins also get an outline "Edit" button
-  right of the breadcrumb (once the book is shown) opening `EditBookDialog`.
+  and a destructive "Delete" button right of the breadcrumb (once the book is shown) opening
+  `EditBookDialog` and `DeleteBookDialog`; deleting there replaces the route with
+  `/admin/books`.
 - **Add book**: `CreateBookDialog` (`src/components/CreateBookDialog.jsx`), as in the prototype:
   an "Add book" button opening a shadcn `Dialog` (scrolls inside when taller than the screen) with
   title and author (full width, marked `*`), ISBN and published year, publisher and genre (two
@@ -512,6 +515,17 @@ the standard and say so in the reply.
   closes and toasts "“<title>” updated". A 409 `CONFLICT` (ISBN another book has) goes on the
   ISBN field; other errors (a 404 for a book deleted meanwhile included) go through
   `applyServerErrors`. It can't be closed while sending.
+- **Delete book**: `DeleteBookDialog` (`src/components/DeleteBookDialog.jsx`, props `book`,
+  `children` (the trigger button) and `onDeleted`), used by the `AdminBooksTable` row and the
+  book page (not in the prototype). A shadcn `AlertDialog` ("Delete “<title>”?", Cancel and a
+  destructive Delete with a spinner; it stays open and can't be closed until the request
+  settles) sends `DELETE /books/:id` through `useDeleteBook` (`mutate(bookId)`), which drops the
+  book from every cached list page, invalidates the lists and removes
+  `QUERY_KEYS.books.detail(id)`; on a 404 or 409 it invalidates that detail and the lists
+  instead, so the page shows "Book not found" or the book as unavailable. On success it closes,
+  toasts "“<title>” deleted" and calls `onDeleted`; an error closes it and toasts the message. An
+  unavailable book (lent out or reserved, which the server refuses with a 409) gets the trigger
+  disabled (`cloneElement`), with the reason in a tooltip.
 - **Change password**: `ChangePasswordForm` (`src/components/ChangePasswordForm.jsx`), a card on
   `/profile` (`ProfilePage`, under the details card):
   current, new and confirm new password side by side (stacked below `md`), the password rules as

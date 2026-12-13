@@ -1,7 +1,8 @@
-import { BookXIcon, PencilIcon } from 'lucide-react';
-import { Link, useParams } from 'react-router';
+import { BookXIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router';
 
 import BookDetails, { BookDetailsSkeleton } from '@components/BookDetails.jsx';
+import DeleteBookDialog from '@components/DeleteBookDialog.jsx';
 import EditBookDialog from '@components/EditBookDialog.jsx';
 import { ACCOUNT_TYPES } from '@constants/accountType.js';
 import { ERROR_CODES } from '@constants/errorCodes.js';
@@ -48,10 +49,12 @@ const BookNotFound = () => (
 );
 
 // `/books/:bookId`: one book. An id that isn't a UUID is "not found" without a request; so is a
-// 404, even on a background refetch (the book was deleted meanwhile). Admins get an "Edit"
-// button right of the breadcrumb once the book is shown.
+// 404, even on a background refetch (the book was deleted meanwhile). Admins get "Edit" and
+// "Delete" buttons right of the breadcrumb once the book is shown; deleting goes to the admin
+// book list.
 const BookDetailPage = () => {
   const { bookId } = useParams();
+  const navigate = useNavigate();
   const isValidId = bookIdSchema.safeParse(bookId).success;
   const { data: book, error, isError, refetch } = useBook(bookId, { enabled: isValidId });
   const isNotFound = !isValidId || error?.code === ERROR_CODES.NOT_FOUND;
@@ -87,12 +90,23 @@ const BookDetailPage = () => {
         </Breadcrumb>
 
         {isAdmin && isShown && (
-          <EditBookDialog book={book}>
-            <Button variant="outline">
-              <PencilIcon />
-              Edit
-            </Button>
-          </EditBookDialog>
+          <div className="flex gap-2">
+            <EditBookDialog book={book}>
+              <Button variant="outline">
+                <PencilIcon />
+                Edit
+              </Button>
+            </EditBookDialog>
+            <DeleteBookDialog
+              book={book}
+              onDeleted={() => navigate(ROUTES.ADMIN_BOOKS, { replace: true })}
+            >
+              <Button variant="destructive">
+                <Trash2Icon />
+                Delete
+              </Button>
+            </DeleteBookDialog>
+          </div>
         )}
       </div>
 

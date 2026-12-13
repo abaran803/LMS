@@ -1,7 +1,8 @@
-import { PencilIcon } from 'lucide-react';
+import { PencilIcon, Trash2Icon } from 'lucide-react';
 import { generatePath, Link } from 'react-router';
 
 import { AvailabilityBadge } from '@components/BookStatus.jsx';
+import DeleteBookDialog from '@components/DeleteBookDialog.jsx';
 import EditBookDialog from '@components/EditBookDialog.jsx';
 import { ROUTES } from '@constants/routes.js';
 import { Button } from '@core/ui/button.jsx';
@@ -42,12 +43,24 @@ const BookRow = ({ book }) => (
     <TableCell className={CELL_CLASS}>
       <AvailabilityBadge isAvailable={book.isAvailable} />
     </TableCell>
-    <TableCell className={cn(CELL_CLASS, 'text-right')}>
-      <EditBookDialog book={book}>
-        <Button variant="outline" size="icon-sm" aria-label={`Edit ${book.title}`}>
-          <PencilIcon />
-        </Button>
-      </EditBookDialog>
+    <TableCell className={CELL_CLASS}>
+      <div className="flex justify-end gap-2">
+        <EditBookDialog book={book}>
+          <Button variant="outline" size="icon-sm" aria-label={`Edit ${book.title}`}>
+            <PencilIcon />
+          </Button>
+        </EditBookDialog>
+        <DeleteBookDialog book={book}>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label={`Delete ${book.title}`}
+            className="text-destructive hover:text-destructive"
+          >
+            <Trash2Icon />
+          </Button>
+        </DeleteBookDialog>
+      </div>
     </TableCell>
   </TableRow>
 );
@@ -66,16 +79,20 @@ const SkeletonRow = () => (
       </TableCell>
     ))}
     <TableCell className={CELL_CLASS}>
-      <Skeleton className="ml-auto size-8 rounded-md" />
+      <div className="flex justify-end gap-2">
+        <Skeleton className="size-8 rounded-md" />
+        <Skeleton className="size-8 rounded-md" />
+      </div>
     </TableCell>
   </TableRow>
 );
 
 /**
  * The admin book list's table: title (linking to the book's page) and author, ISBN, genre,
- * published year, availability and actions (an edit button opening `EditBookDialog`). Fixed layout: the title column takes the width the others
- * leave, and long text ends in an ellipsis (the full text on hover). `books` undefined shows `skeletonRows` skeleton rows;
- * `isStale` dims the rows while the next page loads.
+ * published year, availability and actions (edit and delete icon buttons opening
+ * `EditBookDialog` and `DeleteBookDialog`). Fixed layout: the title column takes the width the
+ * others leave, and long text ends in an ellipsis (the full text on hover). `books` undefined
+ * shows `skeletonRows` skeleton rows; `isStale` dims the rows while the next page loads.
  */
 const AdminBooksTable = ({ books, isStale = false, skeletonRows = 10 }) => (
   <div
@@ -93,7 +110,7 @@ const AdminBooksTable = ({ books, isStale = false, skeletonRows = 10 }) => (
           <TableHead className={cn(HEAD_CLASS, 'w-44')}>Genre</TableHead>
           <TableHead className={cn(HEAD_CLASS, 'w-20')}>Year</TableHead>
           <TableHead className={cn(HEAD_CLASS, 'w-36')}>Status</TableHead>
-          <TableHead className={cn(HEAD_CLASS, 'w-24 text-right')}>Actions</TableHead>
+          <TableHead className={cn(HEAD_CLASS, 'w-28 text-right')}>Actions</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
