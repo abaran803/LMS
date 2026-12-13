@@ -15,9 +15,8 @@ their own numbers (a new one gets 24, 25, …).
 Setup (CLAUDE.md §13) is complete. The `user` module and the `auth` module (register, login,
 refresh with rotation, logout, change password, email verification with a 3-day grace period,
 password reset) are done, together with the email service (`MailService`, Resend or log).
-Module A (`book`: add, list, get, update and delete books) is done. Module B part 1 (borrow a
-book, `POST /loans`) is done, with the `loans` and `fines` tables, and part 2 (return a book,
-`POST /loans/:id/return`, charging late fines) too.
+Module A (`book`: add, list, get, update and delete books) is done. Module B (`borrow`: borrow
+a book, return it with late fines and renew it, with the `loans` and `fines` tables) is done.
 
 ## Domain modules (CLAUDE.md §14)
 
@@ -37,10 +36,6 @@ already done in the `user` module (`GET /users`, `PATCH /users/:id`, `DELETE /us
 - A borrowed book (renewed or not) can't be borrowed by anyone else until it's returned.
 - Reserving a book sets it aside for that user only, so nobody else can borrow it. A reservation
   expires if the user doesn't collect the book within **30 days**.
-
-### B. `borrow`: borrowing and returning
-
-3. Renew a borrowed book.
 
 ### C. `reservation`: reservation management
 

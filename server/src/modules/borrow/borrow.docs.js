@@ -59,12 +59,13 @@ const BORROW_DOC_SCHEMAS = Object.freeze({
       borrowedAt: dateTime('2026-12-13T10:00:00.000Z'),
       dueAt: {
         ...dateTime('2026-12-28T10:00:00.000Z'),
-        description: `${LOAN_RULES.LOAN_PERIOD_DAYS} days after \`borrowedAt\`; moved forward by each renewal.`,
+        description: `${LOAN_RULES.LOAN_PERIOD_DAYS} days after \`borrowedAt\`; each renewal moves it ${LOAN_RULES.LOAN_PERIOD_DAYS} days forward.`,
       },
       renewalCount: {
         type: 'integer',
         minimum: 0,
         maximum: LOAN_RULES.MAX_RENEWALS,
+        description: 'How many times the loan was renewed.',
         example: 0,
       },
       returnedAt: { ...dateTime(null), nullable: true },
@@ -133,6 +134,13 @@ const RETURNED_LOAN_EXAMPLE = Object.freeze({
   ...LOAN_EXAMPLE,
   returnedAt: '2026-12-30T09:00:00.000Z',
   updatedAt: '2026-12-30T09:00:00.000Z',
+});
+
+const RENEWED_LOAN_EXAMPLE = Object.freeze({
+  ...LOAN_EXAMPLE,
+  dueAt: '2027-01-12T10:00:00.000Z',
+  renewalCount: 1,
+  updatedAt: '2026-12-20T09:00:00.000Z',
 });
 
 const LATE_FINE_EXAMPLE = Object.freeze({
@@ -266,6 +274,59 @@ export default Object.freeze({
             'No such loan, or (for a non-admin) it belongs to someone else',
           ),
           conflict(BORROW_MESSAGES.ALREADY_RETURNED, 'The loan was already closed'),
+          validationCase('Invalid loan id', [
+            { location: 'params', field: 'id', message: 'id must be a valid GUID' },
+          ]),
+          ...API_ERRORS,
+        ],
+      }),
+    },
+    '/{id}/renew': {
+      post: operation({
+        summary: 'Renew a loan',
+        description:
+          "The borrower renews their own loan; an admin may renew anyone's. Moves `dueAt` " +
+          `${LOAN_RULES.LOAN_PERIOD_DAYS} days forward (from the current due date, not from now) ` +
+          `and adds one to \`renewalCount\`. At most ${LOAN_RULES.MAX_RENEWALS} renewals per ` +
+          'loan, and only before the due date: an overdue book must be returned (and fined). ' +
+          "Refused when the borrower's account is deactivated. Unpaid fines don't block a " +
+          'renewal.',
+        auth: DOCS_AUTH.BEARER,
+        parameters: [LOAN_ID_PARAM],
+        responses: {
+          [HTTP_STATUS.OK]: successResponse({
+            description: 'The renewed loan, with its book (here renewed once).',
+            message: BORROW_MESSAGES.RENEWED,
+            dataSchema: schemaRef('Loan'),
+            data: RENEWED_LOAN_EXAMPLE,
+          }),
+        },
+        errors: [
+          ...VERIFIED_TOKEN_ERRORS,
+          errorCase(
+            HTTP_STATUS.UNAUTHORIZED,
+            ERROR_CODES.TOKEN_INVALID,
+            AUTH_MESSAGES.TOKEN_INVALID,
+            "The borrower's own account was deleted after the access token was issued",
+          ),
+          errorCase(
+            HTTP_STATUS.FORBIDDEN,
+            ERROR_CODES.FORBIDDEN,
+            BORROW_MESSAGES.ACCOUNT_INACTIVE,
+            "The borrower's account is deactivated (or, for an admin, deleted)",
+          ),
+          errorCase(
+            HTTP_STATUS.NOT_FOUND,
+            ERROR_CODES.NOT_FOUND,
+            BORROW_MESSAGES.LOAN_NOT_FOUND,
+            'No such loan, or (for a non-admin) it belongs to someone else',
+          ),
+          conflict(BORROW_MESSAGES.ALREADY_RETURNED, 'The loan was already closed'),
+          conflict(BORROW_MESSAGES.LOAN_OVERDUE, 'The loan is past its due date'),
+          conflict(
+            BORROW_MESSAGES.RENEWAL_LIMIT_REACHED,
+            `The loan was already renewed ${LOAN_RULES.MAX_RENEWALS} times`,
+          ),
           validationCase('Invalid loan id', [
             { location: 'params', field: 'id', message: 'id must be a valid GUID' },
           ]),

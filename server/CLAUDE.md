@@ -107,7 +107,7 @@ module done (register/login/refresh/logout/change password, stored refresh token
 and reuse detection, email verification with a 3-day sign-in grace period, password reset), with
 the email service (`MailService`, optional infra "email service") it needs. `book` module
 (SETUP_REMAINING module A) done: add, list, get, update and delete books. `borrow` module
-(SETUP_REMAINING module B) in progress: parts 1 (borrow a book) and 2 (return a book) done. Optional infra
+(SETUP_REMAINING module B) done: borrow, return and renew a book. Optional infra
 "OpenAPI / Swagger docs" done: Swagger UI at `/docs`, the OpenAPI 3.0 document at
 `/docs/openapi.json`, built from a `<module>.docs.js` per module (see **API docs** below and
 §8.7). A **Bruno collection** (`bruno/`, committed) is generated from that same OpenAPI document
@@ -530,11 +530,23 @@ database?, clientUrl? })`. `AuthService` uses `userModule.service` (to create ac
     (`fine` `null` when on time; `amount` is a Prisma `Decimal`, serialized as a string such as
     `"60"`). No reservation hand-over yet: module C must change this to keep the book set aside
     for the next reservation instead of making it available.
+  - `POST /loans/:id/renew` (200): `id` a UUID (422 otherwise). Same ownership rule as return
+    (borrower or admin; someone else's loan → 404 `LOAN_NOT_FOUND` for a non-admin). In one
+    transaction: locks the borrower's `users` row (lock order as above). Borrower deleted → 401
+    `TOKEN_INVALID` when renewing their own loan, else 403 (`ACCOUNT_INACTIVE`); deactivated →
+    403 (`ACCOUNT_INACTIVE`). Re-reads the loan after the lock, then refuses with 409 `CONFLICT`
+    when it was returned (`ALREADY_RETURNED`), is past `dueAt` (`LOAN_OVERDUE`: return it and
+    pay the fine instead, so a renewal can't wipe out a fine) or was renewed `MAX_RENEWALS` (3)
+    times (`RENEWAL_LIMIT_REACHED`; the DB CHECK backs it up), in that order. Then sets
+    `dueAt = dueAt + LOAN_PERIOD_DAYS` (from the current due date, not from now) and increments
+    `renewalCount` (`BaseRepository#updateById`). Unpaid fines don't block a renewal. Returns
+    the `Loan`. No reservation check yet: module C must refuse a renewal when someone else has
+    reserved the book.
   - `LoanRepository`: `findOpenByUser(userId)` → `[{ bookId, dueAt }]`,
     `markReturnedIfOpen(id, returnedAt)` → boolean (conditional `updateMany`). `FineRepository`:
     `hasUnpaid(userId)` (fines are created with `BaseRepository#create`).
   - Constants in `borrow.constants.js`: `LOAN_MODEL`, `FINE_MODEL`, `BORROW_PATH`,
-    `BORROW_RETURN_PATH`, `DAY_MS`, `LOAN_RULES` (`MAX_OPEN_LOANS`, `LOAN_PERIOD_DAYS`,
+    `BORROW_RETURN_PATH`, `BORROW_RENEW_PATH`, `DAY_MS`, `LOAN_RULES` (`MAX_OPEN_LOANS`, `LOAN_PERIOD_DAYS`,
     `LOAN_PERIOD_MS`, `MAX_RENEWALS` (mirrors the DB CHECK), `FINE_PER_DAY`),
     `LOAN_PUBLIC_SELECT`, `FINE_PUBLIC_SELECT`, `BORROW_MESSAGES`.
   - Docs in `borrow.docs.js` (tag `Loans`, schemas `Loan`, `LoanBook`, `Fine`, `LoanReturn`).

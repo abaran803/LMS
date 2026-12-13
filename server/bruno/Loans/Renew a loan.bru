@@ -1,0 +1,54 @@
+meta {
+  name: Renew a loan
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/loans/:id/renew
+  body: none
+  auth: inherit
+}
+
+params:path {
+  id: 8b1e4f2a-3c5d-4e6f-9a7b-1c2d3e4f5a6b
+}
+
+docs {
+  # Renew a loan
+
+  `POST /api/v1/loans/{id}/renew`. Auth: Bearer access token (collection auth).
+
+  The borrower renews their own loan; an admin may renew anyone's. Moves `dueAt` 15 days forward (from the current due date, not from now) and adds one to `renewalCount`. At most 3 renewals per loan, and only before the due date: an overdue book must be returned (and fined). Refused when the borrower's account is deactivated. Unpaid fines don't block a renewal.
+
+  ### Path params
+
+  | Name | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | id | string | yes | format uuid | Loan id. |
+
+  ### Responses
+
+  - **200**: The renewed loan, with its book (here renewed once).
+    - message: `Loan renewed successfully`
+  - **401**: Unauthenticated: No `Authorization` header; Malformed header, bad signature or not an access token; Access token expired: call `/auth/refresh`; The borrower's own account was deleted after the access token was issued
+    - `UNAUTHORIZED` `Authentication required`: No `Authorization` header
+    - `TOKEN_INVALID` `Token is invalid`: Malformed header, bad signature or not an access token
+    - `TOKEN_EXPIRED` `Token has expired`: Access token expired: call `/auth/refresh`
+    - `TOKEN_INVALID` `Token is invalid`: The borrower's own account was deleted after the access token was issued
+  - **403**: Forbidden: Access token of an unverified account; The borrower's account is deactivated (or, for an admin, deleted)
+    - `EMAIL_NOT_VERIFIED` `Verify your email address to continue`: Access token of an unverified account
+    - `FORBIDDEN` `This account is deactivated`: The borrower's account is deactivated (or, for an admin, deleted)
+  - **404**: Not found: No such loan, or (for a non-admin) it belongs to someone else
+    - `NOT_FOUND` `Loan not found`: No such loan, or (for a non-admin) it belongs to someone else
+  - **409**: Conflict: The loan was already closed; The loan is past its due date; The loan was already renewed 3 times
+    - `CONFLICT` `This book has already been returned`: The loan was already closed
+    - `CONFLICT` `This book is overdue: return it instead of renewing`: The loan is past its due date
+    - `CONFLICT` `A loan can be renewed at most 3 times`: The loan was already renewed 3 times
+  - **422**: Validation failed: Invalid loan id
+    - `VALIDATION_ERROR` `Validation failed`: Invalid loan id
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

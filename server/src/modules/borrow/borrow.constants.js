@@ -7,6 +7,8 @@ export const BORROW_PATH = '/loans';
 
 export const BORROW_RETURN_PATH = '/:id/return';
 
+export const BORROW_RENEW_PATH = '/:id/renew';
+
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Library rules (SETUP_REMAINING.md → Library rules). */
@@ -56,8 +58,11 @@ export const FINE_PUBLIC_SELECT = Object.freeze({
 export const BORROW_MESSAGES = Object.freeze({
   BORROWED: 'Book borrowed successfully',
   RETURNED: 'Book returned successfully',
+  RENEWED: 'Loan renewed successfully',
   LOAN_NOT_FOUND: 'Loan not found',
   ALREADY_RETURNED: 'This book has already been returned',
+  LOAN_OVERDUE: 'This book is overdue: return it instead of renewing',
+  RENEWAL_LIMIT_REACHED: `A loan can be renewed at most ${LOAN_RULES.MAX_RENEWALS} times`,
   BOOK_NOT_FOUND: 'Book not found',
   BOOK_UNAVAILABLE: 'This book is lent out or reserved',
   ALREADY_BORROWED: 'You already have this book',

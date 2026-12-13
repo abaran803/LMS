@@ -5,7 +5,7 @@ export const borrowBookBody = Joi.object({
   bookId: Joi.string().uuid().required(),
 });
 
-/** `POST /loans/:id/return`. */
+/** `POST /loans/:id/return` and `POST /loans/:id/renew`. */
 export const loanIdParams = Joi.object({
   id: Joi.string().uuid().required(),
 });
