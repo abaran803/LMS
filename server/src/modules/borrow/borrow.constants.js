@@ -5,7 +5,9 @@ export const FINE_MODEL = 'fine';
 
 export const BORROW_PATH = '/loans';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const BORROW_RETURN_PATH = '/:id/return';
+
+export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Library rules (SETUP_REMAINING.md → Library rules). */
 export const LOAN_RULES = Object.freeze({
@@ -15,6 +17,8 @@ export const LOAN_RULES = Object.freeze({
   LOAN_PERIOD_MS: 15 * DAY_MS,
   /** Also the DB CHECK `loans_renewal_count_check`: change both together. */
   MAX_RENEWALS: 3,
+  /** Rupees per day (or part of a day) a book is kept past its due date. */
+  FINE_PER_DAY: 20,
 });
 
 /** The book fields embedded in a loan, so a client can show it without a second request. */
@@ -51,6 +55,9 @@ export const FINE_PUBLIC_SELECT = Object.freeze({
 
 export const BORROW_MESSAGES = Object.freeze({
   BORROWED: 'Book borrowed successfully',
+  RETURNED: 'Book returned successfully',
+  LOAN_NOT_FOUND: 'Loan not found',
+  ALREADY_RETURNED: 'This book has already been returned',
   BOOK_NOT_FOUND: 'Book not found',
   BOOK_UNAVAILABLE: 'This book is lent out or reserved',
   ALREADY_BORROWED: 'You already have this book',

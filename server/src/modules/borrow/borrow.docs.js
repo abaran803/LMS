@@ -8,6 +8,7 @@ import {
   DOCS_AUTH,
   errorCase,
   operation,
+  pathParam,
   requestBody,
   schemaRef,
   successResponse,
@@ -72,6 +73,38 @@ const BORROW_DOC_SCHEMAS = Object.freeze({
       book: schemaRef('LoanBook'),
     },
   },
+  Fine: {
+    type: 'object',
+    description:
+      `Charged when a book is returned late: Rs ${LOAN_RULES.FINE_PER_DAY} for every day, or ` +
+      'part of a day, past `dueAt`. Unpaid while `paidAt` is `null`.',
+    required: ['id', 'userId', 'loanId', 'amount', 'paidAt', 'createdAt', 'updatedAt'],
+    properties: {
+      id: uuid('c4d5e6f7-8a9b-4c0d-9e1f-2a3b4c5d6e7f'),
+      userId: uuid('5d2c8e41-9f3a-4b7c-8e1d-6a4b2c9f0e37'),
+      loanId: uuid('8b1e4f2a-3c5d-4e6f-9a7b-1c2d3e4f5a6b'),
+      amount: {
+        type: 'string',
+        description: 'Rupees, as a decimal string (exact, never a float).',
+        example: '40',
+      },
+      paidAt: { ...dateTime(null), nullable: true },
+      createdAt: dateTime('2026-12-30T09:00:00.000Z'),
+      updatedAt: dateTime('2026-12-30T09:00:00.000Z'),
+    },
+  },
+  LoanReturn: {
+    type: 'object',
+    required: ['loan', 'fine'],
+    properties: {
+      loan: schemaRef('Loan'),
+      fine: {
+        allOf: [schemaRef('Fine')],
+        nullable: true,
+        description: '`null` when the book came back on time.',
+      },
+    },
+  },
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -95,6 +128,28 @@ const LOAN_EXAMPLE = Object.freeze({
     isbn: '9780135957059',
   },
 });
+
+const RETURNED_LOAN_EXAMPLE = Object.freeze({
+  ...LOAN_EXAMPLE,
+  returnedAt: '2026-12-30T09:00:00.000Z',
+  updatedAt: '2026-12-30T09:00:00.000Z',
+});
+
+const LATE_FINE_EXAMPLE = Object.freeze({
+  id: 'c4d5e6f7-8a9b-4c0d-9e1f-2a3b4c5d6e7f',
+  userId: LOAN_EXAMPLE.userId,
+  loanId: LOAN_EXAMPLE.id,
+  amount: String(2 * LOAN_RULES.FINE_PER_DAY),
+  paidAt: null,
+  createdAt: RETURNED_LOAN_EXAMPLE.returnedAt,
+  updatedAt: RETURNED_LOAN_EXAMPLE.returnedAt,
+});
+
+const LOAN_ID_PARAM = pathParam(
+  'id',
+  { type: 'string', format: 'uuid', example: LOAN_EXAMPLE.id },
+  'Loan id.',
+);
 
 const conflict = (message, summary) =>
   errorCase(HTTP_STATUS.CONFLICT, ERROR_CODES.CONFLICT, message, summary);
@@ -178,6 +233,41 @@ export default Object.freeze({
           ),
           validationCase('Missing or invalid `bookId`', [
             { location: 'body', field: 'bookId', message: 'bookId must be a valid GUID' },
+          ]),
+          ...API_ERRORS,
+        ],
+      }),
+    },
+    '/{id}/return': {
+      post: operation({
+        summary: 'Return a book',
+        description:
+          "The borrower returns their own loan; an admin may return anyone's. Closes the loan " +
+          '(`returnedAt`) and makes the book available again. A book returned after `dueAt` ' +
+          `costs Rs ${LOAN_RULES.FINE_PER_DAY} for every day, or part of a day, it is late; the ` +
+          'fine is created unpaid and returned as `fine` (`null` when on time). Unpaid fines ' +
+          "block borrowing. A deactivated or deleted borrower's book can still be returned.",
+        auth: DOCS_AUTH.BEARER,
+        parameters: [LOAN_ID_PARAM],
+        responses: {
+          [HTTP_STATUS.OK]: successResponse({
+            description: 'The closed loan and the fine it cost (here returned 2 days late).',
+            message: BORROW_MESSAGES.RETURNED,
+            dataSchema: schemaRef('LoanReturn'),
+            data: { loan: RETURNED_LOAN_EXAMPLE, fine: LATE_FINE_EXAMPLE },
+          }),
+        },
+        errors: [
+          ...VERIFIED_TOKEN_ERRORS,
+          errorCase(
+            HTTP_STATUS.NOT_FOUND,
+            ERROR_CODES.NOT_FOUND,
+            BORROW_MESSAGES.LOAN_NOT_FOUND,
+            'No such loan, or (for a non-admin) it belongs to someone else',
+          ),
+          conflict(BORROW_MESSAGES.ALREADY_RETURNED, 'The loan was already closed'),
+          validationCase('Invalid loan id', [
+            { location: 'params', field: 'id', message: 'id must be a valid GUID' },
           ]),
           ...API_ERRORS,
         ],

@@ -13,4 +13,10 @@ export default class BorrowController {
     const loan = await this.borrowService.borrow(req.user.id, req.validated.body.bookId);
     return ApiResponse.created(res, loan, BORROW_MESSAGES.BORROWED);
   };
+
+  /** @type {import('express').RequestHandler} */
+  returnLoan = async (req, res) => {
+    const result = await this.borrowService.returnLoan(req.user, req.validated.params.id);
+    return ApiResponse.ok(res, result, BORROW_MESSAGES.RETURNED);
+  };
 }

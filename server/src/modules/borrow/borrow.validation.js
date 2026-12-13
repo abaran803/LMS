@@ -4,3 +4,8 @@ import Joi from 'joi';
 export const borrowBookBody = Joi.object({
   bookId: Joi.string().uuid().required(),
 });
+
+/** `POST /loans/:id/return`. */
+export const loanIdParams = Joi.object({
+  id: Joi.string().uuid().required(),
+});

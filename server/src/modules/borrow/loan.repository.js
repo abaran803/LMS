@@ -26,4 +26,20 @@ export default class LoanRepository extends BaseRepository {
       select: { bookId: true, dueAt: true },
     });
   }
+
+  /**
+   * Closes the loan only if it is still open, in one query, so two concurrent returns can't both
+   * succeed (and charge two fines).
+   * @param {string} id
+   * @param {Date} returnedAt
+   * @param {TransactionClient} [tx]
+   * @returns {Promise<boolean>} `false` if there is no such loan or it was already returned.
+   */
+  async markReturnedIfOpen(id, returnedAt, tx) {
+    const { count } = await this.model(tx).updateMany({
+      where: { id, returnedAt: null },
+      data: { returnedAt },
+    });
+    return count > 0;
+  }
 }

@@ -107,7 +107,7 @@ module done (register/login/refresh/logout/change password, stored refresh token
 and reuse detection, email verification with a 3-day sign-in grace period, password reset), with
 the email service (`MailService`, optional infra "email service") it needs. `book` module
 (SETUP_REMAINING module A) done: add, list, get, update and delete books. `borrow` module
-(SETUP_REMAINING module B) in progress: part 1 (borrow a book) done. Optional infra
+(SETUP_REMAINING module B) in progress: parts 1 (borrow a book) and 2 (return a book) done. Optional infra
 "OpenAPI / Swagger docs" done: Swagger UI at `/docs`, the OpenAPI 3.0 document at
 `/docs/openapi.json`, built from a `<module>.docs.js` per module (see **API docs** below and
 §8.7). A **Bruno collection** (`bruno/`, committed) is generated from that same OpenAPI document
@@ -497,6 +497,7 @@ database?, clientUrl? })`. `AuthService` uses `userModule.service` (to create ac
   - `BookService`: `list`, `getById`, `create`, `update`, `delete`. `BookRepository`:
     `isbnExists(isbn, { excludeId? })` (ISBN already normalized), `deleteAvailableById(id)`,
     `markUnavailableIfAvailable(id)` → boolean (one conditional `updateMany`; used by `borrow`),
+    `markAvailable(id)` → boolean (a returned loan; used by `borrow`),
     `list({ search, genre, isAvailable, limit, offset, orderBy })`.
   - Constants in `book.constants.js`: `BOOK_MODEL`, `BOOK_PATH`, `BOOK_ID_PATH`, `BOOK_PUBLIC_SELECT`,
     `BOOK_SORTABLE_FIELDS`, `BOOK_DEFAULT_SORT_BY`, `BOOK_NULLABLE_SORT_FIELDS`, `BOOK_LIMITS`, `ISBN_PATTERN` (mirrors the DB CHECK), `ISBN_SEPARATORS`, `BOOK_MESSAGES`.
@@ -517,12 +518,26 @@ database?, clientUrl? })`. `AuthService` uses `userModule.service` (to create ac
     401 `TOKEN_INVALID`; deactivated → 403 (`ACCOUNT_INACTIVE`). Returns the `Loan` with an
     embedded `book` summary (`id`, `title`, `author`, `isbn`). Lock order for later flows:
     user row first, then book/loan rows.
-  - `LoanRepository`: `findOpenByUser(userId)` → `[{ bookId, dueAt }]`. `FineRepository`:
-    `hasUnpaid(userId)`.
-  - Constants in `borrow.constants.js`: `LOAN_MODEL`, `FINE_MODEL`, `BORROW_PATH`, `LOAN_RULES`
-    (`MAX_OPEN_LOANS`, `LOAN_PERIOD_DAYS`, `LOAN_PERIOD_MS`, `MAX_RENEWALS` (mirrors the DB
-    CHECK)), `LOAN_PUBLIC_SELECT`, `FINE_PUBLIC_SELECT`, `BORROW_MESSAGES`.
-  - Docs in `borrow.docs.js` (tag `Loans`, schemas `Loan`, `LoanBook`).
+  - `POST /loans/:id/return` (200): `id` a UUID (422 otherwise). The borrower returns their own
+    loan, an admin anyone's (ownership checked in the service); someone else's loan → 404
+    (`LOAN_NOT_FOUND`) for a non-admin, so ids can't be probed. In one transaction: locks the
+    borrower's `users` row (lock order as above; its result isn't checked, so a deactivated or
+    deleted borrower's book can still come back), closes the loan with `markReturnedIfOpen`
+    (409 `ALREADY_RETURNED` if it was closed, so two concurrent returns can't both charge),
+    marks the book available, re-reads the loan and, when returned after `dueAt`, creates an
+    unpaid fine of `LOAN_RULES.FINE_PER_DAY` (Rs 20) per day **or part of a day** late
+    (`calculateFine` in `borrow.service.js`, `Math.ceil`). Returns `data: { loan, fine }`
+    (`fine` `null` when on time; `amount` is a Prisma `Decimal`, serialized as a string such as
+    `"60"`). No reservation hand-over yet: module C must change this to keep the book set aside
+    for the next reservation instead of making it available.
+  - `LoanRepository`: `findOpenByUser(userId)` → `[{ bookId, dueAt }]`,
+    `markReturnedIfOpen(id, returnedAt)` → boolean (conditional `updateMany`). `FineRepository`:
+    `hasUnpaid(userId)` (fines are created with `BaseRepository#create`).
+  - Constants in `borrow.constants.js`: `LOAN_MODEL`, `FINE_MODEL`, `BORROW_PATH`,
+    `BORROW_RETURN_PATH`, `DAY_MS`, `LOAN_RULES` (`MAX_OPEN_LOANS`, `LOAN_PERIOD_DAYS`,
+    `LOAN_PERIOD_MS`, `MAX_RENEWALS` (mirrors the DB CHECK), `FINE_PER_DAY`),
+    `LOAN_PUBLIC_SELECT`, `FINE_PUBLIC_SELECT`, `BORROW_MESSAGES`.
+  - Docs in `borrow.docs.js` (tag `Loans`, schemas `Loan`, `LoanBook`, `Fine`, `LoanReturn`).
 - `user` (api, `/users`): `UserModule({ hashService? })` exposes `service` and `repository` for
   other modules (used by `AuthModule`). Every route runs `authenticate` except `GET /users/me`,
   which runs `authenticateAllowUnverified` (registered before `router.use(authenticate)`).
@@ -665,8 +680,8 @@ verified) and, when `SEED_USER_PASSWORD` is set, a dev user (`SEED_USER_EMAIL`, 
   (0-3), CHECK `loans_due_after_borrow_check` (`due_at > borrowed_at`).
 - `Fine` → `fines`: `id`, `userId`, `loanId` (unique: one fine per loan; FKs `Restrict`),
   `amount` (`Decimal(10,2)`, rupees), `paidAt` (`null` = unpaid), timestamps. Index on
-  `user_id`. Hand-written SQL: CHECK `fines_amount_positive_check` (`amount > 0`). Nothing
-  creates fines yet (module B part 2, return).
+  `user_id`. Hand-written SQL: CHECK `fines_amount_positive_check` (`amount > 0`). Created by a
+  late return (`POST /loans/:id/return`); nothing pays them yet (module D part 3).
 - `Book` → `books`: `id`, `title`, `author`, `isbn`, `publisher`, `publishedYear` (SMALLINT),
   `genre`, `description`, `isAvailable` (default true; one copy per book), timestamps,
   `deletedAt`. Indexes on `title` and `author`. Hand-written SQL: partial unique index

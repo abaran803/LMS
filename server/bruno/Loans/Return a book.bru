@@ -1,0 +1,50 @@
+meta {
+  name: Return a book
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/loans/:id/return
+  body: none
+  auth: inherit
+}
+
+params:path {
+  id: 8b1e4f2a-3c5d-4e6f-9a7b-1c2d3e4f5a6b
+}
+
+docs {
+  # Return a book
+
+  `POST /api/v1/loans/{id}/return`. Auth: Bearer access token (collection auth).
+
+  The borrower returns their own loan; an admin may return anyone's. Closes the loan (`returnedAt`) and makes the book available again. A book returned after `dueAt` costs Rs 20 for every day, or part of a day, it is late; the fine is created unpaid and returned as `fine` (`null` when on time). Unpaid fines block borrowing. A deactivated or deleted borrower's book can still be returned.
+
+  ### Path params
+
+  | Name | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | id | string | yes | format uuid | Loan id. |
+
+  ### Responses
+
+  - **200**: The closed loan and the fine it cost (here returned 2 days late).
+    - message: `Book returned successfully`
+  - **401**: Unauthenticated: No `Authorization` header; Malformed header, bad signature or not an access token; Access token expired: call `/auth/refresh`
+    - `UNAUTHORIZED` `Authentication required`: No `Authorization` header
+    - `TOKEN_INVALID` `Token is invalid`: Malformed header, bad signature or not an access token
+    - `TOKEN_EXPIRED` `Token has expired`: Access token expired: call `/auth/refresh`
+  - **403**: Forbidden: Access token of an unverified account
+    - `EMAIL_NOT_VERIFIED` `Verify your email address to continue`: Access token of an unverified account
+  - **404**: Not found: No such loan, or (for a non-admin) it belongs to someone else
+    - `NOT_FOUND` `Loan not found`: No such loan, or (for a non-admin) it belongs to someone else
+  - **409**: Conflict: The loan was already closed
+    - `CONFLICT` `This book has already been returned`: The loan was already closed
+  - **422**: Validation failed: Invalid loan id
+    - `VALIDATION_ERROR` `Validation failed`: Invalid loan id
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

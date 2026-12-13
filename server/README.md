@@ -145,6 +145,7 @@ environments next to `Local.bru` (they are kept) and secrets in `bruno/.env` (gi
 | `PATCH`  | `/api/v1/books/:id`                | Admin                         | Update a book (not `isAvailable`)                                                   |
 | `DELETE` | `/api/v1/books/:id`                | Admin                         | Soft-delete a book (204); not while it is lent out or reserved                      |
 | `POST`   | `/api/v1/loans`                    | Verified user                 | Borrow a book for yourself (201): due in 15 days, at most 3 books, no overdue/fines |
+| `POST`   | `/api/v1/loans/:id/return`         | Verified user (own) / Admin   | Return a book; late returns are fined Rs 20 per day (or part)                       |
 
 `/users`, `/books` and `/loans` routes and `/auth/password` need `Authorization: Bearer <access token>`, from
 `/auth/login` or `/auth/register`. When it expires (401 `TOKEN_EXPIRED`), get a new pair from
