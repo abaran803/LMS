@@ -20,4 +20,11 @@ export const API_PATHS = Object.freeze({
     UPDATE: '/users/:userId',
     DELETE: '/users/:userId',
   }),
+  BOOKS: Object.freeze({
+    LIST: '/books',
+    CREATE: '/books',
+    BY_ID: '/books/:bookId',
+    UPDATE: '/books/:bookId',
+    DELETE: '/books/:bookId',
+  }),
 });

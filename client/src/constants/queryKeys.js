@@ -18,6 +18,15 @@ const userKeys = Object.freeze({
   detail: (userId) => [...userKeys.details(), userId],
 });
 
+const bookKeys = Object.freeze({
+  all: ['books'],
+  lists: () => [...bookKeys.all, 'list'],
+  list: (params) => [...bookKeys.lists(), params],
+  details: () => [...bookKeys.all, 'detail'],
+  detail: (bookId) => [...bookKeys.details(), bookId],
+});
+
 export const QUERY_KEYS = Object.freeze({
   users: userKeys,
+  books: bookKeys,
 });

@@ -9,8 +9,11 @@ export default function AppLayout() {
   return (
     <SidebarProvider>
       <AppSidebar />
-      <SidebarInset>
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+      {/* `min-w-0` lets the page area shrink below its content's width, so a wide table scrolls
+          inside its own card instead of making the whole page scroll sideways. */}
+      <SidebarInset className="min-w-0">
+        {/* The page scrolls (the browser's own scroll); the top bar stays pinned above it. */}
+        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4">
           <SidebarTrigger />
           <div className="ml-auto">
             <ThemeToggle />

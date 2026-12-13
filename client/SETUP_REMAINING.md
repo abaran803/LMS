@@ -37,14 +37,6 @@ hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tai
 The same modules and parts as the server (see `server/SETUP_REMAINING.md`), in the server's
 order except that `auth` comes first. Each builds the screens for its server module.
 
-### C. `book`
-
-1. Add a book (admin only).
-2. List books.
-3. Get a book by id.
-4. Update a book (admin only).
-5. Delete a book (admin only).
-
 ### D. `borrow`: borrowing and returning _(waits for the server module)_
 
 1. Borrow a book.
