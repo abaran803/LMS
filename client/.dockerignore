@@ -1,0 +1,35 @@
+# Keep the build context small and free of secrets. The image only needs package*.json, the
+# files `vite build` reads (index.html, vite.config.js, jsconfig.json, components.json, src/)
+# and nginx/.
+
+# Dependencies and build output (installed / built inside the image)
+node_modules/
+dist/
+coverage/
+
+# Secrets: never bake a .env into an image (VITE_* values come from build args)
+.env
+.env.*
+
+# Tests (never imported by the app)
+src/tests/
+
+# Dev tooling and docs
+.git/
+.vscode/
+.idea/
+*.md
+.editorconfig
+.prettierrc.json
+.prettierignore
+eslint.config.js
+
+# Docker files themselves
+Dockerfile
+.dockerignore
+
+# Logs / OS
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

@@ -1,0 +1,23 @@
+// React Query keys, one factory per resource. Keys are hierarchical, so a parent key matches
+// every key under it: invalidating `QUERY_KEYS.users.all` refetches every user query, while
+// `QUERY_KEYS.users.detail(userId)` targets one user. Never write a query key by hand elsewhere.
+//
+// Shape of a resource's factory (add only the keys a screen uses):
+//   all              ['<resource>']
+//   lists()          ['<resource>', 'list']
+//   list(params)     ['<resource>', 'list', params]   params: filters, sort, page
+//   details()        ['<resource>', 'detail']
+//   detail(id)       ['<resource>', 'detail', id]
+
+const userKeys = Object.freeze({
+  all: ['users'],
+  me: () => [...userKeys.all, 'me'],
+  lists: () => [...userKeys.all, 'list'],
+  list: (params) => [...userKeys.lists(), params],
+  details: () => [...userKeys.all, 'detail'],
+  detail: (userId) => [...userKeys.details(), userId],
+});
+
+export const QUERY_KEYS = Object.freeze({
+  users: userKeys,
+});

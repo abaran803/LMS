@@ -118,6 +118,9 @@ const envSchema = Joi.object({
   // without it.
   SEED_ADMIN_EMAIL: Joi.string().trim().lowercase().email().max(255).default('admin@example.com'),
   SEED_ADMIN_PASSWORD: Joi.string().min(8).max(72),
+  // Optional dev `user` account, created by the seed only when its password is set.
+  SEED_USER_EMAIL: Joi.string().trim().lowercase().email().max(255).default('user@example.com'),
+  SEED_USER_PASSWORD: Joi.string().min(8).max(72),
   CLIENT_URL: clientUrl,
   // Email delivery. `log` only writes emails to the logger (dev/tests); a real provider needs its
   // API key, which has no default (§8.1).
@@ -167,7 +170,8 @@ if (error) {
  * @property {{ accessSecret: string, accessExpiresIn: number, refreshSecret: string,
  *   refreshExpiresIn: number, bcryptSaltRounds: number }} auth Lifetimes in seconds.
  * @property {{ provider: string, from: string, resendApiKey: string | undefined }} mail
- * @property {{ adminEmail: string, adminPassword: string | undefined }} seed Dev seed only.
+ * @property {{ adminEmail: string, adminPassword: string | undefined, userEmail: string,
+ *   userPassword: string | undefined }} seed Dev seed only.
  */
 
 /** @type {Readonly<Config>} */
@@ -213,6 +217,8 @@ const config = Object.freeze({
   seed: Object.freeze({
     adminEmail: env.SEED_ADMIN_EMAIL,
     adminPassword: env.SEED_ADMIN_PASSWORD,
+    userEmail: env.SEED_USER_EMAIL,
+    userPassword: env.SEED_USER_PASSWORD,
   }),
 });
 

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LMS</title>
+    <script>
+      // Sets the theme before the first paint, so dark mode never flashes light. Reads the same
+      // key and values as src/constants/theme.js; src/utils/theme.js takes over once React runs.
+      (() => {
+        let theme = 'system';
+        try {
+          theme = localStorage.getItem('theme') || 'system';
+        } catch {
+          // storage blocked: follow the OS
+        }
+        const dark =
+          theme === 'dark' ||
+          (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
