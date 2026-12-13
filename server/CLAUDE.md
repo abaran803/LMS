@@ -50,8 +50,10 @@ same task without being asked**:
   the module's `<module>.docs.js` (§8.7), regenerate the Bruno collection
   (`npm run docs:bruno`) and update the README API table.
 - Tick the matching item in **§13**, or add a new item if it wasn't on the roadmap.
-- **Delete the finished step from `SETUP_REMAINING.md`** in the same commit (keep the other
-  numbers unchanged). If a step is added to §13, add it there too.
+- **Delete the finished part from `SETUP_REMAINING.md`** in the same commit, and the whole
+  module once all its parts are done (domain modules are lettered A, B, …, their parts numbered
+  from 1; an optional infra step keeps its number). Don't re-letter or renumber what's left. If a
+  step is added to §13, add it there too.
 - If the developer's code establishes a new pattern that differs from what's written here, adopt
   the developer's pattern as the standard and rewrite the affected section. Mention the change in
   the reply.
@@ -103,7 +105,8 @@ modules (§14): `user` done, together with the shared auth building blocks it ne
 `HashService`, `authenticate`/`authorize`, JWT + bcrypt env vars) and the dev-admin seed. `auth`
 module done (register/login/refresh/logout/change password, stored refresh tokens with rotation
 and reuse detection, email verification with a 3-day sign-in grace period, password reset), with
-the email service (`MailService`, optional infra "email service") it needs. Optional infra
+the email service (`MailService`, optional infra "email service") it needs. `book` module
+(SETUP_REMAINING module A) done: add, list, get, update and delete books. Optional infra
 "OpenAPI / Swagger docs" done: Swagger UI at `/docs`, the OpenAPI 3.0 document at
 `/docs/openapi.json`, built from a `<module>.docs.js` per module (see **API docs** below and
 §8.7). A **Bruno collection** (`bruno/`, committed) is generated from that same OpenAPI document
@@ -462,6 +465,39 @@ database?, clientUrl? })`. `AuthService` uses `userModule.service` (to create ac
     `AUTH_MODULE_MESSAGES` (the shared token messages stay in `common/constants`
     `AUTH_MESSAGES`).
   - Docs in `auth.docs.js` (schemas `AuthTokens`, `AuthSession`).
+- `book` (api, `/books`): `BookModule()`, no dependencies; exposes `service` and `repository`
+  for the borrow and reservation modules. Every route runs `authenticate`; catalogue writes are
+  admin only via `authorize(ADMIN)` in the routes (as in `user`).
+  - `GET /books` (any verified user): pagination, `sortBy` from `BOOK_SORTABLE_FIELDS`
+    (`createdAt` default, `updatedAt`, `title`, `author`, `publishedYear`), `sortOrder` (default
+    `desc`), `search` (case-insensitive `contains` on title or author, or on the ISBN after the
+    term is normalized like a stored ISBN), filters `genre` (case-insensitive exact) and
+    `isAvailable`. Fields in `BOOK_NULLABLE_SORT_FIELDS` (`publishedYear`) sort nulls last in
+    both directions; `id` breaks ties.
+  - `POST /books` (201, admin): body `title`, `author` (required), `isbn`, `publisher`,
+    `publishedYear`, `genre`, `description` (optional; `null` leaves one empty, empty strings are
+    rejected). `isAvailable` is not accepted: a new book is always available, and only the
+    borrow/reservation flows will change it. `isbn` has hyphens and spaces stripped and is
+    uppercased before matching `ISBN_PATTERN` (ISBN-10 or ISBN-13); `publishedYear` is an integer
+    from `PUBLISHED_YEAR_MIN` (1000) up to the current UTC year (checked per request). 409
+    `CONFLICT` (`BOOK_MESSAGES.ISBN_TAKEN`) when a non-deleted book has the ISBN (a race hits
+    the partial unique index → P2002 → 409).
+  - `GET /books/:id` (any verified user): `id` must be a UUID (422 otherwise); 404 `NOT_FOUND`
+    (`BOOK_MESSAGES.NOT_FOUND`) when there is no such book or it was deleted.
+  - `PATCH /books/:id` (admin): `updateBookBody` has the create fields, all optional, at least one
+    (422 on `{}`). `title`/`author` cannot be cleared, the optional fields are cleared with `null`,
+    `isAvailable` is not accepted. 404 `NOT_FOUND` when missing or deleted; 409 `CONFLICT`
+    (`ISBN_TAKEN`) when **another** non-deleted book has the ISBN (its own ISBN is fine).
+  - `DELETE /books/:id` (204, admin): soft delete, which frees the ISBN for a new book. 404
+    `NOT_FOUND` when missing or already deleted; 409 `CONFLICT`
+    (`BOOK_MESSAGES.NOT_AVAILABLE_FOR_DELETE`) when the book is lent out or reserved
+    (`isAvailable: false`). The availability check and the delete are one `updateMany`
+    (`deleteAvailableById`), so a concurrent borrow can't slip in between.
+  - `BookService`: `list`, `getById`, `create`, `update`, `delete`. `BookRepository`:
+    `isbnExists(isbn, { excludeId? })` (ISBN already normalized), `deleteAvailableById(id)`, `list({ search, genre, isAvailable, limit, offset, orderBy })`.
+  - Constants in `book.constants.js`: `BOOK_MODEL`, `BOOK_PATH`, `BOOK_ID_PATH`, `BOOK_PUBLIC_SELECT`,
+    `BOOK_SORTABLE_FIELDS`, `BOOK_DEFAULT_SORT_BY`, `BOOK_NULLABLE_SORT_FIELDS`, `BOOK_LIMITS`, `ISBN_PATTERN` (mirrors the DB CHECK), `ISBN_SEPARATORS`, `BOOK_MESSAGES`.
+  - Docs in `book.docs.js` (schema `Book`).
 - `user` (api, `/users`): `UserModule({ hashService? })` exposes `service` and `repository` for
   other modules (used by `AuthModule`). Every route runs `authenticate` except `GET /users/me`,
   which runs `authenticateAllowUnverified` (registered before `router.use(authenticate)`).
@@ -595,11 +631,19 @@ verified) and, when `SEED_USER_PASSWORD` is set, a dev user (`SEED_USER_EMAIL`, 
   `users_phone_pair_check` (`country_code` and `phone_number` both null or both set).
 - `RefreshToken` → `refresh_tokens` and `AccountToken` → `account_tokens` (see **Modules** →
   `auth`).
+- `Book` → `books`: `id`, `title`, `author`, `isbn`, `publisher`, `publishedYear` (SMALLINT),
+  `genre`, `description`, `isAvailable` (default true; one copy per book), timestamps,
+  `deletedAt`. Indexes on `title` and `author`. Hand-written SQL: partial unique index
+  `books_isbn_active_key` on `isbn` WHERE `deleted_at IS NULL`, CHECK `books_isbn_format_check`
+  (`isbn ~ '^([0-9]{9}[0-9X]|[0-9]{13})$'`, normalized ISBN-10/13).
 - Migrations: `20261201192332_create_users_table`, `20261203190000_create_refresh_tokens_table`,
   `20261205120000_add_email_verification` (adds `users.email_verified_at`, the
   `account_token_type` enum and `account_tokens`; hand-written backfill sets `email_verified_at =
 created_at` for existing users so they aren't locked out). It was generated with
   `prisma migrate diff` (no database was running) and not yet applied anywhere.
+  `20261208120000_create_books_table` (the `books` table and its hand-written index and CHECK)
+  was written by hand in Prisma's output format (no Node or database was available); check it
+  with `npm run db:migrate` before committing.
 
 **Editor:** repo-root `.vscode/settings.json` formats with Prettier and runs `eslint --fix` on
 save. Auto-imports use the `#` aliases from `package.json` `imports` and end in `.js`
@@ -1338,13 +1382,17 @@ emailVerified }`) and
   default, `authenticateAllowUnverified` is the opt-out. Reset revokes every session. Emails go
   through `MailService`.
 
-### 14.3 LMS domain modules (expected)
+### 14.3 Library domain modules (expected)
 
-`course`, `courseSection`/`lesson`, `enrollment`, `progress`, `assessment`/`quiz`,
-`submission`, `certificate`, `category`, `review`, `payment` (if needed). Each follows §5, with
-ownership and role checks in the **service** (e.g. only the course's instructor or an admin may
-edit it). Instructor-specific permissions would need a new `AccountType` value (or a separate
-role/permission model); raise it before building course authoring.
+LMS here is a library management system. The modules, their parts and the library rules (loan
+length, renewals, borrow limit, fines, reservations) are listed in `SETUP_REMAINING.md`: `book`,
+`borrow`, `reservation`, borrowing history and fines, and `payment` (coming soon). Each module
+gets its own branch (`feat/<module>-module`) and one commit per part. Each follows §5. Role
+checks with no per-record logic (e.g. book management is admin only) use `authorize()` in the
+routes, as the `user` module does; ownership checks (e.g. a user returning their own loan) go in
+the **service**. Admin user
+management is already covered by the `user` module. Schemas come from the developer before each
+module is built.
 
 ---
 
