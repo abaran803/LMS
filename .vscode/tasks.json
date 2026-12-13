@@ -16,6 +16,13 @@
           "endsPattern": "Local:"
         }
       }
+    },
+    {
+      "label": "server: db up",
+      "type": "shell",
+      "command": "docker compose up -d --wait postgres",
+      "options": { "cwd": "${workspaceFolder}/server" },
+      "problemMatcher": []
     }
   ]
 }
