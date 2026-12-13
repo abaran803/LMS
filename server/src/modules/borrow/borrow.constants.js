@@ -1,0 +1,61 @@
+/** Prisma Client delegate name of `model Loan`. */
+export const LOAN_MODEL = 'loan';
+/** Prisma Client delegate name of `model Fine`. */
+export const FINE_MODEL = 'fine';
+
+export const BORROW_PATH = '/loans';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Library rules (SETUP_REMAINING.md → Library rules). */
+export const LOAN_RULES = Object.freeze({
+  /** Open (not returned) loans a user may hold at a time, each of a different book. */
+  MAX_OPEN_LOANS: 3,
+  LOAN_PERIOD_DAYS: 15,
+  LOAN_PERIOD_MS: 15 * DAY_MS,
+  /** Also the DB CHECK `loans_renewal_count_check`: change both together. */
+  MAX_RENEWALS: 3,
+});
+
+/** The book fields embedded in a loan, so a client can show it without a second request. */
+const LOAN_BOOK_SELECT = Object.freeze({
+  id: true,
+  title: true,
+  author: true,
+  isbn: true,
+});
+
+/** Fields any API response may contain. */
+export const LOAN_PUBLIC_SELECT = Object.freeze({
+  id: true,
+  userId: true,
+  bookId: true,
+  borrowedAt: true,
+  dueAt: true,
+  renewalCount: true,
+  returnedAt: true,
+  createdAt: true,
+  updatedAt: true,
+  book: { select: LOAN_BOOK_SELECT },
+});
+
+export const FINE_PUBLIC_SELECT = Object.freeze({
+  id: true,
+  userId: true,
+  loanId: true,
+  amount: true,
+  paidAt: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const BORROW_MESSAGES = Object.freeze({
+  BORROWED: 'Book borrowed successfully',
+  BOOK_NOT_FOUND: 'Book not found',
+  BOOK_UNAVAILABLE: 'This book is lent out or reserved',
+  ALREADY_BORROWED: 'You already have this book',
+  LOAN_LIMIT_REACHED: `You can hold at most ${LOAN_RULES.MAX_OPEN_LOANS} books at a time`,
+  OVERDUE_LOANS: 'Return your overdue books before borrowing another',
+  UNPAID_FINES: 'Pay your outstanding fines before borrowing another book',
+  ACCOUNT_INACTIVE: 'This account is deactivated',
+});

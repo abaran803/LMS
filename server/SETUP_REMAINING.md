@@ -15,7 +15,8 @@ their own numbers (a new one gets 24, 25, …).
 Setup (CLAUDE.md §13) is complete. The `user` module and the `auth` module (register, login,
 refresh with rotation, logout, change password, email verification with a 3-day grace period,
 password reset) are done, together with the email service (`MailService`, Resend or log).
-Module A (`book`: add, list, get, update and delete books) is done.
+Module A (`book`: add, list, get, update and delete books) is done. Module B part 1 (borrow a
+book, `POST /loans`) is done, with the `loans` and `fines` tables.
 
 ## Domain modules (CLAUDE.md §14)
 
@@ -38,7 +39,6 @@ already done in the `user` module (`GET /users`, `PATCH /users/:id`, `DELETE /us
 
 ### B. `borrow`: borrowing and returning
 
-1. Borrow a book.
 2. Return a borrowed book.
 3. Renew a borrowed book.
 

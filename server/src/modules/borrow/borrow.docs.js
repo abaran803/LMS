@@ -1,0 +1,187 @@
+/**
+ * OpenAPI docs of the `/loans` routes (`borrow.routes.js`). Paths are relative to the module's
+ * mount path; the `docs` module prefixes them. Keep this file in sync with the routes, the joi
+ * schemas in `borrow.validation.js` and the errors thrown by `BorrowService`.
+ */
+import { API_ERRORS, BODY_ERRORS, VERIFIED_TOKEN_ERRORS } from '#common/docs/openapi.components.js';
+import {
+  DOCS_AUTH,
+  errorCase,
+  operation,
+  requestBody,
+  schemaRef,
+  successResponse,
+  validationCase,
+} from '#common/docs/openapi.helper.js';
+import { AUTH_MESSAGES, ERROR_CODES, HTTP_STATUS } from '#common/constants/index.js';
+
+import { BORROW_MESSAGES, LOAN_RULES } from './borrow.constants.js';
+
+// ---------------------------------------------------------------------------------------------
+// Component schemas (response side)
+// ---------------------------------------------------------------------------------------------
+
+const uuid = (example) => ({ type: 'string', format: 'uuid', example });
+const dateTime = (example) => ({ type: 'string', format: 'date-time', example });
+
+const BORROW_DOC_SCHEMAS = Object.freeze({
+  LoanBook: {
+    type: 'object',
+    description: 'The borrowed book (a summary of `Book`).',
+    required: ['id', 'title', 'author'],
+    properties: {
+      id: uuid('3f8a2c71-6b4e-4d19-a0c5-7e2b9d1f4a86'),
+      title: { type: 'string', example: 'The Pragmatic Programmer' },
+      author: { type: 'string', example: 'David Thomas, Andrew Hunt' },
+      isbn: { type: 'string', nullable: true, example: '9780135957059' },
+    },
+  },
+  Loan: {
+    type: 'object',
+    description: 'One borrowing of a book. Open while `returnedAt` is `null`.',
+    required: [
+      'id',
+      'userId',
+      'bookId',
+      'borrowedAt',
+      'dueAt',
+      'renewalCount',
+      'returnedAt',
+      'createdAt',
+      'updatedAt',
+      'book',
+    ],
+    properties: {
+      id: uuid('8b1e4f2a-3c5d-4e6f-9a7b-1c2d3e4f5a6b'),
+      userId: uuid('5d2c8e41-9f3a-4b7c-8e1d-6a4b2c9f0e37'),
+      bookId: uuid('3f8a2c71-6b4e-4d19-a0c5-7e2b9d1f4a86'),
+      borrowedAt: dateTime('2026-12-13T10:00:00.000Z'),
+      dueAt: {
+        ...dateTime('2026-12-28T10:00:00.000Z'),
+        description: `${LOAN_RULES.LOAN_PERIOD_DAYS} days after \`borrowedAt\`; moved forward by each renewal.`,
+      },
+      renewalCount: {
+        type: 'integer',
+        minimum: 0,
+        maximum: LOAN_RULES.MAX_RENEWALS,
+        example: 0,
+      },
+      returnedAt: { ...dateTime(null), nullable: true },
+      createdAt: dateTime('2026-12-13T10:00:00.000Z'),
+      updatedAt: dateTime('2026-12-13T10:00:00.000Z'),
+      book: schemaRef('LoanBook'),
+    },
+  },
+});
+
+// ---------------------------------------------------------------------------------------------
+// Examples
+// ---------------------------------------------------------------------------------------------
+
+const LOAN_EXAMPLE = Object.freeze({
+  id: '8b1e4f2a-3c5d-4e6f-9a7b-1c2d3e4f5a6b',
+  userId: '5d2c8e41-9f3a-4b7c-8e1d-6a4b2c9f0e37',
+  bookId: '3f8a2c71-6b4e-4d19-a0c5-7e2b9d1f4a86',
+  borrowedAt: '2026-12-13T10:00:00.000Z',
+  dueAt: '2026-12-28T10:00:00.000Z',
+  renewalCount: 0,
+  returnedAt: null,
+  createdAt: '2026-12-13T10:00:00.000Z',
+  updatedAt: '2026-12-13T10:00:00.000Z',
+  book: {
+    id: '3f8a2c71-6b4e-4d19-a0c5-7e2b9d1f4a86',
+    title: 'The Pragmatic Programmer',
+    author: 'David Thomas, Andrew Hunt',
+    isbn: '9780135957059',
+  },
+});
+
+const conflict = (message, summary) =>
+  errorCase(HTTP_STATUS.CONFLICT, ERROR_CODES.CONFLICT, message, summary);
+
+// ---------------------------------------------------------------------------------------------
+// Paths
+// ---------------------------------------------------------------------------------------------
+
+export default Object.freeze({
+  tag: {
+    name: 'Loans',
+    description:
+      `Borrowing books. Each book is a single copy; a user may hold up to ` +
+      `${LOAN_RULES.MAX_OPEN_LOANS} different books at a time, each for ` +
+      `${LOAN_RULES.LOAN_PERIOD_DAYS} days.`,
+  },
+  schemas: BORROW_DOC_SCHEMAS,
+  paths: {
+    '/': {
+      post: operation({
+        summary: 'Borrow a book',
+        description:
+          'Any signed-in, verified user, always for themselves. The loan is due ' +
+          `${LOAN_RULES.LOAN_PERIOD_DAYS} days later and the book becomes unavailable. Refused ` +
+          'while the user has an overdue book (not returned yet), has unpaid fines, already ' +
+          `holds ${LOAN_RULES.MAX_OPEN_LOANS} books or already has this one, and when the book ` +
+          'is lent out or reserved.',
+        auth: DOCS_AUTH.BEARER,
+        requestBody: requestBody({
+          schema: {
+            type: 'object',
+            required: ['bookId'],
+            properties: {
+              bookId: { ...uuid(LOAN_EXAMPLE.bookId), description: 'The book to borrow.' },
+            },
+          },
+          example: { bookId: LOAN_EXAMPLE.bookId },
+        }),
+        responses: {
+          [HTTP_STATUS.CREATED]: successResponse({
+            description: 'The new loan, with its book.',
+            message: BORROW_MESSAGES.BORROWED,
+            dataSchema: schemaRef('Loan'),
+            data: LOAN_EXAMPLE,
+          }),
+        },
+        errors: [
+          ...BODY_ERRORS,
+          ...VERIFIED_TOKEN_ERRORS,
+          errorCase(
+            HTTP_STATUS.UNAUTHORIZED,
+            ERROR_CODES.TOKEN_INVALID,
+            AUTH_MESSAGES.TOKEN_INVALID,
+            'The account was deleted after the access token was issued',
+          ),
+          errorCase(
+            HTTP_STATUS.FORBIDDEN,
+            ERROR_CODES.FORBIDDEN,
+            BORROW_MESSAGES.ACCOUNT_INACTIVE,
+            'The account was deactivated after the access token was issued',
+          ),
+          errorCase(
+            HTTP_STATUS.NOT_FOUND,
+            ERROR_CODES.NOT_FOUND,
+            BORROW_MESSAGES.BOOK_NOT_FOUND,
+            'No such book, or it was deleted',
+          ),
+          conflict(BORROW_MESSAGES.ALREADY_BORROWED, 'The user already has this book'),
+          conflict(
+            BORROW_MESSAGES.OVERDUE_LOANS,
+            'One of the books the user holds is past its due date',
+          ),
+          conflict(BORROW_MESSAGES.UNPAID_FINES, 'The user has at least one unpaid fine'),
+          conflict(
+            BORROW_MESSAGES.LOAN_LIMIT_REACHED,
+            `The user already holds ${LOAN_RULES.MAX_OPEN_LOANS} books`,
+          ),
+          conflict(
+            BORROW_MESSAGES.BOOK_UNAVAILABLE,
+            'Someone else has the book, or it is reserved',
+          ),
+          validationCase('Missing or invalid `bookId`', [
+            { location: 'body', field: 'bookId', message: 'bookId must be a valid GUID' },
+          ]),
+          ...API_ERRORS,
+        ],
+      }),
+    },
+  },
+});

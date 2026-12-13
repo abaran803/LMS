@@ -10,6 +10,7 @@ import config from '#config/index.js';
 
 import AuthModule from './auth/auth.module.js';
 import BookModule from './book/book.module.js';
+import BorrowModule from './borrow/borrow.module.js';
 import DocsModule from './docs/docs.module.js';
 import HealthModule from './health/health.module.js';
 import UserModule from './user/user.module.js';
@@ -18,11 +19,17 @@ const healthModule = new HealthModule();
 const userModule = new UserModule();
 const authModule = new AuthModule({ userModule });
 const bookModule = new BookModule();
+const borrowModule = new BorrowModule({ userModule, bookModule });
 
 /** Root modules with `docs` (the Swagger docs and the Bruno collection are built from them). */
 export const documentedRootModules = Object.freeze([healthModule]);
 /** API modules with `docs`. */
-export const documentedApiModules = Object.freeze([authModule, userModule, bookModule]);
+export const documentedApiModules = Object.freeze([
+  authModule,
+  userModule,
+  bookModule,
+  borrowModule,
+]);
 
 // Last: it documents every module above, and fails at startup if one has no docs.
 const docsModule = config.docs.enabled

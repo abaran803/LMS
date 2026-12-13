@@ -57,6 +57,8 @@ model User {
 
   refreshTokens RefreshToken[]
   accountTokens AccountToken[]
+  loans         Loan[]
+  fines         Fine[]
 
   @@index([accountType])
   @@index([createdAt])
@@ -141,7 +143,65 @@ model Book {
   updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
 
+  loans Loan[]
+
   @@index([title])
   @@index([author])
   @@map("books")
+}
+
+/// One borrowing of a book by a user (§14.3, rules in SETUP_REMAINING.md). Open while `returnedAt`
+/// is `null`. Rows are never deleted or soft-deleted: they are the borrowing history. Users and
+/// books are only soft-deleted, so the `Restrict` foreign keys never block anything in practice.
+///
+/// Constraints that live in SQL (see the create_loans_and_fines_tables migration), not in this
+/// schema:
+/// - `loans_book_open_key`: partial unique index on `book_id` WHERE `returned_at IS NULL`, so a
+///   book has at most one open loan (each book is a single copy).
+/// - `loans_renewal_count_check`: CHECK `renewal_count` BETWEEN 0 AND 3 (`LOAN_RULES.MAX_RENEWALS`
+///   in src/modules/borrow/borrow.constants.js: change both together).
+/// - `loans_due_after_borrow_check`: CHECK `due_at > borrowed_at`.
+model Loan {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  bookId       String    @map("book_id") @db.Uuid
+  borrowedAt   DateTime  @default(now()) @map("borrowed_at") @db.Timestamptz(6)
+  /// Moved forward by each renewal.
+  dueAt        DateTime  @map("due_at") @db.Timestamptz(6)
+  renewalCount Int       @default(0) @map("renewal_count") @db.SmallInt
+  returnedAt   DateTime? @map("returned_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  book Book  @relation(fields: [bookId], references: [id], onDelete: Restrict)
+  fine Fine?
+
+  @@index([userId])
+  @@index([bookId])
+  @@index([dueAt])
+  @@map("loans")
+}
+
+/// The fine for a book returned after its due date: one per loan (`loanId` is unique). A user
+/// with an unpaid fine (`paidAt` null) can't borrow. Never deleted: paying sets `paidAt`.
+///
+/// Constraints that live in SQL (see the create_loans_and_fines_tables migration), not in this
+/// schema:
+/// - `fines_amount_positive_check`: CHECK `amount > 0`.
+model Fine {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  loanId    String    @unique @map("loan_id") @db.Uuid
+  /// Rupees.
+  amount    Decimal   @db.Decimal(10, 2)
+  paidAt    DateTime? @map("paid_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  loan Loan @relation(fields: [loanId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@map("fines")
 }
