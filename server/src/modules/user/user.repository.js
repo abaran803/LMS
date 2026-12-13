@@ -83,6 +83,22 @@ export default class UserRepository extends BaseRepository {
   }
 
   /**
+   * Locks the user's row (`SELECT … FOR UPDATE`) until the transaction ends, so other
+   * transactions that lock the same user wait. Used by the borrow module to serialize one user's
+   * borrows (the 3-book limit). Needs a transaction: a lock outside one is released at once.
+   * @param {string} id
+   * @param {TransactionClient} tx
+   * @returns {Promise<{ id: string, isActive: boolean } | null>} `null` if missing / deleted.
+   */
+  async lockForUpdate(id, tx) {
+    const rows = await tx.$queryRaw`
+      SELECT id, is_active AS "isActive" FROM users
+      WHERE id = ${id}::uuid AND deleted_at IS NULL
+      FOR UPDATE`;
+    return rows[0] ?? null;
+  }
+
+  /**
    * Whether a non-deleted account uses `email`, optionally ignoring one user (for updates).
    * @param {string} email Lowercase.
    * @param {{ excludeId?: string }} [options]

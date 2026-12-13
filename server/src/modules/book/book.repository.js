@@ -41,6 +41,36 @@ export default class BookRepository extends BaseRepository {
   }
 
   /**
+   * Marks the book unavailable only if it is available now (and not deleted), in one query, so
+   * two concurrent borrows or reservations can't both take the single copy. Used by the borrow
+   * module.
+   * @param {string} id
+   * @param {TransactionClient} [tx]
+   * @returns {Promise<boolean>} `false` if there is no such (non-deleted) book or it is unavailable.
+   */
+  async markUnavailableIfAvailable(id, tx) {
+    const { count } = await this.model(tx).updateMany({
+      where: this.scope({ id, isAvailable: true }),
+      data: { isAvailable: false },
+    });
+    return count > 0;
+  }
+
+  /**
+   * Marks the book available again (a returned loan). Used by the borrow module.
+   * @param {string} id
+   * @param {TransactionClient} [tx]
+   * @returns {Promise<boolean>} `false` if there is no such (non-deleted) book.
+   */
+  async markAvailable(id, tx) {
+    const { count } = await this.model(tx).updateMany({
+      where: this.scope({ id }),
+      data: { isAvailable: true },
+    });
+    return count > 0;
+  }
+
+  /**
    * One page of books with optional filters. `orderBy` must come from `BOOK_SORTABLE_FIELDS`.
    * @param {object} params
    * @param {string} [params.search] Case-insensitive match on title or author, or part of the

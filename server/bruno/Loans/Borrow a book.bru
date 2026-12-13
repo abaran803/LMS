@@ -1,0 +1,62 @@
+meta {
+  name: Borrow a book
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/v1/loans
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "bookId": "3f8a2c71-6b4e-4d19-a0c5-7e2b9d1f4a86"
+  }
+}
+
+docs {
+  # Borrow a book
+
+  `POST /api/v1/loans`. Auth: Bearer access token (collection auth).
+
+  Any signed-in, verified user, always for themselves. The loan is due 15 days later and the book becomes unavailable. Refused while the user has an overdue book (not returned yet), has unpaid fines, already holds 3 books or already has this one, and when the book is lent out or reserved.
+
+  ### Body (JSON)
+
+  | Field | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | bookId | string | yes | format uuid | The book to borrow. |
+
+  ### Responses
+
+  - **201**: The new loan, with its book.
+    - message: `Book borrowed successfully`
+  - **400**: Bad request: Body is not valid JSON
+    - `BAD_REQUEST` `Malformed JSON body`: Body is not valid JSON
+  - **401**: Unauthenticated: No `Authorization` header; Malformed header, bad signature or not an access token; Access token expired: call `/auth/refresh`; The account was deleted after the access token was issued
+    - `UNAUTHORIZED` `Authentication required`: No `Authorization` header
+    - `TOKEN_INVALID` `Token is invalid`: Malformed header, bad signature or not an access token
+    - `TOKEN_EXPIRED` `Token has expired`: Access token expired: call `/auth/refresh`
+    - `TOKEN_INVALID` `Token is invalid`: The account was deleted after the access token was issued
+  - **403**: Forbidden: Access token of an unverified account; The account was deactivated after the access token was issued
+    - `EMAIL_NOT_VERIFIED` `Verify your email address to continue`: Access token of an unverified account
+    - `FORBIDDEN` `This account is deactivated`: The account was deactivated after the access token was issued
+  - **404**: Not found: No such book, or it was deleted
+    - `NOT_FOUND` `Book not found`: No such book, or it was deleted
+  - **409**: Conflict: The user already has this book; One of the books the user holds is past its due date; The user has at least one unpaid fine; The user already holds 3 books; Someone else has the book, or it is reserved
+    - `CONFLICT` `You already have this book`: The user already has this book
+    - `CONFLICT` `Return your overdue books before borrowing another`: One of the books the user holds is past its due date
+    - `CONFLICT` `Pay your outstanding fines before borrowing another book`: The user has at least one unpaid fine
+    - `CONFLICT` `You can hold at most 3 books at a time`: The user already holds 3 books
+    - `CONFLICT` `This book is lent out or reserved`: Someone else has the book, or it is reserved
+  - **413**: Payload too large: Body over 1mb
+    - `PAYLOAD_TOO_LARGE` `Request body is too large`: Body over 1mb
+  - **422**: Validation failed: Missing or invalid `bookId`
+    - `VALIDATION_ERROR` `Validation failed`: Missing or invalid `bookId`
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

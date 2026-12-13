@@ -1,0 +1,193 @@
+import { ACCOUNT_TYPES, AUTH_MESSAGES, ERROR_CODES } from '#common/constants/index.js';
+import ApiError from '#common/utils/ApiError.js';
+
+import { BORROW_MESSAGES, DAY_MS, LOAN_RULES } from './borrow.constants.js';
+
+/**
+ * The fine for a book returned at `returnedAt`: `LOAN_RULES.FINE_PER_DAY` for every day, or part
+ * of a day, past `dueAt`. `0` when returned on time.
+ * @param {Date} dueAt
+ * @param {Date} returnedAt
+ * @returns {number} Rupees.
+ */
+const calculateFine = (dueAt, returnedAt) => {
+  const lateMs = returnedAt.getTime() - dueAt.getTime();
+  if (lateMs <= 0) return 0;
+  return Math.ceil(lateMs / DAY_MS) * LOAN_RULES.FINE_PER_DAY;
+};
+
+/**
+ * Borrowing (§14.3, rules in SETUP_REMAINING.md). Every write runs in one transaction that first
+ * locks the borrower's `users` row, so two requests of the same user are serialized and can't both
+ * pass the 3-book limit (returns and renewals lock the borrower's row too). The book is claimed with a conditional update (`isAvailable` true →
+ * false), so two users can't borrow the same copy; the `loans_book_open_key` index backs it up.
+ */
+export default class BorrowService {
+  /**
+   * @param {{
+   *   loanRepository: import('./loan.repository.js').default,
+   *   fineRepository: import('./fine.repository.js').default,
+   *   userRepository: import('#modules/user/user.repository.js').default,
+   *   bookRepository: import('#modules/book/book.repository.js').default,
+   *   database: import('#database/index.js').Database,
+   * }} deps
+   */
+  constructor({ loanRepository, fineRepository, userRepository, bookRepository, database }) {
+    this.loanRepository = loanRepository;
+    this.fineRepository = fineRepository;
+    this.userRepository = userRepository;
+    this.bookRepository = bookRepository;
+    this.database = database;
+  }
+
+  /**
+   * Lends `bookId` to the user for `LOAN_RULES.LOAN_PERIOD_DAYS` days and marks the book
+   * unavailable.
+   * @param {string} userId The signed-in user (`req.user.id`).
+   * @param {string} bookId
+   * @returns {Promise<object>} The new loan, with its book.
+   * @throws {ApiError} 401 account gone, 403 inactive account, 404 no such book, 409 when the user
+   *   already has the book, has an overdue book, has unpaid fines or holds the maximum, or when
+   *   the book is lent out or reserved.
+   */
+  async borrow(userId, bookId) {
+    const now = new Date();
+
+    return this.database.transaction(async (tx) => {
+      const user = await this.userRepository.lockForUpdate(userId, tx);
+      // The access token outlived the account (deleted after it was issued).
+      if (!user)
+        throw ApiError.unauthorized(AUTH_MESSAGES.TOKEN_INVALID, ERROR_CODES.TOKEN_INVALID);
+      if (!user.isActive) throw ApiError.forbidden(BORROW_MESSAGES.ACCOUNT_INACTIVE);
+
+      // Sequential on purpose: an interactive transaction runs on a single connection.
+      const openLoans = await this.loanRepository.findOpenByUser(userId, tx);
+      if (openLoans.some((loan) => loan.bookId === bookId)) {
+        throw ApiError.conflict(BORROW_MESSAGES.ALREADY_BORROWED);
+      }
+      if (openLoans.some((loan) => loan.dueAt <= now)) {
+        throw ApiError.conflict(BORROW_MESSAGES.OVERDUE_LOANS);
+      }
+      if (await this.fineRepository.hasUnpaid(userId, tx)) {
+        throw ApiError.conflict(BORROW_MESSAGES.UNPAID_FINES);
+      }
+      if (openLoans.length >= LOAN_RULES.MAX_OPEN_LOANS) {
+        throw ApiError.conflict(BORROW_MESSAGES.LOAN_LIMIT_REACHED);
+      }
+
+      if (!(await this.bookRepository.markUnavailableIfAvailable(bookId, tx))) {
+        // Nothing claimed: tell "missing" apart from "unavailable".
+        const book = await this.bookRepository.findById(bookId, tx);
+        if (!book) throw ApiError.notFound(BORROW_MESSAGES.BOOK_NOT_FOUND);
+        throw ApiError.conflict(BORROW_MESSAGES.BOOK_UNAVAILABLE);
+      }
+
+      return this.loanRepository.create(
+        {
+          userId,
+          bookId,
+          borrowedAt: now,
+          dueAt: new Date(now.getTime() + LOAN_RULES.LOAN_PERIOD_MS),
+        },
+        tx,
+      );
+    });
+  }
+
+  /**
+   * Returns a borrowed book: closes the loan, makes the book available again and, when it comes
+   * back after `dueAt`, charges a fine (`calculateFine`) in the same transaction.
+   * @param {{ id: string, accountType: string }} actor The signed-in user (`req.user`). The
+   *   borrower returns their own loan; an admin may return anyone's.
+   * @param {string} loanId
+   * @returns {Promise<{ loan: object, fine: object | null }>} The closed loan, and the fine it
+   *   cost (`null` when returned on time).
+   * @throws {ApiError} 404 no such loan (or someone else's, for a non-admin), 409 already returned.
+   */
+  async returnLoan(actor, loanId) {
+    const now = new Date();
+
+    return this.database.transaction(async (tx) => {
+      const found = await this.loanRepository.findById(loanId, tx);
+      // Someone else's loan is "not found" for a non-admin, so loan ids can't be probed.
+      if (!found || (found.userId !== actor.id && actor.accountType !== ACCOUNT_TYPES.ADMIN)) {
+        throw ApiError.notFound(BORROW_MESSAGES.LOAN_NOT_FOUND);
+      }
+
+      // Lock order: the borrower's user row first (as `borrow` does), so this return and the
+      // borrower's other loan writes are serialized. Its result is not checked: a deactivated or
+      // deleted borrower's book can still be handed back.
+      await this.userRepository.lockForUpdate(found.userId, tx);
+
+      if (!(await this.loanRepository.markReturnedIfOpen(loanId, now, tx))) {
+        throw ApiError.conflict(BORROW_MESSAGES.ALREADY_RETURNED);
+      }
+      // A book is never deleted while lent out (`deleteAvailableById`), so this always matches.
+      await this.bookRepository.markAvailable(found.bookId, tx);
+
+      // Re-read after the lock: a renewal may have moved `dueAt` before it was taken.
+      const loan = await this.loanRepository.findById(loanId, tx);
+      const amount = calculateFine(loan.dueAt, now);
+      const fine =
+        amount > 0
+          ? await this.fineRepository.create({ userId: loan.userId, loanId, amount }, tx)
+          : null;
+
+      return { loan, fine };
+    });
+  }
+
+  /**
+   * Renews an open loan: moves `dueAt` forward by `LOAN_RULES.LOAN_PERIOD_DAYS` (from the current
+   * due date, not from now) and counts the renewal. Only before the due date, and at most
+   * `LOAN_RULES.MAX_RENEWALS` times. An overdue book must be returned (and fined) instead, so a
+   * renewal can't wipe out a fine.
+   * @param {{ id: string, accountType: string }} actor The signed-in user (`req.user`). The
+   *   borrower renews their own loan; an admin may renew anyone's.
+   * @param {string} loanId
+   * @returns {Promise<object>} The renewed loan, with its book.
+   * @throws {ApiError} 401 own account gone, 403 borrower's account deactivated (or deleted, when
+   *   an admin renews), 404 no such loan (or someone else's, for a non-admin), 409 already
+   *   returned, overdue or renewed the maximum number of times.
+   */
+  async renew(actor, loanId) {
+    const now = new Date();
+
+    return this.database.transaction(async (tx) => {
+      const found = await this.loanRepository.findById(loanId, tx);
+      // Someone else's loan is "not found" for a non-admin, so loan ids can't be probed.
+      if (!found || (found.userId !== actor.id && actor.accountType !== ACCOUNT_TYPES.ADMIN)) {
+        throw ApiError.notFound(BORROW_MESSAGES.LOAN_NOT_FOUND);
+      }
+
+      // Lock order: the borrower's user row first (as `borrow` and `returnLoan` do), so this
+      // renewal and the borrower's return of the same loan can't interleave.
+      const borrower = await this.userRepository.lockForUpdate(found.userId, tx);
+      if (!borrower) {
+        // The access token outlived the account (deleted after it was issued).
+        if (found.userId === actor.id) {
+          throw ApiError.unauthorized(AUTH_MESSAGES.TOKEN_INVALID, ERROR_CODES.TOKEN_INVALID);
+        }
+        throw ApiError.forbidden(BORROW_MESSAGES.ACCOUNT_INACTIVE);
+      }
+      if (!borrower.isActive) throw ApiError.forbidden(BORROW_MESSAGES.ACCOUNT_INACTIVE);
+
+      // Re-read after the lock: a return or another renewal may have committed before it was taken.
+      const loan = await this.loanRepository.findById(loanId, tx);
+      if (loan.returnedAt) throw ApiError.conflict(BORROW_MESSAGES.ALREADY_RETURNED);
+      if (loan.dueAt <= now) throw ApiError.conflict(BORROW_MESSAGES.LOAN_OVERDUE);
+      if (loan.renewalCount >= LOAN_RULES.MAX_RENEWALS) {
+        throw ApiError.conflict(BORROW_MESSAGES.RENEWAL_LIMIT_REACHED);
+      }
+
+      return this.loanRepository.updateById(
+        loanId,
+        {
+          dueAt: new Date(loan.dueAt.getTime() + LOAN_RULES.LOAN_PERIOD_MS),
+          renewalCount: { increment: 1 },
+        },
+        tx,
+      );
+    });
+  }
+}
