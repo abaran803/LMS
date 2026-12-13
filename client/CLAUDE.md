@@ -100,7 +100,7 @@ the standard and say so in the reply.
   `client/@hooks/` folder into `src/hooks/`. In use:
   `alert-dialog`, `badge`, `button`, `dialog`, `dropdown-menu`, `empty`, `field`, `input`, `label`,
   `select`, `separator`, `sheet`, `sidebar`, `skeleton`, `sonner`, `spinner`, `switch`, `table`,
-  `textarea`, `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
+  `textarea`, `toggle`, `toggle-group`, `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
   `field` replaces it.)
   `src/hooks/use-mobile.js` (the sidebar's) was rewritten with `useSyncExternalStore`, so
   re-adding it overwrites that. Tooltips need the `TooltipProvider` mounted in `App.jsx`.
@@ -155,8 +155,8 @@ the standard and say so in the reply.
   to `/books`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, and `RequireAdmin`
   around `/admin/books`, `/admin/users`, `/admin/users/:userId`; `*` is the 404 page. Every page
   but the 404, the auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`,
-  `/reset-password`), `/profile`, `/admin/books`, `/admin/users` and `/admin/users/:userId` is a
-  placeholder for its feature module.
+  `/reset-password`), `/books`, `/profile`, `/admin/books`, `/admin/users` and
+  `/admin/users/:userId` is a placeholder for its feature module.
 - **Route errors**: React Router's `errorElement`, rendering `RouteError`
   (`src/core/RouteError.jsx`), at two levels: a pathless route just inside `AuthLayout` and
   just inside `AppLayout` wraps every page, so a page that throws while rendering, or whose lazy
@@ -230,7 +230,7 @@ the standard and say so in the reply.
   never written by hand. One factory per resource, with only the keys a screen uses:
   `all` (`['<resource>']`), `lists()`, `list(params)`, `details()`, `detail(id)`, plus extras
   such as `users.me()`. Invalidate a parent key to refetch everything under it
-  (`QUERY_KEYS.users.all`). Defined so far: `users`, `books` (`all`, `lists()`).
+  (`QUERY_KEYS.users.all`). Defined so far: `users`, `books` (`all`, `lists()`, `list(params)`).
 - **React Query Devtools**: `@tanstack/react-query-devtools` (dev dependency), rendered in
   `App.jsx`; it renders nothing in a production build. Its button sits bottom-right.
 - **Forms**: React Hook Form with zod through `zodResolver` (`@hookform/resolvers/zod`). Every
@@ -266,7 +266,10 @@ the standard and say so in the reply.
   (required), `isbn` (hyphens and spaces stripped, uppercased, 10 or 13 digits, an ISBN-10 may end
   in `X`), `publishedYear` (typed as text, sent as a number, from 1000 to the current year),
   `publisher`, `genre`, `description` (optional; an empty input becomes `null`), and
-  `createBookSchema` built from them for the admin "Add a book" form. `userIdSchema` (a UUID) checks a
+  `createBookSchema` built from them for the admin "Add a book" form. `bookListParamsSchema`
+  parses the catalogue's URL query (`genre` one of `BOOK_GENRES`, `isAvailable` from `true` /
+  `false`) and `adminBookListParamsSchema` (the same without `genre` and `isAvailable`) the admin
+  book list's. `userIdSchema` (a UUID) checks a
   `:userId` URL param before it is sent. `userListParamsSchema` parses the admin user list's URL
   query (see Lists): every field has a `.catch` default, so a bad value in the address bar falls
   back instead of failing.
@@ -288,14 +291,14 @@ the standard and say so in the reply.
   `useChangePassword.js`, `useVerifyEmail.js`, `useResendVerification.js`,
   `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`, `useUpdateProfile.js`,
   `useUsers.js`, `useUser.js`, `useCreateUser.js`, `useUpdateUser.js`, `useDeleteUser.js`,
-  `useCreateBook.js`): a `useMutation` (or
+  `useBooks.js`, `useCreateBook.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
   endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
   `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`, `forgotPassword`,
   `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `getUser`, `createUser`,
-  `updateUser`, `deleteUser`), `bookService.js` (`createBook`). A list endpoint's
+  `updateUser`, `deleteUser`), `bookService.js` (`listBooks`, `createBook`). A list endpoint's
   function resolves with `{ <items>, meta }` (e.g. `{ users, meta }`), keeping the pagination
   `meta` (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
@@ -367,14 +370,19 @@ the standard and say so in the reply.
   up to two initials) is shared with the sidebar footer.
 - **Lists**: a paginated, filterable list keeps its search, filters, sort and page in the URL
   query (`useSearchParams`), parsed by a zod schema whose fields all `.catch` to their defaults,
-  through one hook per list (`useUserListParams` in `src/hooks/useUserListParams.js`: returns
-  `{ params, setParams }`; `setParams(changes, { replace })` merges the changes, goes back to page
+  through one hook per list (`useUserListParams` in `src/hooks/useUserListParams.js`,
+  `useBookListParams(schema)` in `src/hooks/useBookListParams.js`, which takes the schema so each
+  book page ignores filters it doesn't show; both return `{ params, setParams }`; `setParams(changes, { replace })` merges the changes, goes back to page
   1 unless the page is what changed, and leaves default values out of the URL). The query hook
   (`useUsers(params)`) uses `placeholderData: keepPreviousData`, so the old rows stay, dimmed
   (`opacity-60`, `aria-busy`), while the next page loads; the first load shows `Skeleton` rows. A
-  search box searches as you type through `useDebouncedValue(value, 300)`
-  (`src/hooks/useDebouncedValue.js`), writing to the URL with `replace`; filters are shadcn
-  `Select`s (`all` stands for "no filter", since Radix items can't have an empty value). Shared
+  search box is `SearchInput` (`src/core/SearchInput.jsx`: an `Input` with a search icon; takes
+  `value` (the search in the URL), `onSearch(text)` and `Input` props), which searches as you
+  type through `useDebouncedValue(value, 300)` (`src/hooks/useDebouncedValue.js`) and follows
+  `value` when it changes from outside; pages write it to the URL with `replace`. Filters are
+  shadcn `Select`s, or a `ToggleGroup` for a few choices (`all` stands for "no filter", since
+  Radix items can't have an empty value). A sort shown as a `Select` uses `sortBy:sortOrder` as
+  each item's value. Shared
   table parts in `src/core/`: `SortableTableHead` (a header button with an up/down arrow and
   `aria-sort`; a column sorted for the first time goes A→Z for text, newest first for dates) and
   `TablePagination` ("Showing 21–40 of 132", a rows-per-page select of `PAGE_SIZE_OPTIONS`,
@@ -441,8 +449,29 @@ the standard and say so in the reply.
   the email field; other errors go through `applyServerErrors`. Closing the dialog throws the
   input away; it can't be closed while sending. A dialog form gives its inputs prefixed ids
   (`create-user-name`) so they can't clash with the page's.
+- **Catalogue**: `/books` (`BooksPage`), as in the prototype (without the fines banner, which
+  comes with module F): "Catalogue" and its subtitle, `BookListToolbar`
+  (`src/components/BookListToolbar.jsx`) with `withFilters`: search by title, author or ISBN, a
+  Genre `Select` (All genres + `BOOK_GENRES` from `src/constants/book.js`), an All / Available /
+  Unavailable `ToggleGroup` (`variant="outline"`, `spacing={0}`, the pressed item
+  `bg-primary-soft text-primary`) and a Sort `Select` (Newest first, Title A–Z, Author A–Z,
+  Published year); then `CatalogueTable` (`src/components/CatalogueTable.jsx`): a book-icon cover
+  tile, the title linking to `/books/:bookId` and the author; genre; year (`—` when empty);
+  `AvailabilityBadge`; an outline "View" button to the book's page. Calls `GET /books` through
+  `useBooks(params)`. `AvailabilityBadge` (`src/components/BookStatus.jsx`) is Available
+  (`primary-soft`) or Unavailable (muted), with a dot: the server only has `isAvailable`, so on
+  loan and reserved are both Unavailable. `BOOK_SORT_FIELDS` / `BOOK_DEFAULT_SORT_BY` and
+  `BOOK_LIMITS.SEARCH_MAX` in `src/constants/book.js` mirror the server's. No results: "No books
+  match" with "Clear filters" when filtering, else "No books yet".
 - **Admin books page**: `/admin/books` (`AdminBooksPage`), as in the prototype: "Manage books"
-  and its subtitle, with `CreateBookDialog` on the right. The book list comes in module C part 2.
+  and its subtitle, with `CreateBookDialog` on the right; `BookListToolbar` without filters
+  (search and a Sort `Select` that adds Recently updated, Recently added being the default),
+  `AdminBooksTable` (`src/components/AdminBooksTable.jsx`: title linking to `/books/:bookId` and
+  author, ISBN, genre, year, `AvailabilityBadge`; no edit or delete buttons yet) and
+  `TablePagination`. Its URL query is parsed by `adminBookListParamsSchema`. Both book tables use
+  `table-fixed`: the narrow columns have set widths (`w-20`…`w-44`), the book/title column takes
+  the rest, and long titles, authors and genres are cut with `truncate` (full text in `title`). No results: "No books
+  match" with "Clear search", else "No books yet".
 - **Add book**: `CreateBookDialog` (`src/components/CreateBookDialog.jsx`), as in the prototype:
   an "Add book" button opening a shadcn `Dialog` (scrolls inside when taller than the screen) with
   title and author (full width, marked `*`), ISBN and published year, publisher and genre (two
@@ -496,7 +525,10 @@ the standard and say so in the reply.
   shared by StrictMode's second effect run.
 - **Layouts**: `src/layouts/AppLayout.jsx` is the signed-in shell: shadcn's `SidebarProvider`,
   `AppSidebar` (`src/components/AppSidebar.jsx`) and a `SidebarInset` with a header holding the
-  `SidebarTrigger` and the `ThemeToggle`, and the page in `<main>`. The sidebar follows the
+  `SidebarTrigger` and the `ThemeToggle`, and the page in `<main>`. The inset has `min-w-0`, so
+  the page never scrolls sideways: a table wider than the screen scrolls inside its own card.
+  Vertically the browser scrolls the page (the sidebar is fixed) and the header is
+  `sticky top-0 z-10 bg-background`, so it stays pinned. The sidebar follows the
   prototype: logo, a Library group (Catalogue, My loans, History & fines, Profile), an Admin group
   shown to admins only, and a footer with the user's initials, name, role and `SignOutButton`
   (`src/components/SignOutButton.jsx`: a log-out icon button with a "Sign out" tooltip, hidden

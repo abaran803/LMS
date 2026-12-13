@@ -21,6 +21,7 @@ export const API_PATHS = Object.freeze({
     DELETE: '/users/:userId',
   }),
   BOOKS: Object.freeze({
+    LIST: '/books',
     CREATE: '/books',
   }),
 });

@@ -5,6 +5,19 @@ import httpClient from '@services/httpClient.js';
 // with an `ApiError`. React code uses them through the hooks in `src/hooks/`.
 
 /**
+ * `GET /books` (any verified user). One page of the catalogue; deleted books are never listed.
+ * @param {{ page?: number, limit?: number, sortBy?: string, sortOrder?: string, search?: string,
+ *   genre?: string, isAvailable?: boolean }} params Left-out values use the server's defaults.
+ *   `search` matches the title, author or ISBN; `genre` matches exactly, ignoring case.
+ * @returns {Promise<{ books: object[], meta: { page: number, limit: number, total: number,
+ *   totalPages: number, hasNextPage: boolean, hasPrevPage: boolean } }>}
+ */
+export const listBooks = async (params) => {
+  const { data, meta } = await httpClient.get(API_PATHS.BOOKS.LIST, { params });
+  return { books: data, meta };
+};
+
+/**
  * `POST /books` (admin). Adds a book to the catalogue; it starts as available.
  * @param {{ title: string, author: string, isbn?: string | null, publisher?: string | null,
  *   publishedYear?: number | null, genre?: string | null, description?: string | null }} body

@@ -21,6 +21,7 @@ const userKeys = Object.freeze({
 const bookKeys = Object.freeze({
   all: ['books'],
   lists: () => [...bookKeys.all, 'list'],
+  list: (params) => [...bookKeys.lists(), params],
 });
 
 export const QUERY_KEYS = Object.freeze({

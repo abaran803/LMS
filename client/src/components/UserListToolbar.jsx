@@ -1,11 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { SearchIcon } from 'lucide-react';
-
 import { ACCOUNT_TYPES } from '@constants/accountType.js';
 import { USER_LIMITS } from '@constants/user.js';
-import { Input } from '@core/ui/input.jsx';
+import SearchInput from '@core/SearchInput.jsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@core/ui/select.jsx';
-import { useDebouncedValue } from '@hooks/useDebouncedValue.js';
 
 // Radix Select items can't have an empty value, so "no filter" is `all`.
 const ALL = 'all';
@@ -16,47 +12,22 @@ const toStatus = (isActive) =>
 const fromStatus = (status) => (status === ALL ? undefined : status === STATUS.ACTIVE);
 
 /**
- * Search box and filters of the admin user list. The search runs 300 ms after typing stops;
- * the filters apply at once. `params` and `setParams` come from `useUserListParams`.
+ * Search box and filters of the admin user list. The search runs 300 ms after typing stops
+ * (`SearchInput`); the filters apply at once. `params` and `setParams` come from `useUserListParams`.
  */
 const UserListToolbar = ({ params, setParams }) => {
   const { search, accountType, isActive } = params;
-  const [input, setInput] = useState(search);
-
-  // Follow the URL when it changes from outside the box (back button, "Clear filters").
-  const [syncedSearch, setSyncedSearch] = useState(search);
-  if (search !== syncedSearch) {
-    setSyncedSearch(search);
-    setInput(search);
-  }
-
-  // Write the debounced text to the URL only when it changes, so a URL change from outside isn't
-  // overwritten by the stale debounced value.
-  const debounced = useDebouncedValue(input.trim());
-  const lastDebounced = useRef(debounced);
-  useEffect(() => {
-    if (debounced === lastDebounced.current) return;
-    lastDebounced.current = debounced;
-    if (debounced !== search) setParams({ search: debounced }, { replace: true });
-  }, [debounced, search, setParams]);
 
   return (
     <div className="flex flex-wrap gap-2.5">
-      <div className="relative min-w-0 flex-1 basis-72">
-        <SearchIcon
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-        />
-        <Input
-          type="search"
-          aria-label="Search users"
-          placeholder="Search by name or email"
-          maxLength={USER_LIMITS.SEARCH_MAX}
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          className="pl-8"
-        />
-      </div>
+      <SearchInput
+        aria-label="Search users"
+        placeholder="Search by name or email"
+        maxLength={USER_LIMITS.SEARCH_MAX}
+        value={search}
+        onSearch={(text) => setParams({ search: text }, { replace: true })}
+        className="flex-1 basis-72"
+      />
 
       <Select
         value={accountType ?? ALL}

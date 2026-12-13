@@ -1,6 +1,14 @@
 import { z } from 'zod';
 
-import { BOOK_LIMITS, ISBN_PATTERN, ISBN_SEPARATORS } from '@constants/book.js';
+import {
+  BOOK_DEFAULT_SORT_BY,
+  BOOK_GENRES,
+  BOOK_LIMITS,
+  BOOK_SORT_FIELDS,
+  ISBN_PATTERN,
+  ISBN_SEPARATORS,
+} from '@constants/book.js';
+import { PAGE_SIZE_OPTIONS, PAGINATION, SORT_ORDER } from '@constants/pagination.js';
 
 // Field schemas mirroring the server's joi rules (server/src/modules/book/book.validation.js), so
 // a form catches what the server would reject before sending it. The server still validates;
@@ -63,3 +71,32 @@ export const bookFields = {
  * available, and only borrowing and reservations change it.
  */
 export const createBookSchema = z.object(bookFields);
+
+/**
+ * The catalogue's URL query (`/books?search=…&genre=History&page=2`), mirroring the server's
+ * `listBooksQuery`. It reads what anyone may type in the address bar, so it never fails: a
+ * missing or invalid value falls back to its default (`.catch`). `genre` must be one of
+ * `BOOK_GENRES`; `isAvailable` arrives as the string `true` / `false`.
+ */
+export const bookListParamsSchema = z.object({
+  page: z.coerce.number().int().min(1).catch(PAGINATION.DEFAULT_PAGE),
+  limit: z.coerce
+    .number()
+    .refine((value) => PAGE_SIZE_OPTIONS.includes(value))
+    .catch(PAGINATION.DEFAULT_LIMIT),
+  sortBy: z.enum(Object.values(BOOK_SORT_FIELDS)).catch(BOOK_DEFAULT_SORT_BY),
+  sortOrder: z.enum(Object.values(SORT_ORDER)).catch(SORT_ORDER.DESC),
+  search: z.string().trim().max(BOOK_LIMITS.SEARCH_MAX).catch(''),
+  genre: z.enum(BOOK_GENRES).optional().catch(undefined),
+  isAvailable: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional()
+    .catch(undefined),
+});
+
+/** The admin book list's URL query: search, sort and page only (it has no filters). */
+export const adminBookListParamsSchema = bookListParamsSchema.omit({
+  genre: true,
+  isAvailable: true,
+});
