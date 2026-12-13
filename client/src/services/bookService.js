@@ -1,3 +1,5 @@
+import { generatePath } from 'react-router';
+
 import { API_PATHS } from '@constants/apiPaths.js';
 import httpClient from '@services/httpClient.js';
 
@@ -15,6 +17,16 @@ import httpClient from '@services/httpClient.js';
 export const listBooks = async (params) => {
   const { data, meta } = await httpClient.get(API_PATHS.BOOKS.LIST, { params });
   return { books: data, meta };
+};
+
+/**
+ * `GET /books/:id` (any verified user). One book; a deleted or unknown id is a 404 `NOT_FOUND`.
+ * @param {string} bookId
+ * @returns {Promise<object>} The book.
+ */
+export const getBook = async (bookId) => {
+  const { data } = await httpClient.get(generatePath(API_PATHS.BOOKS.BY_ID, { bookId }));
+  return data;
 };
 
 /**

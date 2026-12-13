@@ -39,7 +39,6 @@ order except that `auth` comes first. Each builds the screens for its server mod
 
 ### C. `book`
 
-3. Get a book by id.
 4. Update a book (admin only).
 5. Delete a book (admin only).
 

@@ -72,6 +72,9 @@ export const bookFields = {
  */
 export const createBookSchema = z.object(bookFields);
 
+/** A book id in a URL (`/books/:bookId`): the server's ids are UUIDs. */
+export const bookIdSchema = z.uuid();
+
 /**
  * The catalogue's URL query (`/books?search=…&genre=History&page=2`), mirroring the server's
  * `listBooksQuery`. It reads what anyone may type in the address bar, so it never fails: a

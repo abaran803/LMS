@@ -98,7 +98,7 @@ the standard and say so in the reply.
   `@core/ui/…` and `@hooks/…` imports, delete an unused `import * as React`, turn its
   `function` declarations into arrow functions, and move any hook shadcn writes into a literal
   `client/@hooks/` folder into `src/hooks/`. In use:
-  `alert-dialog`, `badge`, `button`, `dialog`, `dropdown-menu`, `empty`, `field`, `input`, `label`,
+  `alert-dialog`, `badge`, `breadcrumb`, `button`, `dialog`, `dropdown-menu`, `empty`, `field`, `input`, `label`,
   `select`, `separator`, `sheet`, `sidebar`, `skeleton`, `sonner`, `spinner`, `switch`, `table`,
   `textarea`, `toggle`, `toggle-group`, `tooltip`. (`form` is an empty placeholder in the `radix-vega` registry;
   `field` replaces it.)
@@ -155,7 +155,7 @@ the standard and say so in the reply.
   to `/books`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, and `RequireAdmin`
   around `/admin/books`, `/admin/users`, `/admin/users/:userId`; `*` is the 404 page. Every page
   but the 404, the auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`,
-  `/reset-password`), `/books`, `/profile`, `/admin/books`, `/admin/users` and
+  `/reset-password`), `/books`, `/books/:bookId`, `/profile`, `/admin/books`, `/admin/users` and
   `/admin/users/:userId` is a placeholder for its feature module.
 - **Route errors**: React Router's `errorElement`, rendering `RouteError`
   (`src/core/RouteError.jsx`), at two levels: a pathless route just inside `AuthLayout` and
@@ -230,7 +230,8 @@ the standard and say so in the reply.
   never written by hand. One factory per resource, with only the keys a screen uses:
   `all` (`['<resource>']`), `lists()`, `list(params)`, `details()`, `detail(id)`, plus extras
   such as `users.me()`. Invalidate a parent key to refetch everything under it
-  (`QUERY_KEYS.users.all`). Defined so far: `users`, `books` (`all`, `lists()`, `list(params)`).
+  (`QUERY_KEYS.users.all`). Defined so far: `users`, `books` (`all`, `lists()`, `list(params)`,
+  `details()`, `detail(id)`).
 - **React Query Devtools**: `@tanstack/react-query-devtools` (dev dependency), rendered in
   `App.jsx`; it renders nothing in a production build. Its button sits bottom-right.
 - **Forms**: React Hook Form with zod through `zodResolver` (`@hookform/resolvers/zod`). Every
@@ -269,8 +270,8 @@ the standard and say so in the reply.
   `createBookSchema` built from them for the admin "Add a book" form. `bookListParamsSchema`
   parses the catalogue's URL query (`genre` one of `BOOK_GENRES`, `isAvailable` from `true` /
   `false`) and `adminBookListParamsSchema` (the same without `genre` and `isAvailable`) the admin
-  book list's. `userIdSchema` (a UUID) checks a
-  `:userId` URL param before it is sent. `userListParamsSchema` parses the admin user list's URL
+  book list's. `userIdSchema` and `bookIdSchema` (UUIDs) check a `:userId` / `:bookId` URL
+  param before it is sent. `userListParamsSchema` parses the admin user list's URL
   query (see Lists): every field has a `.catch` default, so a bad value in the address bar falls
   back instead of failing.
 - **Server errors on forms**: in a mutation's `onError`, call `applyServerErrors(form, error)`
@@ -291,14 +292,14 @@ the standard and say so in the reply.
   `useChangePassword.js`, `useVerifyEmail.js`, `useResendVerification.js`,
   `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`, `useUpdateProfile.js`,
   `useUsers.js`, `useUser.js`, `useCreateUser.js`, `useUpdateUser.js`, `useDeleteUser.js`,
-  `useBooks.js`, `useCreateBook.js`): a `useMutation` (or
+  `useBooks.js`, `useBook.js`, `useCreateBook.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
   endpoint takes (e.g. not `confirmPassword`). Services so far: `authService.js` (`register`,
   `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`, `forgotPassword`,
   `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `getUser`, `createUser`,
-  `updateUser`, `deleteUser`), `bookService.js` (`listBooks`, `createBook`). A list endpoint's
+  `updateUser`, `deleteUser`), `bookService.js` (`listBooks`, `getBook`, `createBook`). A list endpoint's
   function resolves with `{ <items>, meta }` (e.g. `{ users, meta }`), keeping the pagination
   `meta` (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
@@ -472,6 +473,20 @@ the standard and say so in the reply.
   `table-fixed`: the narrow columns have set widths (`w-20`…`w-44`), the book/title column takes
   the rest, and long titles, authors and genres are cut with `truncate` (full text in `title`). No results: "No books
   match" with "Clear search", else "No books yet".
+- **Book page**: `/books/:bookId` (`BookDetailPage`), as in the prototype without the Borrow /
+  Reserve card (it comes with modules D and E): a shadcn `Breadcrumb` ("Catalogue / <title>",
+  always back to the catalogue, admins included), then `BookDetails`
+  (`src/components/BookDetails.jsx`): the cover (a `5/7` image, a muted book-icon tile when it
+  fails to load), `AvailabilityBadge` and a genre badge, the title as the page's `h1`, "by
+  <author>", "About this book" (only when there is a description; line breaks kept) and an ISBN /
+  Publisher / Published / Genre grid ("Not set" when empty). The cover URL comes from
+  `getBookCoverUrl(book)` (`src/utils/book.js`): Project Gutenberg's cover for an ebook number,
+  fixed to ebook 10 for every book until books carry their own number. It calls `GET /books/:id`
+  through `useBook(bookId, { enabled })` (`src/hooks/useBook.js`), whose `placeholderData` is the
+  book's row from any cached list page, so arriving from a list shows the book at once; without
+  one, `BookDetailsSkeleton`. An id that fails `bookIdSchema` (no request is sent) or a 404
+  `NOT_FOUND`, even on a background refetch, shows a "Book not found" `Empty` with "Back to
+  catalogue"; other first-load errors show `ErrorState`.
 - **Add book**: `CreateBookDialog` (`src/components/CreateBookDialog.jsx`), as in the prototype:
   an "Add book" button opening a shadcn `Dialog` (scrolls inside when taller than the screen) with
   title and author (full width, marked `*`), ISBN and published year, publisher and genre (two
