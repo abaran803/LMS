@@ -19,22 +19,33 @@ const calculateFine = (dueAt, returnedAt) => {
 /**
  * Borrowing (§14.3, rules in SETUP_REMAINING.md). Every write runs in one transaction that first
  * locks the borrower's `users` row, so two requests of the same user are serialized and can't both
- * pass the 3-book limit (returns and renewals lock the borrower's row too). The book is claimed with a conditional update (`isAvailable` true →
- * false), so two users can't borrow the same copy; the `loans_book_open_key` index backs it up.
+ * pass the 3-book limit (returns, renewals and reservations lock the user's row too). The book is
+ * claimed with a conditional update (`isAvailable` true → false), so two users can't borrow the
+ * same copy; the `loans_book_open_key` index backs it up. A book reserved by the borrower is
+ * collected instead (it is already unavailable, set aside for them).
  */
 export default class BorrowService {
   /**
    * @param {{
    *   loanRepository: import('./loan.repository.js').default,
    *   fineRepository: import('./fine.repository.js').default,
+   *   reservationRepository: import('./reservation.repository.js').default,
    *   userRepository: import('#modules/user/user.repository.js').default,
    *   bookRepository: import('#modules/book/book.repository.js').default,
    *   database: import('#database/index.js').Database,
    * }} deps
    */
-  constructor({ loanRepository, fineRepository, userRepository, bookRepository, database }) {
+  constructor({
+    loanRepository,
+    fineRepository,
+    reservationRepository,
+    userRepository,
+    bookRepository,
+    database,
+  }) {
     this.loanRepository = loanRepository;
     this.fineRepository = fineRepository;
+    this.reservationRepository = reservationRepository;
     this.userRepository = userRepository;
     this.bookRepository = bookRepository;
     this.database = database;
@@ -42,13 +53,15 @@ export default class BorrowService {
 
   /**
    * Lends `bookId` to the user for `LOAN_RULES.LOAN_PERIOD_DAYS` days and marks the book
-   * unavailable.
+   * unavailable. When the user has an active reservation of the book, it is collected (marked
+   * `collected`) and becomes the loan. Otherwise another user's expired reservation of the book is
+   * expired first, so the book can be claimed.
    * @param {string} userId The signed-in user (`req.user.id`).
    * @param {string} bookId
    * @returns {Promise<object>} The new loan, with its book.
    * @throws {ApiError} 401 account gone, 403 inactive account, 404 no such book, 409 when the user
-   *   already has the book, has an overdue book, has unpaid fines or holds the maximum, or when
-   *   the book is lent out or reserved.
+   *   already has the book, has an overdue book, has unpaid fines or holds the maximum (loans and
+   *   reservations together), or when the book is lent out or reserved by someone else.
    */
   async borrow(userId, bookId) {
     const now = new Date();
@@ -71,15 +84,29 @@ export default class BorrowService {
       if (await this.fineRepository.hasUnpaid(userId, tx)) {
         throw ApiError.conflict(BORROW_MESSAGES.UNPAID_FINES);
       }
-      if (openLoans.length >= LOAN_RULES.MAX_OPEN_LOANS) {
+
+      const reservations = await this.reservationRepository.findActiveByUser(userId, now, tx);
+      const reservation = reservations.find((r) => r.bookId === bookId);
+      // A collected reservation becomes the loan, so it isn't counted twice.
+      const held = openLoans.length + reservations.length - (reservation ? 1 : 0);
+      if (held >= LOAN_RULES.MAX_OPEN_LOANS) {
         throw ApiError.conflict(BORROW_MESSAGES.LOAN_LIMIT_REACHED);
       }
 
-      if (!(await this.bookRepository.markUnavailableIfAvailable(bookId, tx))) {
-        // Nothing claimed: tell "missing" apart from "unavailable".
-        const book = await this.bookRepository.findById(bookId, tx);
-        if (!book) throw ApiError.notFound(BORROW_MESSAGES.BOOK_NOT_FOUND);
-        throw ApiError.conflict(BORROW_MESSAGES.BOOK_UNAVAILABLE);
+      if (reservation) {
+        // The book is already unavailable, set aside for this user. The user row lock keeps the
+        // reservation active since `findActiveByUser`; the check is kept as a safety net.
+        if (!(await this.reservationRepository.markCollectedIfActive(reservation.id, now, tx))) {
+          throw ApiError.conflict(BORROW_MESSAGES.BOOK_UNAVAILABLE);
+        }
+      } else {
+        await this.#releaseExpiredReservation(bookId, now, tx);
+        if (!(await this.bookRepository.markUnavailableIfAvailable(bookId, tx))) {
+          // Nothing claimed: tell "missing" apart from "unavailable".
+          const book = await this.bookRepository.findById(bookId, tx);
+          if (!book) throw ApiError.notFound(BORROW_MESSAGES.BOOK_NOT_FOUND);
+          throw ApiError.conflict(BORROW_MESSAGES.BOOK_UNAVAILABLE);
+        }
       }
 
       return this.loanRepository.create(
@@ -92,6 +119,19 @@ export default class BorrowService {
         tx,
       );
     });
+  }
+
+  /**
+   * Lazy reservation expiry (no background job yet): if the book's active reservation has passed
+   * its `expiresAt`, marks it `expired` and makes the book available again, so it can be claimed.
+   * @param {string} bookId
+   * @param {Date} now
+   * @param {import('#src/generated/prisma/index.js').Prisma.TransactionClient} tx
+   */
+  async #releaseExpiredReservation(bookId, now, tx) {
+    if (await this.reservationRepository.expireStaleForBook(bookId, now, tx)) {
+      await this.bookRepository.markAvailable(bookId, tx);
+    }
   }
 
   /**

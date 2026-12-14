@@ -59,6 +59,7 @@ model User {
   accountTokens AccountToken[]
   loans         Loan[]
   fines         Fine[]
+  reservations  Reservation[]
 
   @@index([accountType])
   @@index([createdAt])
@@ -143,7 +144,8 @@ model Book {
   updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
 
-  loans Loan[]
+  loans        Loan[]
+  reservations Reservation[]
 
   @@index([title])
   @@index([author])
@@ -204,4 +206,48 @@ model Fine {
 
   @@index([userId])
   @@map("fines")
+}
+
+/// Mirrored in src/modules/borrow/borrow.constants.js (`RESERVATION_STATUSES`): change both together.
+enum ReservationStatus {
+  active
+  /// The reserver borrowed the book.
+  collected
+  cancelled
+  /// Not collected before `expiresAt`.
+  expired
+
+  @@map("reservation_status")
+}
+
+/// A book set aside for one user (§14.3, rules in SETUP_REMAINING.md). Only an available book can
+/// be reserved, and reserving makes it unavailable, so nobody else can borrow it. `active` until
+/// the reserver borrows it (`collected`), cancels it (`cancelled`) or `expiresAt` passes
+/// (`expired`); `closedAt` is when it left `active`. Expiry is lazy (no background job yet): an
+/// active row past `expiresAt` is treated as expired, and is marked `expired` (and the book freed)
+/// the next time someone reserves or borrows that book. Rows are never deleted: they are history.
+///
+/// Constraints that live in SQL (see the create_reservations_table migration), not in this schema:
+/// - `reservations_book_active_key`: partial unique index on `book_id` WHERE `status = 'active'`,
+///   so a book has at most one active reservation (each book is a single copy).
+/// - `reservations_expires_after_reserved_check`: CHECK `expires_at > reserved_at`.
+/// - `reservations_closed_at_status_check`: `closed_at` is null exactly while `status = 'active'`.
+model Reservation {
+  id         String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String            @map("user_id") @db.Uuid
+  bookId     String            @map("book_id") @db.Uuid
+  status     ReservationStatus @default(active)
+  reservedAt DateTime          @default(now()) @map("reserved_at") @db.Timestamptz(6)
+  /// `RESERVATION_RULES.HOLD_PERIOD_DAYS` (30) after `reservedAt`.
+  expiresAt  DateTime          @map("expires_at") @db.Timestamptz(6)
+  closedAt   DateTime?         @map("closed_at") @db.Timestamptz(6)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+  @@index([bookId])
+  @@map("reservations")
 }
