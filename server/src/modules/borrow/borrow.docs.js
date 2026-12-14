@@ -200,10 +200,12 @@ export default Object.freeze({
         summary: 'Borrow a book',
         description:
           'Any signed-in, verified user, always for themselves. The loan is due ' +
-          `${LOAN_RULES.LOAN_PERIOD_DAYS} days later and the book becomes unavailable. Refused ` +
-          'while the user has an overdue book (not returned yet), has unpaid fines, already ' +
-          `holds ${LOAN_RULES.MAX_OPEN_LOANS} books or already has this one, and when the book ` +
-          'is lent out or reserved.',
+          `${LOAN_RULES.LOAN_PERIOD_DAYS} days later and the book becomes unavailable. A book ` +
+          'the user reserved is collected: the reservation is closed (`collected`) and becomes ' +
+          'the loan. Refused while the user has an overdue book (not returned yet), has unpaid ' +
+          `fines, already holds ${LOAN_RULES.MAX_OPEN_LOANS} books (open loans and active ` +
+          'reservations together) or already has this one, and when the book is lent out or ' +
+          'reserved by someone else. A reservation past its `expiresAt` no longer holds the book.',
         auth: DOCS_AUTH.BEARER,
         requestBody: requestBody({
           schema: {
@@ -252,11 +254,11 @@ export default Object.freeze({
           conflict(BORROW_MESSAGES.UNPAID_FINES, 'The user has at least one unpaid fine'),
           conflict(
             BORROW_MESSAGES.LOAN_LIMIT_REACHED,
-            `The user already holds ${LOAN_RULES.MAX_OPEN_LOANS} books`,
+            `The user's open loans and active reservations (other than this book's) add up to ${LOAN_RULES.MAX_OPEN_LOANS}`,
           ),
           conflict(
             BORROW_MESSAGES.BOOK_UNAVAILABLE,
-            'Someone else has the book, or it is reserved',
+            'Someone else has the book, or someone else reserved it',
           ),
           validationCase('Missing or invalid `bookId`', [
             { location: 'body', field: 'bookId', message: 'bookId must be a valid GUID' },

@@ -1,0 +1,63 @@
+meta {
+  name: Reserve a book
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/v1/reservations
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "bookId": "3f8a2c71-6b4e-4d19-a0c5-7e2b9d1f4a86"
+  }
+}
+
+docs {
+  # Reserve a book
+
+  `POST /api/v1/reservations`. Auth: Bearer access token (collection auth).
+
+  Any signed-in, verified user, always for themselves. Only an available book can be reserved; it becomes unavailable to everyone else until the user borrows it (`POST /loans` collects the reservation) or the reservation expires after 30 days. Reservations count toward the 3-book limit together with open loans. Refused while the user has an overdue book or unpaid fines, already has or has reserved this book, or already holds 3 books, and when the book is lent out or reserved. An expired reservation frees its book the next time someone reserves or borrows it.
+
+  ### Body (JSON)
+
+  | Field | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | bookId | string | yes | format uuid | The book to reserve. |
+
+  ### Responses
+
+  - **201**: The new reservation, with its book and the reserver.
+    - message: `Book reserved successfully`
+  - **400**: Bad request: Body is not valid JSON
+    - `BAD_REQUEST` `Malformed JSON body`: Body is not valid JSON
+  - **401**: Unauthenticated: No `Authorization` header; Malformed header, bad signature or not an access token; Access token expired: call `/auth/refresh`; The account was deleted after the access token was issued
+    - `UNAUTHORIZED` `Authentication required`: No `Authorization` header
+    - `TOKEN_INVALID` `Token is invalid`: Malformed header, bad signature or not an access token
+    - `TOKEN_EXPIRED` `Token has expired`: Access token expired: call `/auth/refresh`
+    - `TOKEN_INVALID` `Token is invalid`: The account was deleted after the access token was issued
+  - **403**: Forbidden: Access token of an unverified account; The account was deactivated after the access token was issued
+    - `EMAIL_NOT_VERIFIED` `Verify your email address to continue`: Access token of an unverified account
+    - `FORBIDDEN` `This account is deactivated`: The account was deactivated after the access token was issued
+  - **404**: Not found: No such book, or it was deleted
+    - `NOT_FOUND` `Book not found`: No such book, or it was deleted
+  - **409**: Conflict: The user has borrowed this book; The user already reserved this book; One of the books the user holds is past its due date; The user has at least one unpaid fine; The user's open loans and active reservations add up to 3; Someone has borrowed or reserved the book
+    - `CONFLICT` `You already have this book`: The user has borrowed this book
+    - `CONFLICT` `You have already reserved this book`: The user already reserved this book
+    - `CONFLICT` `Return your overdue books before reserving a book`: One of the books the user holds is past its due date
+    - `CONFLICT` `Pay your outstanding fines before reserving a book`: The user has at least one unpaid fine
+    - `CONFLICT` `You can borrow or reserve at most 3 books at a time`: The user's open loans and active reservations add up to 3
+    - `CONFLICT` `This book is lent out or reserved`: Someone has borrowed or reserved the book
+  - **413**: Payload too large: Body over 1mb
+    - `PAYLOAD_TOO_LARGE` `Request body is too large`: Body over 1mb
+  - **422**: Validation failed: Missing or invalid `bookId`
+    - `VALIDATION_ERROR` `Validation failed`: Missing or invalid `bookId`
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

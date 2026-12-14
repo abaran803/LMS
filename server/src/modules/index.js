@@ -13,6 +13,7 @@ import BookModule from './book/book.module.js';
 import BorrowModule from './borrow/borrow.module.js';
 import DocsModule from './docs/docs.module.js';
 import HealthModule from './health/health.module.js';
+import ReservationModule from './reservation/reservation.module.js';
 import UserModule from './user/user.module.js';
 
 const healthModule = new HealthModule();
@@ -20,6 +21,7 @@ const userModule = new UserModule();
 const authModule = new AuthModule({ userModule });
 const bookModule = new BookModule();
 const borrowModule = new BorrowModule({ userModule, bookModule });
+const reservationModule = new ReservationModule({ userModule, bookModule, borrowModule });
 
 /** Root modules with `docs` (the Swagger docs and the Bruno collection are built from them). */
 export const documentedRootModules = Object.freeze([healthModule]);
@@ -29,6 +31,7 @@ export const documentedApiModules = Object.freeze([
   userModule,
   bookModule,
   borrowModule,
+  reservationModule,
 ]);
 
 // Last: it documents every module above, and fails at startup if one has no docs.

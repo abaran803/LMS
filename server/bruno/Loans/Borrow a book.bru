@@ -21,7 +21,7 @@ docs {
 
   `POST /api/v1/loans`. Auth: Bearer access token (collection auth).
 
-  Any signed-in, verified user, always for themselves. The loan is due 15 days later and the book becomes unavailable. Refused while the user has an overdue book (not returned yet), has unpaid fines, already holds 3 books or already has this one, and when the book is lent out or reserved.
+  Any signed-in, verified user, always for themselves. The loan is due 15 days later and the book becomes unavailable. A book the user reserved is collected: the reservation is closed (`collected`) and becomes the loan. Refused while the user has an overdue book (not returned yet), has unpaid fines, already holds 3 books (open loans and active reservations together) or already has this one, and when the book is lent out or reserved by someone else. A reservation past its `expiresAt` no longer holds the book.
 
   ### Body (JSON)
 
@@ -45,12 +45,12 @@ docs {
     - `FORBIDDEN` `This account is deactivated`: The account was deactivated after the access token was issued
   - **404**: Not found: No such book, or it was deleted
     - `NOT_FOUND` `Book not found`: No such book, or it was deleted
-  - **409**: Conflict: The user already has this book; One of the books the user holds is past its due date; The user has at least one unpaid fine; The user already holds 3 books; Someone else has the book, or it is reserved
+  - **409**: Conflict: The user already has this book; One of the books the user holds is past its due date; The user has at least one unpaid fine; The user's open loans and active reservations (other than this book's) add up to 3; Someone else has the book, or someone else reserved it
     - `CONFLICT` `You already have this book`: The user already has this book
     - `CONFLICT` `Return your overdue books before borrowing another`: One of the books the user holds is past its due date
     - `CONFLICT` `Pay your outstanding fines before borrowing another book`: The user has at least one unpaid fine
-    - `CONFLICT` `You can hold at most 3 books at a time`: The user already holds 3 books
-    - `CONFLICT` `This book is lent out or reserved`: Someone else has the book, or it is reserved
+    - `CONFLICT` `You can borrow or reserve at most 3 books at a time`: The user's open loans and active reservations (other than this book's) add up to 3
+    - `CONFLICT` `This book is lent out or reserved`: Someone else has the book, or someone else reserved it
   - **413**: Payload too large: Body over 1mb
     - `PAYLOAD_TOO_LARGE` `Request body is too large`: Body over 1mb
   - **422**: Validation failed: Missing or invalid `bookId`

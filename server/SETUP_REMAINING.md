@@ -17,7 +17,12 @@ refresh with rotation, logout, change password, email verification with a 3-day 
 password reset) are done, together with the email service (`MailService`, Resend or log).
 Module A (`book`: add, list, get, update and delete books) is done. Module B (`borrow`: borrow
 a book, return it with late fines and renew it, list my open loans (`GET /loans/me`), with the
-`loans` and `fines` tables) is done.
+`loans` and `fines` tables) is done. Module C (`reservation`: reserve a book, `POST /reservations`,
+and cancel it, `POST /reservations/:id/cancel`, with the `reservations` table, owned by the
+borrow module) is done. Reservations count toward the
+3-book limit, need no overdue books or unpaid fines, and only available books can be reserved.
+Borrowing a reserved book collects the reservation. Expiry is lazy: a stale reservation is
+expired when someone next reserves or borrows that book.
 
 ## Domain modules (CLAUDE.md §14)
 
@@ -37,11 +42,6 @@ already done in the `user` module (`GET /users`, `PATCH /users/:id`, `DELETE /us
 - A borrowed book (renewed or not) can't be borrowed by anyone else until it's returned.
 - Reserving a book sets it aside for that user only, so nobody else can borrow it. A reservation
   expires if the user doesn't collect the book within **30 days**.
-
-### C. `reservation`: reservation management
-
-1. Reserve a book.
-2. Cancel a reservation.
 
 ### D. History and fines
 
