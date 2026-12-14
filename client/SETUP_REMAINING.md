@@ -37,10 +37,6 @@ hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tai
 The same modules and parts as the server (see `server/SETUP_REMAINING.md`), in the server's
 order except that `auth` comes first. Each builds the screens for its server module.
 
-### E. `reservation`: reservation management _(waits for the server module)_
-
-2. Cancel a reservation.
-
 ### F. History and fines _(waits for the server module)_
 
 1. Get the borrowing history.

@@ -35,5 +35,7 @@ export const API_PATHS = Object.freeze({
   }),
   RESERVATIONS: Object.freeze({
     CREATE: '/reservations',
+    MINE: '/reservations/me',
+    CANCEL: '/reservations/:reservationId/cancel',
   }),
 });

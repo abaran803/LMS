@@ -7,7 +7,7 @@ import { reserveBook } from '@services/reservationService.js';
 
 /**
  * Reserves a book for the signed-in user. Call it as `mutate(bookId)`. On success the cached book
- * is marked unavailable at once and every book query is invalidated. On a 404 (deleted meanwhile)
+ * is marked unavailable at once and every book and reservation query is invalidated. On a 404 (deleted meanwhile)
  * or a 409 (e.g. lent out meanwhile) the book and the lists are refetched, so the page shows "Book
  * not found" or the book as unavailable. Toasts and messages are left to the caller.
  */
@@ -21,6 +21,7 @@ export const useReserveBook = () => {
         book ? { ...book, isAvailable: false } : book,
       );
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.books.all });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.reservations.all });
     },
     onError: (error, bookId) => {
       const { code } = ApiError.from(error);
