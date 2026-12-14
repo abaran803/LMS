@@ -7,7 +7,7 @@ import { borrowBook } from '@services/borrowService.js';
 
 /**
  * Borrows a book for the signed-in user. Call it as `mutate(bookId)`. On success the cached book
- * is marked unavailable at once and every book query is invalidated. On a 404 (deleted
+ * is marked unavailable at once and every book and loan query is invalidated. On a 404 (deleted
  * meanwhile) or a 409 (e.g. lent out meanwhile) the book and the lists are refetched, so the page
  * shows "Book not found" or the book as unavailable. Toasts and messages are left to the caller.
  */
@@ -21,6 +21,7 @@ export const useBorrowBook = () => {
         book ? { ...book, isAvailable: false } : book,
       );
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.books.all });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.loans.all });
     },
     onError: (error, bookId) => {
       const { code } = ApiError.from(error);

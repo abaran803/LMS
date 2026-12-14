@@ -26,7 +26,14 @@ const bookKeys = Object.freeze({
   detail: (bookId) => [...bookKeys.details(), bookId],
 });
 
+// The signed-in user's loans. `mine()` is their open loans (`GET /loans/me`).
+const loanKeys = Object.freeze({
+  all: ['loans'],
+  mine: () => [...loanKeys.all, 'me'],
+});
+
 export const QUERY_KEYS = Object.freeze({
   users: userKeys,
   books: bookKeys,
+  loans: loanKeys,
 });

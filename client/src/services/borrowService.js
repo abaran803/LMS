@@ -1,3 +1,5 @@
+import { generatePath } from 'react-router';
+
 import { API_PATHS } from '@constants/apiPaths.js';
 import httpClient from '@services/httpClient.js';
 
@@ -16,5 +18,30 @@ import httpClient from '@services/httpClient.js';
  */
 export const borrowBook = async (bookId) => {
   const { data } = await httpClient.post(API_PATHS.LOANS.CREATE, { bookId });
+  return data;
+};
+
+/**
+ * `GET /loans/me` (any verified user). The signed-in user's open loans, soonest due first, each
+ * with its `book` (`id`, `title`, `author`, `isbn`). At most `LOAN_RULES.MAX_OPEN_LOANS`, so no
+ * pagination.
+ * @returns {Promise<object[]>} `[]` when the user holds no books.
+ */
+export const listMyLoans = async () => {
+  const { data } = await httpClient.get(API_PATHS.LOANS.MINE);
+  return data;
+};
+
+/**
+ * `POST /loans/:id/return` (the borrower, or an admin). Closes the loan and makes the book
+ * available again; a late return creates an unpaid fine of `LOAN_RULES.FINE_PER_DAY` per day, or
+ * part of a day, past `dueAt`. Someone else's or an unknown loan is a 404 `NOT_FOUND`, one
+ * already returned a 409 `CONFLICT`.
+ * @param {string} loanId
+ * @returns {Promise<{ loan: object, fine: object | null }>} The closed loan, and its fine
+ *   (`amount` in rupees as a decimal string), `null` when returned on time.
+ */
+export const returnLoan = async (loanId) => {
+  const { data } = await httpClient.post(generatePath(API_PATHS.LOANS.RETURN, { loanId }));
   return data;
 };
