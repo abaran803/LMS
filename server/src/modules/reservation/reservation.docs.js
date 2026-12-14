@@ -145,6 +145,26 @@ export default Object.freeze({
   },
   schemas: RESERVATION_DOC_SCHEMAS,
   paths: {
+    '/me': {
+      get: operation({
+        summary: 'List my reservations',
+        description:
+          "The signed-in user's active reservations, each with its book, soonest to expire " +
+          `first. At most ${LOAN_RULES.MAX_OPEN_LOANS}, so there is no pagination; an empty ` +
+          'array when the user has none. Collected, cancelled and expired reservations are not ' +
+          'included, nor one past `expiresAt` that has not been marked `expired` yet.',
+        auth: DOCS_AUTH.BEARER,
+        responses: {
+          [HTTP_STATUS.OK]: successResponse({
+            description: 'Active reservations, soonest to expire first.',
+            message: RESERVATION_MESSAGES.MY_RESERVATIONS_LISTED,
+            dataSchema: { type: 'array', items: schemaRef('Reservation') },
+            data: [RESERVATION_EXAMPLE],
+          }),
+        },
+        errors: [...VERIFIED_TOKEN_ERRORS, ...API_ERRORS],
+      }),
+    },
     '/': {
       post: operation({
         summary: 'Reserve a book',

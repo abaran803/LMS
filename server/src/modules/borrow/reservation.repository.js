@@ -1,4 +1,5 @@
 import BaseRepository from '#common/base/BaseRepository.js';
+import { SORT_ORDER } from '#common/constants/index.js';
 
 import {
   RESERVATION_MODEL,
@@ -32,6 +33,23 @@ export default class ReservationRepository extends BaseRepository {
     return this.model(tx).findMany({
       where: { userId, status: RESERVATION_STATUSES.ACTIVE, expiresAt: { gt: now } },
       select: { id: true, bookId: true },
+    });
+  }
+
+  /**
+   * The user's active reservations that have not expired by `now`, with their book and user
+   * (`RESERVATION_PUBLIC_SELECT`), soonest `expiresAt` first (`id` breaks ties). At most
+   * `LOAN_RULES.MAX_OPEN_LOANS` rows, so no pagination.
+   * @param {string} userId
+   * @param {Date} now
+   * @param {TransactionClient} [tx]
+   * @returns {Promise<object[]>}
+   */
+  listActiveByUser(userId, now, tx) {
+    return this.model(tx).findMany({
+      where: { userId, status: RESERVATION_STATUSES.ACTIVE, expiresAt: { gt: now } },
+      select: this.select,
+      orderBy: [{ expiresAt: SORT_ORDER.ASC }, { id: SORT_ORDER.ASC }],
     });
   }
 

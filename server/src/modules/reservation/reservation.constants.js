@@ -2,6 +2,9 @@ import { DAY_MS, LOAN_RULES } from '#modules/borrow/borrow.constants.js';
 
 export const RESERVATION_PATH = '/reservations';
 
+/** `GET /reservations/me`: the signed-in user's active reservations. */
+export const RESERVATION_ME_PATH = '/me';
+
 export const RESERVATION_CANCEL_PATH = '/:id/cancel';
 
 /** Library rules (SETUP_REMAINING.md → Library rules). */
@@ -13,6 +16,7 @@ export const RESERVATION_RULES = Object.freeze({
 
 export const RESERVATION_MESSAGES = Object.freeze({
   RESERVED: 'Book reserved successfully',
+  MY_RESERVATIONS_LISTED: 'Reservations fetched successfully',
   CANCELLED: 'Reservation cancelled successfully',
   RESERVATION_NOT_FOUND: 'Reservation not found',
   ALREADY_CANCELLED: 'This reservation has already been cancelled',

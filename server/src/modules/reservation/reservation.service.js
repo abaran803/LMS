@@ -112,6 +112,18 @@ export default class ReservationService {
   }
 
   /**
+   * The user's active reservations, each with its book, soonest to expire first. One past
+   * `expiresAt` but still `active` (expiry is lazy) is left out: it no longer holds the book.
+   * @param {string} userId The signed-in user (`req.user.id`).
+   * @returns {Promise<object[]>} At most `LOAN_RULES.MAX_OPEN_LOANS` reservations
+   *   (`toReservationResponse`); `[]` when none.
+   */
+  async listMyActiveReservations(userId) {
+    const reservations = await this.reservationRepository.listActiveByUser(userId, new Date());
+    return reservations.map(toReservationResponse);
+  }
+
+  /**
    * Cancels an active reservation and makes its book available again. A reservation past
    * `expiresAt` that is still `active` (expiry is lazy) is marked `expired` instead, its book is
    * freed all the same, and the cancel is refused: it had already lapsed.
