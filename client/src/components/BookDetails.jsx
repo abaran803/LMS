@@ -38,10 +38,10 @@ const BookCover = ({ book }) => {
 
 /**
  * One book's page, as in the prototype: the cover, then availability and genre badges, the title
- * (the page's `h1`), the author, "About this book" (only with a description) and an ISBN /
- * Publisher / Published / Genre grid.
+ * (the page's `h1`), the author, `children` (e.g. the borrow card), "About this book" (only with a
+ * description) and an ISBN / Publisher / Published / Genre grid.
  */
-const BookDetails = ({ book }) => (
+const BookDetails = ({ book, children }) => (
   <div className="flex flex-wrap items-start gap-10">
     <BookCover book={book} />
 
@@ -58,6 +58,8 @@ const BookDetails = ({ book }) => (
         <h1 className="text-3xl font-semibold break-words">{book.title}</h1>
         <p className="text-base break-words text-muted-foreground">by {book.author}</p>
       </div>
+
+      {children}
 
       {book.description && (
         <section className="space-y-2">

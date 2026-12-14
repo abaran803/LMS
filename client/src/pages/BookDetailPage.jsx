@@ -1,7 +1,10 @@
 import { BookXIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
 import BookDetails, { BookDetailsSkeleton } from '@components/BookDetails.jsx';
+import BorrowBookCard from '@components/BorrowBookCard.jsx';
+import BorrowedBanner from '@components/BorrowedBanner.jsx';
 import DeleteBookDialog from '@components/DeleteBookDialog.jsx';
 import EditBookDialog from '@components/EditBookDialog.jsx';
 import { ACCOUNT_TYPES } from '@constants/accountType.js';
@@ -51,10 +54,12 @@ const BookNotFound = () => (
 // `/books/:bookId`: one book. An id that isn't a UUID is "not found" without a request; so is a
 // 404, even on a background refetch (the book was deleted meanwhile). Admins get "Edit" and
 // "Delete" buttons right of the breadcrumb once the book is shown; deleting goes to the admin
-// book list.
+// book list. Everyone gets the borrow card; after borrowing, a banner above the book gives the due
+// date (only on that book's page: the page stays mounted when moving to another book).
 const BookDetailPage = () => {
   const { bookId } = useParams();
   const navigate = useNavigate();
+  const [loan, setLoan] = useState(null);
   const isValidId = bookIdSchema.safeParse(bookId).success;
   const { data: book, error, isError, refetch } = useBook(bookId, { enabled: isValidId });
   const isNotFound = !isValidId || error?.code === ERROR_CODES.NOT_FOUND;
@@ -65,7 +70,11 @@ const BookDetailPage = () => {
     if (isNotFound) return <BookNotFound />;
     if (isError && !book) return <ErrorState error={error} onRetry={refetch} />;
     if (!book) return <BookDetailsSkeleton />;
-    return <BookDetails book={book} />;
+    return (
+      <BookDetails book={book}>
+        <BorrowBookCard key={book.id} book={book} onBorrowed={setLoan} />
+      </BookDetails>
+    );
   };
 
   return (
@@ -110,6 +119,7 @@ const BookDetailPage = () => {
         )}
       </div>
 
+      {isShown && loan?.bookId === book.id && <BorrowedBanner loan={loan} />}
       {renderContent()}
     </div>
   );
