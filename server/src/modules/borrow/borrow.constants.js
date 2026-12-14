@@ -5,6 +5,9 @@ export const FINE_MODEL = 'fine';
 
 export const BORROW_PATH = '/loans';
 
+/** `GET /loans/me`: the signed-in user's open loans. */
+export const BORROW_ME_PATH = '/me';
+
 export const BORROW_RETURN_PATH = '/:id/return';
 
 export const BORROW_RENEW_PATH = '/:id/renew';
@@ -57,6 +60,7 @@ export const FINE_PUBLIC_SELECT = Object.freeze({
 
 export const BORROW_MESSAGES = Object.freeze({
   BORROWED: 'Book borrowed successfully',
+  MY_LOANS_LISTED: 'Loans fetched successfully',
   RETURNED: 'Book returned successfully',
   RENEWED: 'Loan renewed successfully',
   LOAN_NOT_FOUND: 'Loan not found',

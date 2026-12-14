@@ -1,4 +1,5 @@
 import BaseRepository from '#common/base/BaseRepository.js';
+import { SORT_ORDER } from '#common/constants/index.js';
 
 import { LOAN_MODEL, LOAN_PUBLIC_SELECT } from './borrow.constants.js';
 
@@ -24,6 +25,21 @@ export default class LoanRepository extends BaseRepository {
     return this.model(tx).findMany({
       where: { userId, returnedAt: null },
       select: { bookId: true, dueAt: true },
+    });
+  }
+
+  /**
+   * The user's open loans with their book (`LOAN_PUBLIC_SELECT`), soonest due first (`id` breaks
+   * ties). At most `LOAN_RULES.MAX_OPEN_LOANS` rows, so no pagination.
+   * @param {string} userId
+   * @param {TransactionClient} [tx]
+   * @returns {Promise<object[]>}
+   */
+  listOpenByUser(userId, tx) {
+    return this.model(tx).findMany({
+      where: { userId, returnedAt: null },
+      select: this.select,
+      orderBy: [{ dueAt: SORT_ORDER.ASC }, { id: SORT_ORDER.ASC }],
     });
   }
 
