@@ -7,6 +7,7 @@ import BorrowBookCard from '@components/BorrowBookCard.jsx';
 import BorrowedBanner from '@components/BorrowedBanner.jsx';
 import DeleteBookDialog from '@components/DeleteBookDialog.jsx';
 import EditBookDialog from '@components/EditBookDialog.jsx';
+import ReservedBanner from '@components/ReservedBanner.jsx';
 import { ACCOUNT_TYPES } from '@constants/accountType.js';
 import { ERROR_CODES } from '@constants/errorCodes.js';
 import { ROUTES } from '@constants/routes.js';
@@ -54,12 +55,15 @@ const BookNotFound = () => (
 // `/books/:bookId`: one book. An id that isn't a UUID is "not found" without a request; so is a
 // 404, even on a background refetch (the book was deleted meanwhile). Admins get "Edit" and
 // "Delete" buttons right of the breadcrumb once the book is shown; deleting goes to the admin
-// book list. Everyone gets the borrow card; after borrowing, a banner above the book gives the due
-// date (only on that book's page: the page stays mounted when moving to another book).
+// book list. Everyone gets the borrow card (Borrow and Reserve); after borrowing, a banner above
+// the book gives the due date, after reserving the collect-by date (only on that book's page: the
+// page stays mounted when moving to another book). Borrowing a book just reserved (collecting it)
+// replaces the reserved banner with the borrowed one.
 const BookDetailPage = () => {
   const { bookId } = useParams();
   const navigate = useNavigate();
   const [loan, setLoan] = useState(null);
+  const [reservation, setReservation] = useState(null);
   const isValidId = bookIdSchema.safeParse(bookId).success;
   const { data: book, error, isError, refetch } = useBook(bookId, { enabled: isValidId });
   const isNotFound = !isValidId || error?.code === ERROR_CODES.NOT_FOUND;
@@ -72,7 +76,15 @@ const BookDetailPage = () => {
     if (!book) return <BookDetailsSkeleton />;
     return (
       <BookDetails book={book}>
-        <BorrowBookCard key={book.id} book={book} onBorrowed={setLoan} />
+        <BorrowBookCard
+          key={book.id}
+          book={book}
+          onBorrowed={(newLoan) => {
+            setLoan(newLoan);
+            setReservation(null);
+          }}
+          onReserved={setReservation}
+        />
       </BookDetails>
     );
   };
@@ -120,6 +132,7 @@ const BookDetailPage = () => {
       </div>
 
       {isShown && loan?.bookId === book.id && <BorrowedBanner loan={loan} />}
+      {isShown && reservation?.book.id === book.id && <ReservedBanner reservation={reservation} />}
       {renderContent()}
     </div>
   );

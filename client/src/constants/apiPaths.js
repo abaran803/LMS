@@ -33,4 +33,7 @@ export const API_PATHS = Object.freeze({
     RETURN: '/loans/:loanId/return',
     RENEW: '/loans/:loanId/renew',
   }),
+  RESERVATIONS: Object.freeze({
+    CREATE: '/reservations',
+  }),
 });

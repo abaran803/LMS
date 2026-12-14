@@ -2,9 +2,11 @@ import { toast } from 'sonner';
 
 import { ERROR_CODES } from '@constants/errorCodes.js';
 import { LOAN_RULES } from '@constants/loan.js';
+import { RESERVATION_RULES } from '@constants/reservation.js';
 import { Button } from '@core/ui/button.jsx';
 import { Spinner } from '@core/ui/spinner.jsx';
 import { useBorrowBook } from '@hooks/useBorrowBook.js';
+import { useReserveBook } from '@hooks/useReserveBook.js';
 import ApiError from '@services/ApiError.js';
 import { formatDate } from '@utils/date.js';
 
@@ -16,57 +18,96 @@ const Notice = ({ children }) => (
   </p>
 );
 
+/** The 409 among `errors` (the server's refusal, whose message says why), else `null`. */
+const findRefusal = (...errors) =>
+  errors
+    .map((error) => error && ApiError.from(error))
+    .find((e) => e?.code === ERROR_CODES.CONFLICT) ?? null;
+
 /**
- * The book page's borrow card, as in the prototype (without Reserve, which comes with module E):
- * a "Borrow for 15 days" button, a warning box and the library's rules. One click borrows; on
- * success it toasts the due date and calls `onBorrowed(loan)`. A refusal (409, e.g. unpaid fines
- * or the loan limit) shows the server's message in the warning box until the next try; other
- * errors toast. An unavailable book disables the button and says why. Key it by the book's id so
- * its state doesn't carry over to another book.
+ * The book page's borrow card, as in the prototype: a primary "Borrow for 15 days" button, an
+ * outline "Reserve" button, a warning box and the library's rules. One click each, no confirm. On
+ * success each toasts and calls `onBorrowed(loan)` / `onReserved(reservation)`. A refusal (409,
+ * e.g. unpaid fines or the limit) shows the server's message in the warning box until the next
+ * try; other errors toast. An unavailable book disables both and says why, except right after
+ * this user reserved it here: Borrow stays on so they can collect it (the client can't tell who
+ * reserved a book, so after a reload it's disabled again). Key it by the book's id so its state
+ * doesn't carry over to another book.
  */
-const BorrowBookCard = ({ book, onBorrowed }) => {
-  const { mutate: borrowBook, isPending, isSuccess, error } = useBorrowBook();
-  const refusal = error && ApiError.from(error).code === ERROR_CODES.CONFLICT ? error : null;
+const BorrowBookCard = ({ book, onBorrowed, onReserved }) => {
+  const borrow = useBorrowBook();
+  const reserve = useReserveBook();
+  const isBorrowed = borrow.isSuccess;
+  const isReserved = reserve.isSuccess && !isBorrowed;
+  const isPending = borrow.isPending || reserve.isPending;
+  const refusal = findRefusal(borrow.error, reserve.error);
+
+  const toastUnlessRefused = (error) => {
+    const apiError = ApiError.from(error);
+    if (apiError.code !== ERROR_CODES.CONFLICT) toast.error(apiError.message);
+  };
 
   const onBorrow = () => {
-    borrowBook(book.id, {
+    reserve.reset();
+    borrow.mutate(book.id, {
       onSuccess: (loan) => {
         toast.success(`Borrowed “${book.title}”. Due back on ${formatDate(loan.dueAt)}.`);
         onBorrowed?.(loan);
       },
-      onError: (borrowError) => {
-        const apiError = ApiError.from(borrowError);
-        if (apiError.code !== ERROR_CODES.CONFLICT) toast.error(apiError.message);
+      onError: toastUnlessRefused,
+    });
+  };
+
+  const onReserve = () => {
+    borrow.reset();
+    reserve.mutate(book.id, {
+      onSuccess: (reservation) => {
+        toast.success(
+          `Reserved “${book.title}”. Collect it by ${formatDate(reservation.expiresAt)}.`,
+        );
+        onReserved?.(reservation);
       },
+      onError: toastUnlessRefused,
     });
   };
 
   const renderNotice = () => {
-    if (refusal) return <Notice>{ApiError.from(refusal).message}</Notice>;
-    if (!book.isAvailable && !isSuccess) return <Notice>{UNAVAILABLE_HINT}</Notice>;
+    if (refusal) return <Notice>{refusal.message}</Notice>;
+    if (!book.isAvailable && !isBorrowed && !isReserved) return <Notice>{UNAVAILABLE_HINT}</Notice>;
     return null;
   };
 
   return (
     <section
-      aria-label="Borrow this book"
+      aria-label="Borrow or reserve this book"
       className="flex flex-col gap-3.5 rounded-xl border bg-card p-5 shadow-xs"
     >
-      <div>
+      <div className="flex flex-wrap gap-2.5">
         <Button
           size="lg"
           className="px-5"
-          disabled={!book.isAvailable || isPending}
+          disabled={(!book.isAvailable && !isReserved) || isBorrowed || isPending}
           onClick={onBorrow}
         >
-          {isPending && <Spinner />}
+          {borrow.isPending && <Spinner />}
           Borrow for {LOAN_RULES.LOAN_PERIOD_DAYS} days
+        </Button>
+        <Button
+          size="lg"
+          variant="outline"
+          className="px-5"
+          disabled={!book.isAvailable || isBorrowed || isReserved || isPending}
+          onClick={onReserve}
+        >
+          {reserve.isPending && <Spinner />}
+          Reserve
         </Button>
       </div>
       {renderNotice()}
       <p className="text-[13px] text-muted-foreground">
         You can hold up to {LOAN_RULES.MAX_OPEN_LOANS} books at a time. Loans can be renewed up to{' '}
-        {LOAN_RULES.MAX_RENEWALS} times. Late returns cost Rs {LOAN_RULES.FINE_PER_DAY} a day.
+        {LOAN_RULES.MAX_RENEWALS} times. Late returns cost Rs {LOAN_RULES.FINE_PER_DAY} a day. A
+        reservation is kept for {RESERVATION_RULES.HOLD_PERIOD_DAYS} days.
       </p>
     </section>
   );
