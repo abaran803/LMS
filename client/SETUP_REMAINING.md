@@ -39,7 +39,6 @@ order except that `auth` comes first. Each builds the screens for its server mod
 
 ### D. `borrow`: borrowing and returning _(waits for the server module)_
 
-1. Borrow a book.
 2. Return a borrowed book.
 3. Renew a borrowed book.
 

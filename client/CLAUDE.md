@@ -293,7 +293,8 @@ the standard and say so in the reply.
   `useChangePassword.js`, `useVerifyEmail.js`, `useResendVerification.js`,
   `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`, `useUpdateProfile.js`,
   `useUsers.js`, `useUser.js`, `useCreateUser.js`, `useUpdateUser.js`, `useDeleteUser.js`,
-  `useBooks.js`, `useBook.js`, `useCreateBook.js`, `useUpdateBook.js`, `useDeleteBook.js`): a `useMutation` (or
+  `useBooks.js`, `useBook.js`, `useCreateBook.js`, `useUpdateBook.js`, `useDeleteBook.js`,
+  `useBorrowBook.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
@@ -301,7 +302,7 @@ the standard and say so in the reply.
   `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`, `forgotPassword`,
   `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `getUser`, `createUser`,
   `updateUser`, `deleteUser`), `bookService.js` (`listBooks`, `getBook`, `createBook`,
-  `updateBook`, `deleteBook`). A list endpoint's
+  `updateBook`, `deleteBook`), `borrowService.js` (`borrowBook`). A list endpoint's
   function resolves with `{ <items>, meta }` (e.g. `{ users, meta }`), keeping the pagination
   `meta` (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
@@ -477,8 +478,8 @@ the standard and say so in the reply.
   `table-fixed`: the narrow columns have set widths (`w-20`…`w-44`), the book/title column takes
   the rest, and long titles, authors and genres are cut with `truncate` (full text in `title`). No results: "No books
   match" with "Clear search", else "No books yet".
-- **Book page**: `/books/:bookId` (`BookDetailPage`), as in the prototype without the Borrow /
-  Reserve card (it comes with modules D and E): a shadcn `Breadcrumb` ("Catalogue / <title>",
+- **Book page**: `/books/:bookId` (`BookDetailPage`), as in the prototype without the Reserve
+  button (it comes with module E): a shadcn `Breadcrumb` ("Catalogue / <title>",
   always back to the catalogue, admins included), then `BookDetails`
   (`src/components/BookDetails.jsx`): the cover (a `5/7` image, a muted book-icon tile when it
   fails to load), `AvailabilityBadge` and a genre badge, the title as the page's `h1`, "by
@@ -494,6 +495,21 @@ the standard and say so in the reply.
   and a destructive "Delete" button right of the breadcrumb (once the book is shown) opening
   `EditBookDialog` and `DeleteBookDialog`; deleting there replaces the route with
   `/admin/books`.
+- **Borrow a book**: `BorrowBookCard` (`src/components/BorrowBookCard.jsx`), passed to
+  `BookDetails` as `children` (shown under the author) for every user, admins included, keyed by
+  the book's id: a primary "Borrow for 15 days" button, a warning box
+  (`bg-warning-soft text-warning`, `role="alert"`) and the rules line ("You can hold up to 3 books at a time…";
+  no held count, as no endpoint lists the user's loans yet). One click sends `POST /loans`
+  through `useBorrowBook` (`mutate(bookId)`), which marks the cached book unavailable and
+  invalidates `QUERY_KEYS.books.all`; a 404 or 409 refetches the book and the lists. On success
+  it toasts "Borrowed “<title>”. Due back on <date>." and the page shows `BorrowedBanner`
+  (`src/components/BorrowedBanner.jsx`, `role="status"`, `primary-soft`) above the book: "Borrowed.
+  It’s due back on <date>." with a "Go to my loans" link, only while on that book. Every refusal
+  is a 409 `CONFLICT` whose message says why (unpaid fines, overdue book, loan limit, already
+  yours, lent out), so the card shows that message in the warning box until the next try; other
+  errors toast. An unavailable book disables the button and the box says it's lent out or
+  reserved. `LOAN_RULES` (`src/constants/loan.js`) mirrors the server's `LOAN_RULES` in
+  `borrow.constants.js`: change both together.
 - **Add book**: `CreateBookDialog` (`src/components/CreateBookDialog.jsx`), as in the prototype:
   an "Add book" button opening a shadcn `Dialog` (scrolls inside when taller than the screen) with
   title and author (full width, marked `*`), ISBN and published year, publisher and genre (two

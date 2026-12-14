@@ -27,4 +27,7 @@ export const API_PATHS = Object.freeze({
     UPDATE: '/books/:bookId',
     DELETE: '/books/:bookId',
   }),
+  LOANS: Object.freeze({
+    CREATE: '/loans',
+  }),
 });
