@@ -505,7 +505,7 @@ the standard and say so in the reply.
   (`bg-warning-soft text-warning`, `role="alert"`) and the rules line ("You can hold up to 3 books
   at a time… A reservation is kept for 30 days."; no held count). One click sends `POST /loans`
   through `useBorrowBook` (`mutate(bookId)`), which marks the cached book unavailable and
-  invalidates `QUERY_KEYS.books.all`, `QUERY_KEYS.loans.all` and `QUERY_KEYS.reservations.all` (borrowing a reserved book collects the reservation); a 404 or 409 refetches the book and the lists. On success
+  drops the user's reservation of the book from `QUERY_KEYS.reservations.mine()` (borrowing collects it) and invalidates `QUERY_KEYS.books.all`, `QUERY_KEYS.loans.all` and `QUERY_KEYS.reservations.all`; a 404 or 409 refetches the book and the lists. On success
   it toasts "Borrowed “<title>”. Due back on <date>." and the page shows `BorrowedBanner`
   (`src/components/BorrowedBanner.jsx`, `role="status"`, `primary-soft`) above the book: "Borrowed.
   It’s due back on <date>." with a "Go to my loans" link, only while on that book. Every refusal
@@ -523,10 +523,11 @@ the standard and say so in the reply.
   “<title>”. Collect it by <date>." and the page shows `ReservedBanner`
   (`src/components/ReservedBanner.jsx`, `role="status"`, `info-soft`) above the book: "Reserved
   for you. Collect it by <date>." (`expiresAt`) with a "See reservations" link to `/loans`, only
-  while on that book; borrowing it then swaps it for `BorrowedBanner`. After
-  reserving, Reserve stays disabled and Borrow stays enabled so the user can collect the book;
-  the client can't tell who reserved a book, so after a reload Borrow is disabled like any
-  unavailable book. A 409 refusal shows its message in the warning box, like Borrow's; other
+  while on that book; borrowing it then swaps it for `BorrowedBanner`. The book page also reads
+  `useMyReservations`, so a book the user reserved earlier (after a reload, or from another
+  page) shows the same banner. While the user holds a reservation of the book (just made, or in
+  their list), `BorrowBookCard` gets `isReservedByMe`: Reserve stays disabled and Borrow stays
+  enabled so they can collect it; anyone else sees it as an unavailable book. A 409 refusal shows its message in the warning box, like Borrow's; other
   errors toast. `RESERVATION_RULES` (`src/constants/reservation.js`) mirrors the server's in
   `reservation.constants.js`: change both together.
 - **My loans**: `/loans` (`LoansPage`), the prototype's "On loan" and "Reservations" sections
@@ -544,8 +545,12 @@ the standard and say so in the reply.
   through `useMyReservations` (soonest to expire first): a book-icon tile, the title linking to
   `/books/:bookId` and "<author> · reserved <date>", an `info-soft` "Ready to collect" pill with
   "Collect by <date> (N days left)" (`getReservationDaysLeft(reservation, now)` in
-  `src/utils/reservation.js`, a part of a day counted as a day), and an outline
-  `text-destructive` "Cancel reservation" button. The two sections load, fail and retry on their
+  `src/utils/reservation.js`, a part of a day counted as a day), an outline `text-destructive`
+  "Cancel reservation" button and a primary "Borrow" button (`CollectReservationButton`,
+  `src/components/CollectReservationButton.jsx`, not in the prototype): one click (no
+  confirmation) sends `POST /loans` through `useBorrowBook`, which collects the reservation, so
+  the card moves to "On loan"; it toasts "Borrowed “<title>”. Due back on <date>.", an error
+  (e.g. a 409 for unpaid fines or an overdue book) toasts the message. The two sections load, fail and retry on their
   own: first load shows a `ReservationCardSkeleton`, an error `ErrorState`, none a dashed `Empty`
   "No reservations" ("Reserve an available book from its page to set it aside for 30 days.").
 - **Cancel a reservation**: `CancelReservationDialog`

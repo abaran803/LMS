@@ -31,6 +31,7 @@ import {
 } from '@core/ui/empty.jsx';
 import { useBook } from '@hooks/useBook.js';
 import { useCurrentUser } from '@hooks/useCurrentUser.js';
+import { useMyReservations } from '@hooks/useMyReservations.js';
 import { bookIdSchema } from '@schemas/bookSchemas.js';
 
 const BookNotFound = () => (
@@ -57,8 +58,9 @@ const BookNotFound = () => (
 // "Delete" buttons right of the breadcrumb once the book is shown; deleting goes to the admin
 // book list. Everyone gets the borrow card (Borrow and Reserve); after borrowing, a banner above
 // the book gives the due date, after reserving the collect-by date (only on that book's page: the
-// page stays mounted when moving to another book). Borrowing a book just reserved (collecting it)
-// replaces the reserved banner with the borrowed one.
+// page stays mounted when moving to another book). A book the user has reserved (just now, or
+// earlier, from `GET /reservations/me`) shows the reserved banner and keeps Borrow on, so they
+// can collect it; borrowing it replaces the reserved banner with the borrowed one.
 const BookDetailPage = () => {
   const { bookId } = useParams();
   const navigate = useNavigate();
@@ -69,6 +71,14 @@ const BookDetailPage = () => {
   const isNotFound = !isValidId || error?.code === ERROR_CODES.NOT_FOUND;
   const isAdmin = useCurrentUser()?.accountType === ACCOUNT_TYPES.ADMIN;
   const isShown = book && !isNotFound;
+  const { data: myReservations } = useMyReservations();
+  const isBorrowedHere = isShown && loan?.bookId === book.id;
+  const myReservation =
+    isShown && !isBorrowedHere
+      ? ((reservation?.book.id === book.id ? reservation : null) ??
+        myReservations?.find((held) => held.book.id === book.id) ??
+        null)
+      : null;
 
   const renderContent = () => {
     if (isNotFound) return <BookNotFound />;
@@ -79,6 +89,7 @@ const BookDetailPage = () => {
         <BorrowBookCard
           key={book.id}
           book={book}
+          isReservedByMe={Boolean(myReservation)}
           onBorrowed={(newLoan) => {
             setLoan(newLoan);
             setReservation(null);
@@ -131,8 +142,8 @@ const BookDetailPage = () => {
         )}
       </div>
 
-      {isShown && loan?.bookId === book.id && <BorrowedBanner loan={loan} />}
-      {isShown && reservation?.book.id === book.id && <ReservedBanner reservation={reservation} />}
+      {isBorrowedHere && <BorrowedBanner loan={loan} />}
+      {myReservation && <ReservedBanner reservation={myReservation} />}
       {renderContent()}
     </div>
   );

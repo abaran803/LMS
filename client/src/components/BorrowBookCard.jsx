@@ -29,16 +29,16 @@ const findRefusal = (...errors) =>
  * outline "Reserve" button, a warning box and the library's rules. One click each, no confirm. On
  * success each toasts and calls `onBorrowed(loan)` / `onReserved(reservation)`. A refusal (409,
  * e.g. unpaid fines or the limit) shows the server's message in the warning box until the next
- * try; other errors toast. An unavailable book disables both and says why, except right after
- * this user reserved it here: Borrow stays on so they can collect it (the client can't tell who
- * reserved a book, so after a reload it's disabled again). Key it by the book's id so its state
- * doesn't carry over to another book.
+ * try; other errors toast. An unavailable book disables both and says why, unless this user has
+ * reserved it (`isReservedByMe`, from their reservations, or just reserved here): then Borrow
+ * stays on so they can collect it. Key it by the book's id so its state doesn't carry over to
+ * another book.
  */
-const BorrowBookCard = ({ book, onBorrowed, onReserved }) => {
+const BorrowBookCard = ({ book, isReservedByMe = false, onBorrowed, onReserved }) => {
   const borrow = useBorrowBook();
   const reserve = useReserveBook();
   const isBorrowed = borrow.isSuccess;
-  const isReserved = reserve.isSuccess && !isBorrowed;
+  const isReserved = (reserve.isSuccess || isReservedByMe) && !isBorrowed;
   const isPending = borrow.isPending || reserve.isPending;
   const refusal = findRefusal(borrow.error, reserve.error);
 

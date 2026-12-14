@@ -7,8 +7,8 @@ import { borrowBook } from '@services/borrowService.js';
 
 /**
  * Borrows a book for the signed-in user. Call it as `mutate(bookId)`. On success the cached book
- * is marked unavailable at once and every book, loan and reservation query is invalidated
- * (borrowing a book you reserved collects the reservation). On a 404 (deleted
+ * is marked unavailable at once, the user's reservation of it (borrowing collects it) is dropped
+ * from the cached reservations, and every book, loan and reservation query is invalidated. On a 404 (deleted
  * meanwhile) or a 409 (e.g. lent out meanwhile) the book and the lists are refetched, so the page
  * shows "Book not found" or the book as unavailable. Toasts and messages are left to the caller.
  */
@@ -18,6 +18,9 @@ export const useBorrowBook = () => {
   return useMutation({
     mutationFn: borrowBook,
     onSuccess: (_, bookId) => {
+      queryClient.setQueryData(QUERY_KEYS.reservations.mine(), (reservations) =>
+        reservations?.filter((reservation) => reservation.book.id !== bookId),
+      );
       queryClient.setQueryData(QUERY_KEYS.books.detail(bookId), (book) =>
         book ? { ...book, isAvailable: false } : book,
       );

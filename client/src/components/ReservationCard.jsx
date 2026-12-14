@@ -2,6 +2,7 @@ import { BookIcon } from 'lucide-react';
 import { generatePath, Link } from 'react-router';
 
 import CancelReservationDialog from '@components/CancelReservationDialog.jsx';
+import CollectReservationButton from '@components/CollectReservationButton.jsx';
 import { ROUTES } from '@constants/routes.js';
 import { Button } from '@core/ui/button.jsx';
 import { Skeleton } from '@core/ui/skeleton.jsx';
@@ -15,7 +16,8 @@ const CARD_CLASS =
 /**
  * One active reservation on "My loans", as in the prototype: a book tile, the title (linking to
  * the book) and author with the reserved date, a "Ready to collect" pill with the collect-by date
- * and the days left, and an outline "Cancel reservation" button that asks first.
+ * and the days left, an outline "Cancel reservation" button that asks first and a primary
+ * "Borrow" button that collects the book (not in the prototype).
  */
 const ReservationCard = ({ reservation }) => {
   const { book } = reservation;
@@ -62,16 +64,19 @@ const ReservationCard = ({ reservation }) => {
         </p>
       </div>
 
-      <CancelReservationDialog reservation={reservation}>
-        <Button
-          size="lg"
-          variant="outline"
-          className="text-destructive hover:text-destructive"
-          aria-label={`Cancel reservation of ${book.title}`}
-        >
-          Cancel reservation
-        </Button>
-      </CancelReservationDialog>
+      <div className="flex gap-2">
+        <CancelReservationDialog reservation={reservation}>
+          <Button
+            size="lg"
+            variant="outline"
+            className="text-destructive hover:text-destructive"
+            aria-label={`Cancel reservation of ${book.title}`}
+          >
+            Cancel reservation
+          </Button>
+        </CancelReservationDialog>
+        <CollectReservationButton reservation={reservation} />
+      </div>
     </article>
   );
 };
@@ -88,7 +93,10 @@ export const ReservationCardSkeleton = () => (
       <Skeleton className="h-5 w-28 rounded-full" />
       <Skeleton className="h-4 w-44" />
     </div>
-    <Skeleton className="h-10 w-40 rounded-md" />
+    <div className="flex gap-2">
+      <Skeleton className="h-10 w-40 rounded-md" />
+      <Skeleton className="h-10 w-20 rounded-md" />
+    </div>
   </div>
 );
 
