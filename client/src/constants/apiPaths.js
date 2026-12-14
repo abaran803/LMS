@@ -31,5 +31,6 @@ export const API_PATHS = Object.freeze({
     CREATE: '/loans',
     MINE: '/loans/me',
     RETURN: '/loans/:loanId/return',
+    RENEW: '/loans/:loanId/renew',
   }),
 });

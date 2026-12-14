@@ -294,7 +294,7 @@ the standard and say so in the reply.
   `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`, `useUpdateProfile.js`,
   `useUsers.js`, `useUser.js`, `useCreateUser.js`, `useUpdateUser.js`, `useDeleteUser.js`,
   `useBooks.js`, `useBook.js`, `useCreateBook.js`, `useUpdateBook.js`, `useDeleteBook.js`,
-  `useBorrowBook.js`, `useMyLoans.js`, `useReturnLoan.js`): a `useMutation` (or
+  `useBorrowBook.js`, `useMyLoans.js`, `useReturnLoan.js`, `useRenewLoan.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
@@ -302,7 +302,8 @@ the standard and say so in the reply.
   `login`, `logout`, `changePassword`, `verifyEmail`, `resendVerification`, `forgotPassword`,
   `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `getUser`, `createUser`,
   `updateUser`, `deleteUser`), `bookService.js` (`listBooks`, `getBook`, `createBook`,
-  `updateBook`, `deleteBook`), `borrowService.js` (`borrowBook`, `listMyLoans`, `returnLoan`). A list endpoint's
+  `updateBook`, `deleteBook`), `borrowService.js` (`borrowBook`, `listMyLoans`, `returnLoan`,
+  `renewLoan`). A list endpoint's
   function resolves with `{ <items>, meta }` (e.g. `{ users, meta }`), keeping the pagination
   `meta` (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
@@ -516,11 +517,19 @@ the standard and say so in the reply.
   (soonest due first): a book-icon tile, the title linking to `/books/:bookId` and "<author> ·
   borrowed <date>", "Due" with the date and "N days left" or, when overdue, a `text-destructive`
   "N days overdue · Rs X so far", "Renewals" as `MAX_RENEWALS` bars (`bg-primary` when used) and
-  "n of 3 used", and a primary "Return" button. First load shows `LoanCardSkeleton`s; an error
+  "n of 3 used", and an outline "Renew" and a primary "Return" button. First load shows `LoanCardSkeleton`s; an error
   `ErrorState`; none a dashed `Empty` "Nothing on loan" with "Browse the catalogue".
   `getLoanStatus(loan, now)` (`src/utils/loan.js`: `isOverdue`, `daysLeft`, `daysOverdue`,
   `fineSoFar`, each part of a day counted as a day, like the server's `calculateFine`) and
-  `pluralizeDays` drive the text. Renew comes with part 3.
+  `pluralizeDays` drive the text.
+- **Renew a book**: `RenewLoanButton` (`src/components/RenewLoanButton.jsx`, prop `loan`), the
+  outline "Renew" button left of Return on each `LoanCard`, as in the prototype. One click (no
+  confirmation) sends `POST /loans/:id/renew` through `useRenewLoan` (`mutate(loanId)`, resolves
+  with the renewed loan), which swaps the loan into `QUERY_KEYS.loans.mine()` (new due date and
+  renewal bars at once) and invalidates the loans; a 404 or 409 refetches them. A spinner shows
+  while it runs. On success: `toast.success("Renewed “<title>”. Due back on <date>.")`; an error
+  toasts the message. A loan the server would refuse is disabled with the reason in a tooltip:
+  "All 3 renewals used", or, when overdue, "Overdue loans can’t be renewed. Return it instead".
 - **Return a book**: `ReturnLoanDialog` (`src/components/ReturnLoanDialog.jsx`, props `loan` and
   `children`, the trigger), a shadcn `AlertDialog` ("Return “<title>”?"; an overdue loan says
   it will cost about Rs X; Cancel and a primary Return with a spinner; it stays open and can't

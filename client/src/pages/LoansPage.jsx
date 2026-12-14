@@ -18,7 +18,7 @@ import { useMyLoans } from '@hooks/useMyLoans.js';
 const SKELETON_CARDS = 2;
 
 // `/loans`: the signed-in user's open loans, as in the prototype's "On loan" section (the stat
-// tiles and reservations come with later modules), each with a Return button.
+// tiles and reservations come with later modules), each with Renew and Return buttons.
 const LoansPage = () => {
   const { data: loans, error, isError, refetch } = useMyLoans();
 

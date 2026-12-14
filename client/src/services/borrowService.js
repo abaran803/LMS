@@ -45,3 +45,16 @@ export const returnLoan = async (loanId) => {
   const { data } = await httpClient.post(generatePath(API_PATHS.LOANS.RETURN, { loanId }));
   return data;
 };
+
+/**
+ * `POST /loans/:id/renew` (the borrower, or an admin). Moves `dueAt` `LOAN_RULES.LOAN_PERIOD_DAYS`
+ * days forward and adds one to `renewalCount`. An overdue loan, one already renewed
+ * `LOAN_RULES.MAX_RENEWALS` times or one already returned is a 409 `CONFLICT` with its reason as
+ * the message; someone else's or an unknown loan a 404 `NOT_FOUND`.
+ * @param {string} loanId
+ * @returns {Promise<object>} The renewed loan, with its `book` (`id`, `title`, `author`, `isbn`).
+ */
+export const renewLoan = async (loanId) => {
+  const { data } = await httpClient.post(generatePath(API_PATHS.LOANS.RENEW, { loanId }));
+  return data;
+};

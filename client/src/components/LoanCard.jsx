@@ -1,6 +1,7 @@
 import { BookIcon } from 'lucide-react';
 import { generatePath, Link } from 'react-router';
 
+import RenewLoanButton from '@components/RenewLoanButton.jsx';
 import ReturnLoanDialog from '@components/ReturnLoanDialog.jsx';
 import { LOAN_RULES } from '@constants/loan.js';
 import { ROUTES } from '@constants/routes.js';
@@ -29,7 +30,7 @@ const RenewalPips = ({ used }) => (
 /**
  * One open loan on "My loans", as in the prototype: a book tile, the title (linking to the book)
  * and author with the borrowed date, the due date with the days left (or, when overdue, the days
- * late and the fine so far), the renewals used, and a Return button.
+ * late and the fine so far), the renewals used, and Renew and Return buttons.
  */
 const LoanCard = ({ loan }) => {
   const { book } = loan;
@@ -82,11 +83,14 @@ const LoanCard = ({ loan }) => {
         </p>
       </div>
 
-      <ReturnLoanDialog loan={loan}>
-        <Button size="lg" aria-label={`Return ${book.title}`}>
-          Return
-        </Button>
-      </ReturnLoanDialog>
+      <div className="flex gap-2">
+        <RenewLoanButton loan={loan} />
+        <ReturnLoanDialog loan={loan}>
+          <Button size="lg" aria-label={`Return ${book.title}`}>
+            Return
+          </Button>
+        </ReturnLoanDialog>
+      </div>
     </article>
   );
 };
@@ -107,7 +111,10 @@ export const LoanCardSkeleton = () => (
       <Skeleton className="h-3 w-16" />
       <Skeleton className="h-1.5 w-23" />
     </div>
-    <Skeleton className="h-10 w-20 rounded-md" />
+    <div className="flex gap-2">
+      <Skeleton className="h-10 w-20 rounded-md" />
+      <Skeleton className="h-10 w-20 rounded-md" />
+    </div>
   </div>
 );
 
