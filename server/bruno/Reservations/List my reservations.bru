@@ -1,0 +1,34 @@
+meta {
+  name: List my reservations
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/reservations/me
+  body: none
+  auth: inherit
+}
+
+docs {
+  # List my reservations
+
+  `GET /api/v1/reservations/me`. Auth: Bearer access token (collection auth).
+
+  The signed-in user's active reservations, each with its book, soonest to expire first. At most 3, so there is no pagination; an empty array when the user has none. Collected, cancelled and expired reservations are not included, nor one past `expiresAt` that has not been marked `expired` yet.
+
+  ### Responses
+
+  - **200**: Active reservations, soonest to expire first.
+    - message: `Reservations fetched successfully`
+  - **401**: Unauthenticated: No `Authorization` header; Malformed header, bad signature or not an access token; Access token expired: call `/auth/refresh`
+    - `UNAUTHORIZED` `Authentication required`: No `Authorization` header
+    - `TOKEN_INVALID` `Token is invalid`: Malformed header, bad signature or not an access token
+    - `TOKEN_EXPIRED` `Token has expired`: Access token expired: call `/auth/refresh`
+  - **403**: Forbidden: Access token of an unverified account
+    - `EMAIL_NOT_VERIFIED` `Verify your email address to continue`: Access token of an unverified account
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

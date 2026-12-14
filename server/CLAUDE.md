@@ -108,7 +108,8 @@ and reuse detection, email verification with a 3-day sign-in grace period, passw
 the email service (`MailService`, optional infra "email service") it needs. `book` module
 (SETUP_REMAINING module A) done: add, list, get, update and delete books. `borrow` module
 (SETUP_REMAINING module B) done: borrow, return and renew a book, list my open loans.
-`reservation` module (SETUP_REMAINING module C) done: reserve and cancel a book. Optional infra
+`reservation` module (SETUP_REMAINING module C) done: reserve and cancel a book, list my
+active reservations. Optional infra
 "OpenAPI / Swagger docs" done: Swagger UI at `/docs`, the OpenAPI 3.0 document at
 `/docs/openapi.json`, built from a `<module>.docs.js` per module (see **API docs** below and
 §8.7). A **Bruno collection** (`bruno/`, committed) is generated from that same OpenAPI document
@@ -566,7 +567,8 @@ database?, clientUrl? })`. `AuthService` uses `userModule.service` (to create ac
     `ReservationRepository`: `findActiveByUser(userId, now)` → `[{ id, bookId }]` (active and
     `expiresAt > now`), `expireStaleForBook(bookId, now)` → boolean (marks the book's active
     reservation past `expiresAt` as `expired`, `closedAt = now`; the caller frees the book),
-    `markCollectedIfActive(id, now)` → boolean, `markCancelledIfActive(id, now)` → boolean (active
+    `listActiveByUser(userId, now)` → full reservations (`RESERVATION_PUBLIC_SELECT`), by
+    `expiresAt` (for `/reservations/me`), `markCollectedIfActive(id, now)` → boolean, `markCancelledIfActive(id, now)` → boolean (active
     and `expiresAt > now`); all conditional `updateMany`s. Reservations are
     created with `BaseRepository#create` (returns `RESERVATION_PUBLIC_SELECT`).
   - Constants in `borrow.constants.js`: `LOAN_MODEL`, `FINE_MODEL`, `BORROW_PATH`,
@@ -583,6 +585,11 @@ borrowModule, database? })`. Has no repository of its own: `repository` is
   `borrowModule.repository` (loans), `borrowModule.fineRepository`, `userModule.repository` and
   `bookModule.repository`. Every route runs `authenticate`. Rules in `RESERVATION_RULES`
   (`HOLD_PERIOD_DAYS` 30, `HOLD_PERIOD_MS`).
+  - `GET /reservations/me` (200, any verified user): the signed-in user's active reservations
+    (`status = active` and `expiresAt > now`, so a lazily-unexpired one is left out), each
+    `toReservationResponse` with its `book`, soonest `expiresAt` first (`id` breaks ties). At
+    most `MAX_OPEN_LOANS`, so no pagination or query params; `[]` when none. Declared before the
+    `/:id` routes (§10). Closed reservations come with the borrowing history (module D).
   - `POST /reservations` (201, any verified user, always for themselves): body `bookId` (UUID).
     In one transaction: locks the user's `users` row (same lock order as borrowing), then
     refuses with 409 `CONFLICT` when the user has borrowed this book (`ALREADY_BORROWED`), has
@@ -612,7 +619,7 @@ borrowModule, database? })`. Has no repository of its own: `repository` is
     `expiresAt` no longer counts (limits, collecting), but its row stays `active` and its book
     stays `isAvailable: false` until someone reserves or borrows that book. Until then the book
     looks unavailable in `GET /books` and can't be deleted.
-  - Constants in `reservation.constants.js`: `RESERVATION_PATH`, `RESERVATION_CANCEL_PATH`,
+  - Constants in `reservation.constants.js`: `RESERVATION_PATH`, `RESERVATION_ME_PATH`, `RESERVATION_CANCEL_PATH`,
     `RESERVATION_RULES`,
     `RESERVATION_MESSAGES`.
   - Docs in `reservation.docs.js` (tag `Reservations`, schemas `Reservation`, `ReservationUser`;
