@@ -231,7 +231,8 @@ the standard and say so in the reply.
   `all` (`['<resource>']`), `lists()`, `list(params)`, `details()`, `detail(id)`, plus extras
   such as `users.me()`. Invalidate a parent key to refetch everything under it
   (`QUERY_KEYS.users.all`). Defined so far: `users`, `books` (`all`, `lists()`, `list(params)`,
-  `details()`, `detail(id)`), `loans` (`all`, `mine()`: the signed-in user's open loans).
+  `details()`, `detail(id)`), `loans` (`all`, `mine()`: the signed-in user's open loans), `reservations` (`all`, `mine()`:
+  the signed-in user's active reservations).
 - **React Query Devtools**: `@tanstack/react-query-devtools` (dev dependency), rendered in
   `App.jsx`; it renders nothing in a production build. Its button sits bottom-right.
 - **Forms**: React Hook Form with zod through `zodResolver` (`@hookform/resolvers/zod`). Every
@@ -294,7 +295,8 @@ the standard and say so in the reply.
   `useRefreshSession.js`, `useForgotPassword.js`, `useResetPassword.js`, `useUpdateProfile.js`,
   `useUsers.js`, `useUser.js`, `useCreateUser.js`, `useUpdateUser.js`, `useDeleteUser.js`,
   `useBooks.js`, `useBook.js`, `useCreateBook.js`, `useUpdateBook.js`, `useDeleteBook.js`,
-  `useBorrowBook.js`, `useMyLoans.js`, `useReturnLoan.js`, `useRenewLoan.js`): a `useMutation` (or
+  `useBorrowBook.js`, `useMyLoans.js`, `useReturnLoan.js`, `useRenewLoan.js`,
+  `useReserveBook.js`, `useMyReservations.js`, `useCancelReservation.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
@@ -303,7 +305,8 @@ the standard and say so in the reply.
   `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `getUser`, `createUser`,
   `updateUser`, `deleteUser`), `bookService.js` (`listBooks`, `getBook`, `createBook`,
   `updateBook`, `deleteBook`), `borrowService.js` (`borrowBook`, `listMyLoans`, `returnLoan`,
-  `renewLoan`). A list endpoint's
+  `renewLoan`), `reservationService.js` (`reserveBook`, `listMyReservations`,
+  `cancelReservation`). A list endpoint's
   function resolves with `{ <items>, meta }` (e.g. `{ users, meta }`), keeping the pagination
   `meta` (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
 - **Auth screens**: `/register` (`RegisterPage`): name, email, password and confirm password in a
@@ -479,8 +482,7 @@ the standard and say so in the reply.
   `table-fixed`: the narrow columns have set widths (`w-20`…`w-44`), the book/title column takes
   the rest, and long titles, authors and genres are cut with `truncate` (full text in `title`). No results: "No books
   match" with "Clear search", else "No books yet".
-- **Book page**: `/books/:bookId` (`BookDetailPage`), as in the prototype without the Reserve
-  button (it comes with module E): a shadcn `Breadcrumb` ("Catalogue / <title>",
+- **Book page**: `/books/:bookId` (`BookDetailPage`), as in the prototype: a shadcn `Breadcrumb` ("Catalogue / <title>",
   always back to the catalogue, admins included), then `BookDetails`
   (`src/components/BookDetails.jsx`): the cover (a `5/7` image, a muted book-icon tile when it
   fails to load), `AvailabilityBadge` and a genre badge, the title as the page's `h1`, "by
@@ -498,11 +500,12 @@ the standard and say so in the reply.
   `/admin/books`.
 - **Borrow a book**: `BorrowBookCard` (`src/components/BorrowBookCard.jsx`), passed to
   `BookDetails` as `children` (shown under the author) for every user, admins included, keyed by
-  the book's id: a primary "Borrow for 15 days" button, a warning box
-  (`bg-warning-soft text-warning`, `role="alert"`) and the rules line ("You can hold up to 3 books at a time…";
-  no held count). One click sends `POST /loans`
+  the book's id: a primary "Borrow for 15 days" button, an outline "Reserve" button right of it
+  (see Reserve a book), a warning box
+  (`bg-warning-soft text-warning`, `role="alert"`) and the rules line ("You can hold up to 3 books
+  at a time… A reservation is kept for 30 days."; no held count). One click sends `POST /loans`
   through `useBorrowBook` (`mutate(bookId)`), which marks the cached book unavailable and
-  invalidates `QUERY_KEYS.books.all` and `QUERY_KEYS.loans.all`; a 404 or 409 refetches the book and the lists. On success
+  drops the user's reservation of the book from `QUERY_KEYS.reservations.mine()` (borrowing collects it) and invalidates `QUERY_KEYS.books.all`, `QUERY_KEYS.loans.all` and `QUERY_KEYS.reservations.all`; a 404 or 409 refetches the book and the lists. On success
   it toasts "Borrowed “<title>”. Due back on <date>." and the page shows `BorrowedBanner`
   (`src/components/BorrowedBanner.jsx`, `role="status"`, `primary-soft`) above the book: "Borrowed.
   It’s due back on <date>." with a "Go to my loans" link, only while on that book. Every refusal
@@ -511,8 +514,24 @@ the standard and say so in the reply.
   errors toast. An unavailable book disables the button and the box says it's lent out or
   reserved. `LOAN_RULES` (`src/constants/loan.js`) mirrors the server's `LOAN_RULES` in
   `borrow.constants.js`: change both together.
-- **My loans**: `/loans` (`LoansPage`), the prototype's "On loan" section only (no stat tiles;
-  reservations come with module E): "My loans", then one `LoanCard`
+- **Reserve a book**: the outline "Reserve" button in `BorrowBookCard`, as in the prototype. The
+  server only reserves an available book: it holds it for the user for 30 days and marks it
+  unavailable, and borrowing it collects the reservation. One click (no confirmation) sends
+  `POST /reservations` through `useReserveBook` (`mutate(bookId)`), which marks the cached book
+  unavailable and invalidates `QUERY_KEYS.books.all` and `QUERY_KEYS.reservations.all`; a 404 or
+  409 refetches the book and the lists. Starting either action resets the other's result. On success it toasts "Reserved
+  “<title>”. Collect it by <date>." and the page shows `ReservedBanner`
+  (`src/components/ReservedBanner.jsx`, `role="status"`, `info-soft`) above the book: "Reserved
+  for you. Collect it by <date>." (`expiresAt`) with a "See reservations" link to `/loans`, only
+  while on that book; borrowing it then swaps it for `BorrowedBanner`. The book page also reads
+  `useMyReservations`, so a book the user reserved earlier (after a reload, or from another
+  page) shows the same banner. While the user holds a reservation of the book (just made, or in
+  their list), `BorrowBookCard` gets `isReservedByMe`: Reserve stays disabled and Borrow stays
+  enabled so they can collect it; anyone else sees it as an unavailable book. A 409 refusal shows its message in the warning box, like Borrow's; other
+  errors toast. `RESERVATION_RULES` (`src/constants/reservation.js`) mirrors the server's in
+  `reservation.constants.js`: change both together.
+- **My loans**: `/loans` (`LoansPage`), the prototype's "On loan" and "Reservations" sections
+  (no stat tiles yet): "My loans", then one `LoanCard`
   (`src/components/LoanCard.jsx`) per open loan from `GET /loans/me` through `useMyLoans`
   (soonest due first): a book-icon tile, the title linking to `/books/:bookId` and "<author> ·
   borrowed <date>", "Due" with the date and "N days left" or, when overdue, a `text-destructive`
@@ -521,7 +540,29 @@ the standard and say so in the reply.
   `ErrorState`; none a dashed `Empty` "Nothing on loan" with "Browse the catalogue".
   `getLoanStatus(loan, now)` (`src/utils/loan.js`: `isOverdue`, `daysLeft`, `daysOverdue`,
   `fineSoFar`, each part of a day counted as a day, like the server's `calculateFine`) and
-  `pluralizeDays` drive the text.
+  `pluralizeDays` drive the text. Below it, "Reservations": one `ReservationCard`
+  (`src/components/ReservationCard.jsx`) per active reservation from `GET /reservations/me`
+  through `useMyReservations` (soonest to expire first): a book-icon tile, the title linking to
+  `/books/:bookId` and "<author> · reserved <date>", an `info-soft` "Ready to collect" pill with
+  "Collect by <date> (N days left)" (`getReservationDaysLeft(reservation, now)` in
+  `src/utils/reservation.js`, a part of a day counted as a day), an outline `text-destructive`
+  "Cancel reservation" button and a primary "Borrow" button (`CollectReservationButton`,
+  `src/components/CollectReservationButton.jsx`, not in the prototype): one click (no
+  confirmation) sends `POST /loans` through `useBorrowBook`, which collects the reservation, so
+  the card moves to "On loan"; it toasts "Borrowed “<title>”. Due back on <date>.", an error
+  (e.g. a 409 for unpaid fines or an overdue book) toasts the message. The two sections load, fail and retry on their
+  own: first load shows a `ReservationCardSkeleton`, an error `ErrorState`, none a dashed `Empty`
+  "No reservations" ("Reserve an available book from its page to set it aside for 30 days.").
+- **Cancel a reservation**: `CancelReservationDialog`
+  (`src/components/CancelReservationDialog.jsx`, props `reservation` and `children`, the
+  trigger), a shadcn `AlertDialog` ("Cancel your reservation of “<title>”?", "The book goes back
+  on the shelf…"; "Keep it" and a destructive "Cancel reservation" with a spinner; it stays open
+  and can't be closed until the request settles). It sends `POST /reservations/:id/cancel`
+  through `useCancelReservation` (`mutate(reservationId)`, resolves with the cancelled
+  reservation), which drops it from `QUERY_KEYS.reservations.mine()`, marks the cached book
+  available and invalidates the reservations and books; a 404 or 409 (cancelled, collected or
+  expired meanwhile) refetches them. On success: `toast.success("Cancelled your reservation of
+“<title>”.")`; an error closes it and toasts the message.
 - **Renew a book**: `RenewLoanButton` (`src/components/RenewLoanButton.jsx`, prop `loan`), the
   outline "Renew" button left of Return on each `LoanCard`, as in the prototype. One click (no
   confirmation) sends `POST /loans/:id/renew` through `useRenewLoan` (`mutate(loanId)`, resolves

@@ -7,6 +7,7 @@ import BorrowBookCard from '@components/BorrowBookCard.jsx';
 import BorrowedBanner from '@components/BorrowedBanner.jsx';
 import DeleteBookDialog from '@components/DeleteBookDialog.jsx';
 import EditBookDialog from '@components/EditBookDialog.jsx';
+import ReservedBanner from '@components/ReservedBanner.jsx';
 import { ACCOUNT_TYPES } from '@constants/accountType.js';
 import { ERROR_CODES } from '@constants/errorCodes.js';
 import { ROUTES } from '@constants/routes.js';
@@ -30,6 +31,7 @@ import {
 } from '@core/ui/empty.jsx';
 import { useBook } from '@hooks/useBook.js';
 import { useCurrentUser } from '@hooks/useCurrentUser.js';
+import { useMyReservations } from '@hooks/useMyReservations.js';
 import { bookIdSchema } from '@schemas/bookSchemas.js';
 
 const BookNotFound = () => (
@@ -54,17 +56,29 @@ const BookNotFound = () => (
 // `/books/:bookId`: one book. An id that isn't a UUID is "not found" without a request; so is a
 // 404, even on a background refetch (the book was deleted meanwhile). Admins get "Edit" and
 // "Delete" buttons right of the breadcrumb once the book is shown; deleting goes to the admin
-// book list. Everyone gets the borrow card; after borrowing, a banner above the book gives the due
-// date (only on that book's page: the page stays mounted when moving to another book).
+// book list. Everyone gets the borrow card (Borrow and Reserve); after borrowing, a banner above
+// the book gives the due date, after reserving the collect-by date (only on that book's page: the
+// page stays mounted when moving to another book). A book the user has reserved (just now, or
+// earlier, from `GET /reservations/me`) shows the reserved banner and keeps Borrow on, so they
+// can collect it; borrowing it replaces the reserved banner with the borrowed one.
 const BookDetailPage = () => {
   const { bookId } = useParams();
   const navigate = useNavigate();
   const [loan, setLoan] = useState(null);
+  const [reservation, setReservation] = useState(null);
   const isValidId = bookIdSchema.safeParse(bookId).success;
   const { data: book, error, isError, refetch } = useBook(bookId, { enabled: isValidId });
   const isNotFound = !isValidId || error?.code === ERROR_CODES.NOT_FOUND;
   const isAdmin = useCurrentUser()?.accountType === ACCOUNT_TYPES.ADMIN;
   const isShown = book && !isNotFound;
+  const { data: myReservations } = useMyReservations();
+  const isBorrowedHere = isShown && loan?.bookId === book.id;
+  const myReservation =
+    isShown && !isBorrowedHere
+      ? ((reservation?.book.id === book.id ? reservation : null) ??
+        myReservations?.find((held) => held.book.id === book.id) ??
+        null)
+      : null;
 
   const renderContent = () => {
     if (isNotFound) return <BookNotFound />;
@@ -72,7 +86,16 @@ const BookDetailPage = () => {
     if (!book) return <BookDetailsSkeleton />;
     return (
       <BookDetails book={book}>
-        <BorrowBookCard key={book.id} book={book} onBorrowed={setLoan} />
+        <BorrowBookCard
+          key={book.id}
+          book={book}
+          isReservedByMe={Boolean(myReservation)}
+          onBorrowed={(newLoan) => {
+            setLoan(newLoan);
+            setReservation(null);
+          }}
+          onReserved={setReservation}
+        />
       </BookDetails>
     );
   };
@@ -119,7 +142,8 @@ const BookDetailPage = () => {
         )}
       </div>
 
-      {isShown && loan?.bookId === book.id && <BorrowedBanner loan={loan} />}
+      {isBorrowedHere && <BorrowedBanner loan={loan} />}
+      {myReservation && <ReservedBanner reservation={myReservation} />}
       {renderContent()}
     </div>
   );

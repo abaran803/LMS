@@ -32,8 +32,15 @@ const loanKeys = Object.freeze({
   mine: () => [...loanKeys.all, 'me'],
 });
 
+// The signed-in user's reservations. `mine()` is their active ones (`GET /reservations/me`).
+const reservationKeys = Object.freeze({
+  all: ['reservations'],
+  mine: () => [...reservationKeys.all, 'me'],
+});
+
 export const QUERY_KEYS = Object.freeze({
   users: userKeys,
   books: bookKeys,
   loans: loanKeys,
+  reservations: reservationKeys,
 });
