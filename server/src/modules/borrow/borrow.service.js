@@ -95,6 +95,15 @@ export default class BorrowService {
   }
 
   /**
+   * The user's open (not returned) loans, each with its book, soonest due first.
+   * @param {string} userId The signed-in user (`req.user.id`).
+   * @returns {Promise<object[]>} At most `LOAN_RULES.MAX_OPEN_LOANS` loans; `[]` when none.
+   */
+  listMyOpenLoans(userId) {
+    return this.loanRepository.listOpenByUser(userId);
+  }
+
+  /**
    * Returns a borrowed book: closes the loan, makes the book available again and, when it comes
    * back after `dueAt`, charges a fine (`calculateFine`) in the same transaction.
    * @param {{ id: string, accountType: string }} actor The signed-in user (`req.user`). The
