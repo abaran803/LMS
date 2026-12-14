@@ -148,6 +148,7 @@ environments next to `Local.bru` (they are kept) and secrets in `bruno/.env` (gi
 | `POST`   | `/api/v1/loans`                    | Verified user                 | Borrow a book for yourself (201): due in 15 days, at most 3 books, no overdue/fines |
 | `POST`   | `/api/v1/loans/:id/return`         | Verified user (own) / Admin   | Return a book; late returns are fined Rs 20 per day (or part)                       |
 | `POST`   | `/api/v1/loans/:id/renew`          | Verified user (own) / Admin   | Renew a loan for 15 more days (at most 3 times, not once overdue)                   |
+| `GET`    | `/api/v1/reservations/me`          | Verified user                 | List your active reservations with their books, soonest to expire first (at most 3) |
 | `POST`   | `/api/v1/reservations`             | Verified user                 | Reserve an available book (201); collect it by borrowing within 30 days             |
 | `POST`   | `/api/v1/reservations/:id/cancel`  | Verified user (own) / Admin   | Cancel an active reservation; the book becomes available again                      |
 

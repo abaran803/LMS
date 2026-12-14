@@ -18,6 +18,12 @@ export default class ReservationController {
   };
 
   /** @type {import('express').RequestHandler} */
+  listMine = async (req, res) => {
+    const reservations = await this.reservationService.listMyActiveReservations(req.user.id);
+    return ApiResponse.ok(res, reservations, RESERVATION_MESSAGES.MY_RESERVATIONS_LISTED);
+  };
+
+  /** @type {import('express').RequestHandler} */
   cancel = async (req, res) => {
     const reservation = await this.reservationService.cancel(req.user, req.validated.params.id);
     return ApiResponse.ok(res, reservation, RESERVATION_MESSAGES.CANCELLED);

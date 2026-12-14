@@ -18,7 +18,8 @@ password reset) are done, together with the email service (`MailService`, Resend
 Module A (`book`: add, list, get, update and delete books) is done. Module B (`borrow`: borrow
 a book, return it with late fines and renew it, list my open loans (`GET /loans/me`), with the
 `loans` and `fines` tables) is done. Module C (`reservation`: reserve a book, `POST /reservations`,
-and cancel it, `POST /reservations/:id/cancel`, with the `reservations` table, owned by the
+cancel it, `POST /reservations/:id/cancel`, and list my active reservations,
+`GET /reservations/me`, with the `reservations` table, owned by the
 borrow module) is done. Reservations count toward the
 3-book limit, need no overdue books or unpaid fines, and only available books can be reserved.
 Borrowing a reserved book collects the reservation. Expiry is lazy: a stale reservation is
