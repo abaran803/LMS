@@ -176,6 +176,25 @@ export default Object.freeze({
   },
   schemas: BORROW_DOC_SCHEMAS,
   paths: {
+    '/me': {
+      get: operation({
+        summary: 'List my open loans',
+        description:
+          "The signed-in user's open loans (not returned yet), each with its book, soonest due " +
+          `first. At most ${LOAN_RULES.MAX_OPEN_LOANS}, so there is no pagination; an empty ` +
+          'array when the user holds no books. Returned loans are not included.',
+        auth: DOCS_AUTH.BEARER,
+        responses: {
+          [HTTP_STATUS.OK]: successResponse({
+            description: 'Open loans, soonest due first.',
+            message: BORROW_MESSAGES.MY_LOANS_LISTED,
+            dataSchema: { type: 'array', items: schemaRef('Loan') },
+            data: [LOAN_EXAMPLE],
+          }),
+        },
+        errors: [...VERIFIED_TOKEN_ERRORS, ...API_ERRORS],
+      }),
+    },
     '/': {
       post: operation({
         summary: 'Borrow a book',
