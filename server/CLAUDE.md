@@ -108,7 +108,7 @@ and reuse detection, email verification with a 3-day sign-in grace period, passw
 the email service (`MailService`, optional infra "email service") it needs. `book` module
 (SETUP_REMAINING module A) done: add, list, get, update and delete books. `borrow` module
 (SETUP_REMAINING module B) done: borrow, return and renew a book, list my open loans.
-`reservation` module (SETUP_REMAINING module C) in progress: reserve a book done. Optional infra
+`reservation` module (SETUP_REMAINING module C) done: reserve and cancel a book. Optional infra
 "OpenAPI / Swagger docs" done: Swagger UI at `/docs`, the OpenAPI 3.0 document at
 `/docs/openapi.json`, built from a `<module>.docs.js` per module (see **API docs** below and
 §8.7). A **Bruno collection** (`bruno/`, committed) is generated from that same OpenAPI document
@@ -566,7 +566,8 @@ database?, clientUrl? })`. `AuthService` uses `userModule.service` (to create ac
     `ReservationRepository`: `findActiveByUser(userId, now)` → `[{ id, bookId }]` (active and
     `expiresAt > now`), `expireStaleForBook(bookId, now)` → boolean (marks the book's active
     reservation past `expiresAt` as `expired`, `closedAt = now`; the caller frees the book),
-    `markCollectedIfActive(id, now)` → boolean; all conditional `updateMany`s. Reservations are
+    `markCollectedIfActive(id, now)` → boolean, `markCancelledIfActive(id, now)` → boolean (active
+    and `expiresAt > now`); all conditional `updateMany`s. Reservations are
     created with `BaseRepository#create` (returns `RESERVATION_PUBLIC_SELECT`).
   - Constants in `borrow.constants.js`: `LOAN_MODEL`, `FINE_MODEL`, `BORROW_PATH`,
     `BORROW_ME_PATH`, `BORROW_RETURN_PATH`, `BORROW_RENEW_PATH`, `DAY_MS`, `LOAN_RULES` (`MAX_OPEN_LOANS`
@@ -593,6 +594,16 @@ borrowModule, database? })`. Has no repository of its own: `repository` is
     can be reserved (no queue). Creates the reservation with
     `expiresAt = reservedAt + HOLD_PERIOD_DAYS`. Account deleted → 401 `TOKEN_INVALID`;
     deactivated → 403 (`ACCOUNT_INACTIVE`). Returns `toReservationResponse` (see below).
+  - `POST /reservations/:id/cancel` (200): `id` a UUID (422 otherwise). The reserver or an admin;
+    someone else's reservation → 404 (`RESERVATION_NOT_FOUND`) for a non-admin, so ids can't be
+    probed. In one transaction: locks the reserver's `users` row (same lock order; its result
+    isn't checked, so a deactivated or deleted user's reservation can still be cancelled), then
+    `markCancelledIfActive` (`status = cancelled`, `closedAt`) and `markAvailable` on the book.
+    Otherwise re-reads the reservation: 409 `CONFLICT` `ALREADY_CANCELLED`, `ALREADY_COLLECTED`
+    or `RESERVATION_EXPIRED` by its status. Still `active` but past `expiresAt` (lazy expiry): it
+    is marked `expired` and the book freed, the transaction commits, and then 409
+    `RESERVATION_EXPIRED` is thrown (throwing inside would roll the expiry back). Returns
+    `toReservationResponse`.
   - `reservation.mapper.js`: `toReservationResponse(row)` →
     `{ id, status, dateReserved, expiresAt, closedAt, createdAt, updatedAt, book, reservedBy }`
     (`reservedAt` is sent as `dateReserved`, the `user` relation as `reservedBy`, the shape the
@@ -601,7 +612,8 @@ borrowModule, database? })`. Has no repository of its own: `repository` is
     `expiresAt` no longer counts (limits, collecting), but its row stays `active` and its book
     stays `isAvailable: false` until someone reserves or borrows that book. Until then the book
     looks unavailable in `GET /books` and can't be deleted.
-  - Constants in `reservation.constants.js`: `RESERVATION_PATH`, `RESERVATION_RULES`,
+  - Constants in `reservation.constants.js`: `RESERVATION_PATH`, `RESERVATION_CANCEL_PATH`,
+    `RESERVATION_RULES`,
     `RESERVATION_MESSAGES`.
   - Docs in `reservation.docs.js` (tag `Reservations`, schemas `Reservation`, `ReservationUser`;
     `book` reuses `Book`).

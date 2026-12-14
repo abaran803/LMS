@@ -4,3 +4,8 @@ import Joi from 'joi';
 export const reserveBookBody = Joi.object({
   bookId: Joi.string().uuid().required(),
 });
+
+/** `POST /reservations/:id/cancel`. */
+export const reservationIdParams = Joi.object({
+  id: Joi.string().uuid().required(),
+});

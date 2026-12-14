@@ -66,4 +66,20 @@ export default class ReservationRepository extends BaseRepository {
     });
     return count > 0;
   }
+
+  /**
+   * Marks the reservation `cancelled` only if it is still active and not expired by `now`, in one
+   * query, so two concurrent cancels can't both free the book.
+   * @param {string} id
+   * @param {Date} now Stored as `closedAt`.
+   * @param {TransactionClient} [tx]
+   * @returns {Promise<boolean>} `false` if it is no longer active, or has expired.
+   */
+  async markCancelledIfActive(id, now, tx) {
+    const { count } = await this.model(tx).updateMany({
+      where: { id, status: RESERVATION_STATUSES.ACTIVE, expiresAt: { gt: now } },
+      data: { status: RESERVATION_STATUSES.CANCELLED, closedAt: now },
+    });
+    return count > 0;
+  }
 }

@@ -8,6 +8,7 @@ import {
   DOCS_AUTH,
   errorCase,
   operation,
+  pathParam,
   requestBody,
   schemaRef,
   successResponse,
@@ -110,6 +111,24 @@ const RESERVATION_EXAMPLE = Object.freeze({
   },
 });
 
+const CANCELLED_RESERVATION_EXAMPLE = Object.freeze({
+  ...RESERVATION_EXAMPLE,
+  status: RESERVATION_STATUSES.CANCELLED,
+  closedAt: '2026-12-16T15:30:00.000Z',
+  updatedAt: '2026-12-16T15:30:00.000Z',
+  book: {
+    ...RESERVATION_EXAMPLE.book,
+    isAvailable: true,
+    updatedAt: '2026-12-16T15:30:00.000Z',
+  },
+});
+
+const RESERVATION_ID_PARAM = pathParam(
+  'id',
+  { type: 'string', format: 'uuid', example: RESERVATION_EXAMPLE.id },
+  'Reservation id.',
+);
+
 const conflict = (message, summary) =>
   errorCase(HTTP_STATUS.CONFLICT, ERROR_CODES.CONFLICT, message, summary);
 
@@ -196,6 +215,49 @@ export default Object.freeze({
           ),
           validationCase('Missing or invalid `bookId`', [
             { location: 'body', field: 'bookId', message: 'bookId must be a valid GUID' },
+          ]),
+          ...API_ERRORS,
+        ],
+      }),
+    },
+    '/{id}/cancel': {
+      post: operation({
+        summary: 'Cancel a reservation',
+        description:
+          "The reserver cancels their own reservation; an admin may cancel anyone's. Only an " +
+          '`active` reservation can be cancelled: it becomes `cancelled` (`closedAt` set) and ' +
+          'the book is available to everyone again. A reservation past `expiresAt` is marked ' +
+          '`expired` instead (its book is freed all the same) and the cancel is refused. A ' +
+          "deactivated or deleted user's reservation can still be cancelled.",
+        auth: DOCS_AUTH.BEARER,
+        parameters: [RESERVATION_ID_PARAM],
+        responses: {
+          [HTTP_STATUS.OK]: successResponse({
+            description: 'The cancelled reservation, with its book (available again).',
+            message: RESERVATION_MESSAGES.CANCELLED,
+            dataSchema: schemaRef('Reservation'),
+            data: CANCELLED_RESERVATION_EXAMPLE,
+          }),
+        },
+        errors: [
+          ...VERIFIED_TOKEN_ERRORS,
+          errorCase(
+            HTTP_STATUS.NOT_FOUND,
+            ERROR_CODES.NOT_FOUND,
+            RESERVATION_MESSAGES.RESERVATION_NOT_FOUND,
+            'No such reservation, or (for a non-admin) it belongs to someone else',
+          ),
+          conflict(RESERVATION_MESSAGES.ALREADY_CANCELLED, 'The reservation was already cancelled'),
+          conflict(
+            RESERVATION_MESSAGES.ALREADY_COLLECTED,
+            'The reserver already borrowed the book',
+          ),
+          conflict(
+            RESERVATION_MESSAGES.RESERVATION_EXPIRED,
+            `The reservation was not collected within ${RESERVATION_RULES.HOLD_PERIOD_DAYS} days`,
+          ),
+          validationCase('Invalid reservation id', [
+            { location: 'params', field: 'id', message: 'id must be a valid GUID' },
           ]),
           ...API_ERRORS,
         ],

@@ -1,0 +1,52 @@
+meta {
+  name: Cancel a reservation
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/reservations/:id/cancel
+  body: none
+  auth: inherit
+}
+
+params:path {
+  id: a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
+}
+
+docs {
+  # Cancel a reservation
+
+  `POST /api/v1/reservations/{id}/cancel`. Auth: Bearer access token (collection auth).
+
+  The reserver cancels their own reservation; an admin may cancel anyone's. Only an `active` reservation can be cancelled: it becomes `cancelled` (`closedAt` set) and the book is available to everyone again. A reservation past `expiresAt` is marked `expired` instead (its book is freed all the same) and the cancel is refused. A deactivated or deleted user's reservation can still be cancelled.
+
+  ### Path params
+
+  | Name | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | id | string | yes | format uuid | Reservation id. |
+
+  ### Responses
+
+  - **200**: The cancelled reservation, with its book (available again).
+    - message: `Reservation cancelled successfully`
+  - **401**: Unauthenticated: No `Authorization` header; Malformed header, bad signature or not an access token; Access token expired: call `/auth/refresh`
+    - `UNAUTHORIZED` `Authentication required`: No `Authorization` header
+    - `TOKEN_INVALID` `Token is invalid`: Malformed header, bad signature or not an access token
+    - `TOKEN_EXPIRED` `Token has expired`: Access token expired: call `/auth/refresh`
+  - **403**: Forbidden: Access token of an unverified account
+    - `EMAIL_NOT_VERIFIED` `Verify your email address to continue`: Access token of an unverified account
+  - **404**: Not found: No such reservation, or (for a non-admin) it belongs to someone else
+    - `NOT_FOUND` `Reservation not found`: No such reservation, or (for a non-admin) it belongs to someone else
+  - **409**: Conflict: The reservation was already cancelled; The reserver already borrowed the book; The reservation was not collected within 30 days
+    - `CONFLICT` `This reservation has already been cancelled`: The reservation was already cancelled
+    - `CONFLICT` `This reservation was collected: the book is on loan`: The reserver already borrowed the book
+    - `CONFLICT` `This reservation has expired`: The reservation was not collected within 30 days
+  - **422**: Validation failed: Invalid reservation id
+    - `VALIDATION_ERROR` `Validation failed`: Invalid reservation id
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}

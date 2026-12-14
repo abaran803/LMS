@@ -16,4 +16,10 @@ export default class ReservationController {
     );
     return ApiResponse.created(res, reservation, RESERVATION_MESSAGES.RESERVED);
   };
+
+  /** @type {import('express').RequestHandler} */
+  cancel = async (req, res) => {
+    const reservation = await this.reservationService.cancel(req.user, req.validated.params.id);
+    return ApiResponse.ok(res, reservation, RESERVATION_MESSAGES.CANCELLED);
+  };
 }
