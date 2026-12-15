@@ -1,7 +1,12 @@
 import BaseRepository from '#common/base/BaseRepository.js';
 import { SORT_ORDER } from '#common/constants/index.js';
 
-import { LOAN_MODEL, LOAN_PUBLIC_SELECT } from './borrow.constants.js';
+import {
+  LOAN_HISTORY_SELECT,
+  LOAN_HISTORY_STATUSES,
+  LOAN_MODEL,
+  LOAN_PUBLIC_SELECT,
+} from './borrow.constants.js';
 
 /** @typedef {import('#src/generated/prisma/index.js').Prisma.TransactionClient} TransactionClient */
 
@@ -41,6 +46,36 @@ export default class LoanRepository extends BaseRepository {
       select: this.select,
       orderBy: [{ dueAt: SORT_ORDER.ASC }, { id: SORT_ORDER.ASC }],
     });
+  }
+
+  /**
+   * One page of the user's loans (open, returned or both), each with its book and its fine
+   * (`LOAN_HISTORY_SELECT`), plus the total matching count.
+   * @param {{ userId: string, status?: string, limit: number, offset: number,
+   *   orderBy: Record<string, unknown>[] }} params `status` from `LOAN_HISTORY_STATUSES`;
+   *   `orderBy` built from `LOAN_SORTABLE_FIELDS`.
+   * @param {TransactionClient} [tx]
+   * @returns {Promise<{ rows: object[], total: number }>}
+   */
+  async listHistoryByUser({ userId, status, limit, offset, orderBy }, tx) {
+    const where = { userId };
+    if (status === LOAN_HISTORY_STATUSES.OPEN) where.returnedAt = null;
+    if (status === LOAN_HISTORY_STATUSES.RETURNED) where.returnedAt = { not: null };
+
+    const model = this.model(tx);
+    // `findAndCount` always uses `LOAN_PUBLIC_SELECT`; history entries also carry the fine.
+    const [rows, total] = await Promise.all([
+      model.findMany({
+        where,
+        select: LOAN_HISTORY_SELECT,
+        orderBy: /** @type {any} */ (orderBy),
+        take: limit,
+        skip: offset,
+      }),
+      model.count({ where }),
+    ]);
+
+    return { rows, total };
   }
 
   /**

@@ -12,6 +12,9 @@ export const BORROW_PATH = '/loans';
 /** `GET /loans/me`: the signed-in user's open loans. */
 export const BORROW_ME_PATH = '/me';
 
+/** `GET /loans/history`: a user's loans, open and returned, each with its fine. */
+export const BORROW_HISTORY_PATH = '/history';
+
 export const BORROW_RETURN_PATH = '/:id/return';
 
 export const BORROW_RENEW_PATH = '/:id/renew';
@@ -65,6 +68,33 @@ export const FINE_PUBLIC_SELECT = Object.freeze({
   updatedAt: true,
 });
 
+/** A history entry: the loan with its book and its fine (`null` when it cost none). */
+export const LOAN_HISTORY_SELECT = Object.freeze({
+  ...LOAN_PUBLIC_SELECT,
+  fine: { select: FINE_PUBLIC_SELECT },
+});
+
+/** `?status=` values of `GET /loans/history`. Without it, both. */
+export const LOAN_HISTORY_STATUSES = Object.freeze({
+  OPEN: 'open',
+  RETURNED: 'returned',
+});
+
+/** `GET /loans/history` `?sortBy=` values → Prisma field (the whitelist from §9). */
+export const LOAN_SORTABLE_FIELDS = Object.freeze({
+  borrowedAt: 'borrowedAt',
+  dueAt: 'dueAt',
+  returnedAt: 'returnedAt',
+});
+
+export const LOAN_DEFAULT_SORT_BY = 'borrowedAt';
+
+/**
+ * Sortable fields that may be `null`. They sort with nulls last in both directions, so open loans
+ * (no `returnedAt`) never lead a page sorted by `returnedAt`.
+ */
+export const LOAN_NULLABLE_SORT_FIELDS = Object.freeze(['returnedAt']);
+
 /** Mirrors the Prisma `enum ReservationStatus`: change both together. */
 export const RESERVATION_STATUSES = Object.freeze({
   ACTIVE: 'active',
@@ -89,6 +119,8 @@ export const RESERVATION_PUBLIC_SELECT = Object.freeze({
 export const BORROW_MESSAGES = Object.freeze({
   BORROWED: 'Book borrowed successfully',
   MY_LOANS_LISTED: 'Loans fetched successfully',
+  HISTORY_LISTED: 'Borrowing history fetched successfully',
+  HISTORY_FORBIDDEN: "Only an admin can view another user's borrowing history",
   RETURNED: 'Book returned successfully',
   RENEWED: 'Loan renewed successfully',
   LOAN_NOT_FOUND: 'Loan not found',

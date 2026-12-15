@@ -1,7 +1,14 @@
-import { ACCOUNT_TYPES, AUTH_MESSAGES, ERROR_CODES } from '#common/constants/index.js';
+import { ACCOUNT_TYPES, AUTH_MESSAGES, ERROR_CODES, SORT_ORDER } from '#common/constants/index.js';
+import { buildPaginationMeta, getPaginationParams } from '#common/helpers/pagination.helper.js';
 import ApiError from '#common/utils/ApiError.js';
 
-import { BORROW_MESSAGES, DAY_MS, LOAN_RULES } from './borrow.constants.js';
+import {
+  BORROW_MESSAGES,
+  DAY_MS,
+  LOAN_NULLABLE_SORT_FIELDS,
+  LOAN_RULES,
+  LOAN_SORTABLE_FIELDS,
+} from './borrow.constants.js';
 
 /**
  * The fine for a book returned at `returnedAt`: `LOAN_RULES.FINE_PER_DAY` for every day, or part
@@ -141,6 +148,44 @@ export default class BorrowService {
    */
   listMyOpenLoans(userId) {
     return this.loanRepository.listOpenByUser(userId);
+  }
+
+  /**
+   * Borrowing history: one page of a user's loans, open and returned (or only one kind, with
+   * `status`), each with its book and its fine (`null` when it cost none).
+   * @param {{ id: string, accountType: string }} actor The signed-in user (`req.user`). Anyone
+   *   sees their own history; an admin may pass `userId` to see anyone's.
+   * @param {{ page: number, limit: number, sortBy: string, sortOrder: string, status?: string,
+   *   userId?: string }} query Validated `loanHistoryQuery`.
+   * @returns {Promise<{ loans: object[], meta: import('#common/helpers/pagination.helper.js').PaginationMeta }>}
+   *   An unknown `userId` gives an empty page, not a 404.
+   * @throws {ApiError} 403 when a non-admin asks for another user's history.
+   */
+  async listHistory(actor, { page, limit, sortBy, sortOrder, status, userId = actor.id }) {
+    if (userId !== actor.id && actor.accountType !== ACCOUNT_TYPES.ADMIN) {
+      throw ApiError.forbidden(BORROW_MESSAGES.HISTORY_FORBIDDEN);
+    }
+
+    const pagination = getPaginationParams({ page, limit });
+    const field = LOAN_SORTABLE_FIELDS[sortBy];
+    const direction = LOAN_NULLABLE_SORT_FIELDS.includes(field)
+      ? { sort: sortOrder, nulls: 'last' }
+      : sortOrder;
+    // `id` breaks ties so offset pages stay stable when the sort field has duplicates.
+    const orderBy = [{ [field]: direction }, { id: SORT_ORDER.DESC }];
+
+    const { rows, total } = await this.loanRepository.listHistoryByUser({
+      userId,
+      status,
+      limit: pagination.limit,
+      offset: pagination.offset,
+      orderBy,
+    });
+
+    return {
+      loans: rows,
+      meta: buildPaginationMeta({ page: pagination.page, limit: pagination.limit, total }),
+    };
   }
 
   /**
