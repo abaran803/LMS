@@ -5,6 +5,8 @@ import ApiError from '#common/utils/ApiError.js';
 import {
   BORROW_MESSAGES,
   DAY_MS,
+  FINE_NULLABLE_SORT_FIELDS,
+  FINE_SORTABLE_FIELDS,
   LOAN_NULLABLE_SORT_FIELDS,
   LOAN_RULES,
   LOAN_SORTABLE_FIELDS,
@@ -21,6 +23,32 @@ const calculateFine = (dueAt, returnedAt) => {
   const lateMs = returnedAt.getTime() - dueAt.getTime();
   if (lateMs <= 0) return 0;
   return Math.ceil(lateMs / DAY_MS) * LOAN_RULES.FINE_PER_DAY;
+};
+
+/**
+ * Prisma `orderBy` for a list sorted by `field`. Fields in `nullableFields` sort with nulls last
+ * in both directions; `id` breaks ties so offset pages stay stable when `field` has duplicates.
+ * @param {string} field Prisma field, from a `*_SORTABLE_FIELDS` whitelist.
+ * @param {string} sortOrder From `SORT_ORDER`.
+ * @param {readonly string[]} nullableFields
+ * @returns {Record<string, unknown>[]}
+ */
+const buildOrderBy = (field, sortOrder, nullableFields) => {
+  const direction = nullableFields.includes(field) ? { sort: sortOrder, nulls: 'last' } : sortOrder;
+  return [{ [field]: direction }, { id: SORT_ORDER.DESC }];
+};
+
+/**
+ * Lets `actor` read `userId`'s records: their own, or anyone's for an admin.
+ * @param {{ id: string, accountType: string }} actor
+ * @param {string} userId
+ * @param {string} message The 403 message.
+ * @throws {ApiError} 403 when a non-admin asks for another user's records.
+ */
+const assertCanView = (actor, userId, message) => {
+  if (userId !== actor.id && actor.accountType !== ACCOUNT_TYPES.ADMIN) {
+    throw ApiError.forbidden(message);
+  }
 };
 
 /**
@@ -162,17 +190,14 @@ export default class BorrowService {
    * @throws {ApiError} 403 when a non-admin asks for another user's history.
    */
   async listHistory(actor, { page, limit, sortBy, sortOrder, status, userId = actor.id }) {
-    if (userId !== actor.id && actor.accountType !== ACCOUNT_TYPES.ADMIN) {
-      throw ApiError.forbidden(BORROW_MESSAGES.HISTORY_FORBIDDEN);
-    }
+    assertCanView(actor, userId, BORROW_MESSAGES.HISTORY_FORBIDDEN);
 
     const pagination = getPaginationParams({ page, limit });
-    const field = LOAN_SORTABLE_FIELDS[sortBy];
-    const direction = LOAN_NULLABLE_SORT_FIELDS.includes(field)
-      ? { sort: sortOrder, nulls: 'last' }
-      : sortOrder;
-    // `id` breaks ties so offset pages stay stable when the sort field has duplicates.
-    const orderBy = [{ [field]: direction }, { id: SORT_ORDER.DESC }];
+    const orderBy = buildOrderBy(
+      LOAN_SORTABLE_FIELDS[sortBy],
+      sortOrder,
+      LOAN_NULLABLE_SORT_FIELDS,
+    );
 
     const { rows, total } = await this.loanRepository.listHistoryByUser({
       userId,
@@ -185,6 +210,62 @@ export default class BorrowService {
     return {
       loans: rows,
       meta: buildPaginationMeta({ page: pagination.page, limit: pagination.limit, total }),
+    };
+  }
+
+  /**
+   * Fines: one page of a user's fines (paid, unpaid or both, with `status`), each with its loan
+   * and the loan's book, plus a `summary` of what the user owes, whatever the page or filter:
+   * the unpaid fines (`unpaidCount`, `unpaidTotal`) and an estimate for overdue loans not returned
+   * yet (`accruing`: each loan with the fine it would cost if returned now, and `accruingTotal`).
+   * Those are not charged until the book comes back, so they are not in `fines`.
+   * @param {{ id: string, accountType: string }} actor The signed-in user (`req.user`). Anyone
+   *   sees their own fines; an admin may pass `userId` to see anyone's.
+   * @param {{ page: number, limit: number, sortBy: string, sortOrder: string, status?: string,
+   *   userId?: string }} query Validated `fineListQuery`.
+   * @returns {Promise<{ fines: object[], meta: object }>} `meta` is the pagination meta plus
+   *   `summary`. Amounts are rupees as decimal strings. An unknown `userId` gives an empty page.
+   * @throws {ApiError} 403 when a non-admin asks for another user's fines.
+   */
+  async listFines(actor, { page, limit, sortBy, sortOrder, status, userId = actor.id }) {
+    assertCanView(actor, userId, BORROW_MESSAGES.FINES_FORBIDDEN);
+
+    const now = new Date();
+    const pagination = getPaginationParams({ page, limit });
+    const orderBy = buildOrderBy(
+      FINE_SORTABLE_FIELDS[sortBy],
+      sortOrder,
+      FINE_NULLABLE_SORT_FIELDS,
+    );
+
+    const [{ rows, total }, unpaid, openLoans] = await Promise.all([
+      this.fineRepository.listByUser({
+        userId,
+        status,
+        limit: pagination.limit,
+        offset: pagination.offset,
+        orderBy,
+      }),
+      this.fineRepository.sumUnpaid(userId),
+      this.loanRepository.listOpenByUser(userId),
+    ]);
+
+    const accruing = openLoans
+      .map((loan) => ({ loan, amount: calculateFine(loan.dueAt, now) }))
+      .filter(({ amount }) => amount > 0);
+    const accruingTotal = accruing.reduce((sum, { amount }) => sum + amount, 0);
+
+    return {
+      fines: rows,
+      meta: {
+        ...buildPaginationMeta({ page: pagination.page, limit: pagination.limit, total }),
+        summary: {
+          unpaidCount: unpaid.count,
+          unpaidTotal: unpaid.total,
+          accruingTotal: String(accruingTotal),
+          accruing: accruing.map(({ loan, amount }) => ({ loan, amount: String(amount) })),
+        },
+      },
     };
   }
 

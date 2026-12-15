@@ -25,6 +25,9 @@ import {
 
 import {
   BORROW_MESSAGES,
+  FINE_DEFAULT_SORT_BY,
+  FINE_SORTABLE_FIELDS,
+  FINE_STATUSES,
   LOAN_DEFAULT_SORT_BY,
   LOAN_HISTORY_STATUSES,
   LOAN_RULES,
@@ -124,6 +127,69 @@ const BORROW_DOC_SCHEMAS = Object.freeze({
       },
     ],
   },
+  FineWithLoan: {
+    description: 'A fine in `GET /loans/fines`: the `Fine` with the loan it was charged for.',
+    allOf: [
+      schemaRef('Fine'),
+      {
+        type: 'object',
+        required: ['loan'],
+        properties: { loan: schemaRef('Loan') },
+      },
+    ],
+  },
+  AccruingFine: {
+    type: 'object',
+    description:
+      'An overdue loan not returned yet, with the fine it would cost if the book came back now. ' +
+      'Not charged (no `Fine` exists) until the book is returned; it grows by ' +
+      `Rs ${LOAN_RULES.FINE_PER_DAY} for every day, or part of a day, past \`dueAt\`.`,
+    required: ['loan', 'amount'],
+    properties: {
+      loan: schemaRef('Loan'),
+      amount: {
+        type: 'string',
+        description: 'Rupees, as a decimal string.',
+        example: String(3 * LOAN_RULES.FINE_PER_DAY),
+      },
+    },
+  },
+  FineSummary: {
+    type: 'object',
+    description:
+      "What the user owes, over all their fines and open loans (not only this page's or " +
+      "`status`'s). Amounts in rupees, as decimal strings.",
+    required: ['unpaidCount', 'unpaidTotal', 'accruingTotal', 'accruing'],
+    properties: {
+      unpaidCount: { type: 'integer', minimum: 0, example: 1 },
+      unpaidTotal: {
+        type: 'string',
+        description: 'Sum of the unpaid fines. Borrowing is blocked while it is not `0`.',
+        example: String(2 * LOAN_RULES.FINE_PER_DAY),
+      },
+      accruingTotal: {
+        type: 'string',
+        description: 'Sum of `accruing`: an estimate, not charged yet.',
+        example: String(3 * LOAN_RULES.FINE_PER_DAY),
+      },
+      accruing: {
+        type: 'array',
+        description: 'Overdue open loans, soonest due first; `[]` when none.',
+        items: schemaRef('AccruingFine'),
+      },
+    },
+  },
+  FineListMeta: {
+    description: 'Pagination `meta` plus the `summary` of what the user owes.',
+    allOf: [
+      schemaRef('PaginationMeta'),
+      {
+        type: 'object',
+        required: ['summary'],
+        properties: { summary: schemaRef('FineSummary') },
+      },
+    ],
+  },
   LoanReturn: {
     type: 'object',
     required: ['loan', 'fine'],
@@ -181,6 +247,23 @@ const LATE_FINE_EXAMPLE = Object.freeze({
   paidAt: null,
   createdAt: RETURNED_LOAN_EXAMPLE.returnedAt,
   updatedAt: RETURNED_LOAN_EXAMPLE.returnedAt,
+});
+
+/** A second loan, past its due date and still out (for the accruing-fine example). */
+const OVERDUE_LOAN_EXAMPLE = Object.freeze({
+  ...LOAN_EXAMPLE,
+  id: 'd1e2f3a4-b5c6-4d7e-8f90-a1b2c3d4e5f6',
+  bookId: '7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d',
+  borrowedAt: '2026-11-27T10:00:00.000Z',
+  dueAt: '2026-12-12T10:00:00.000Z',
+  createdAt: '2026-11-27T10:00:00.000Z',
+  updatedAt: '2026-11-27T10:00:00.000Z',
+  book: {
+    id: '7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d',
+    title: 'Designing Data-Intensive Applications',
+    author: 'Martin Kleppmann',
+    isbn: '9781449373320',
+  },
 });
 
 const OTHER_USER_ID = '9e7d6c5b-4a39-4281-b7f6-e5d4c3b2a190';
@@ -307,6 +390,107 @@ export default Object.freeze({
               location: 'query',
               field: 'sortBy',
               message: `sortBy must be one of [${Object.keys(LOAN_SORTABLE_FIELDS).join(', ')}]`,
+            },
+            {
+              location: 'query',
+              field: 'userId',
+              message: 'userId must be a valid GUID',
+            },
+          ]),
+          ...API_ERRORS,
+        ],
+      }),
+    },
+    '/fines': {
+      get: operation({
+        summary: 'Fines',
+        description:
+          "A user's fines, paid and unpaid, each with the loan (and book) it was charged for. " +
+          'Paginated and sortable. `meta.summary` adds what the user owes overall: the unpaid ' +
+          'fines and an estimate for overdue books not returned yet (charged only when they come ' +
+          "back). Anyone sees their own fines; an admin may pass `userId` to see anyone's (an " +
+          'unknown `userId` gives an empty page).',
+        auth: DOCS_AUTH.BEARER,
+        parameters: [
+          queryParam(
+            'page',
+            { type: 'integer', minimum: 1, default: PAGINATION.DEFAULT_PAGE },
+            'Page number, from 1.',
+          ),
+          queryParam(
+            'limit',
+            {
+              type: 'integer',
+              minimum: 1,
+              maximum: PAGINATION.MAX_LIMIT,
+              default: PAGINATION.DEFAULT_LIMIT,
+            },
+            'Page size.',
+          ),
+          queryParam(
+            'sortBy',
+            {
+              type: 'string',
+              enum: Object.keys(FINE_SORTABLE_FIELDS),
+              default: FINE_DEFAULT_SORT_BY,
+            },
+            'Sort field (ties broken by id). Unpaid fines (no `paidAt`) come last in both ' +
+              'directions when sorting by `paidAt`.',
+          ),
+          queryParam(
+            'sortOrder',
+            { type: 'string', enum: Object.values(SORT_ORDER), default: SORT_ORDER.DESC },
+            'Sort direction.',
+          ),
+          queryParam(
+            'status',
+            { type: 'string', enum: Object.values(FINE_STATUSES) },
+            'Only paid or only unpaid fines. Both when left out. Does not change `meta.summary`.',
+          ),
+          queryParam(
+            'userId',
+            { type: 'string', format: 'uuid', example: OTHER_USER_ID },
+            'Admin only: whose fines to list. Defaults to the signed-in user.',
+          ),
+        ],
+        responses: {
+          [HTTP_STATUS.OK]: successResponse({
+            description: 'One page of fines, newest first, with pagination and summary `meta`.',
+            message: BORROW_MESSAGES.FINES_LISTED,
+            dataSchema: { type: 'array', items: schemaRef('FineWithLoan') },
+            data: [{ ...LATE_FINE_EXAMPLE, loan: RETURNED_LOAN_EXAMPLE }],
+            metaSchema: schemaRef('FineListMeta'),
+            meta: {
+              page: 1,
+              limit: 20,
+              total: 1,
+              totalPages: 1,
+              hasNextPage: false,
+              hasPrevPage: false,
+              summary: {
+                unpaidCount: 1,
+                unpaidTotal: LATE_FINE_EXAMPLE.amount,
+                accruingTotal: String(3 * LOAN_RULES.FINE_PER_DAY),
+                accruing: [
+                  { loan: OVERDUE_LOAN_EXAMPLE, amount: String(3 * LOAN_RULES.FINE_PER_DAY) },
+                ],
+              },
+            },
+          }),
+        },
+        errors: [
+          ...VERIFIED_TOKEN_ERRORS,
+          errorCase(
+            HTTP_STATUS.FORBIDDEN,
+            ERROR_CODES.FORBIDDEN,
+            BORROW_MESSAGES.FINES_FORBIDDEN,
+            "A non-admin passed another user's `userId`",
+          ),
+          validationCase('Bad query values', [
+            {
+              location: 'query',
+              field: 'status',
+              message: `status must be one of [${Object.values(FINE_STATUSES).join(', ')}]`,
             },
             {
               location: 'query',

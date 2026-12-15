@@ -27,6 +27,12 @@ export default class BorrowController {
   };
 
   /** @type {import('express').RequestHandler} */
+  listFines = async (req, res) => {
+    const { fines, meta } = await this.borrowService.listFines(req.user, req.validated.query);
+    return ApiResponse.ok(res, fines, BORROW_MESSAGES.FINES_LISTED, meta);
+  };
+
+  /** @type {import('express').RequestHandler} */
   returnLoan = async (req, res) => {
     const result = await this.borrowService.returnLoan(req.user, req.validated.params.id);
     return ApiResponse.ok(res, result, BORROW_MESSAGES.RETURNED);

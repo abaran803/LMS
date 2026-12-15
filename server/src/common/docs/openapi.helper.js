@@ -103,15 +103,19 @@ export function requestBody({ schema, example, description, required = true }) {
 /**
  * The success envelope (§8.3) around `dataSchema`.
  * @param {object} dataSchema
- * @param {{ withMeta?: boolean }} [options] `meta` = pagination (list endpoints).
+ * @param {{ withMeta?: boolean, metaSchema?: object }} [options] `meta` = pagination (list
+ *   endpoints); `metaSchema` replaces `PaginationMeta` when a list sends more in `meta`.
  */
-export function successEnvelope(dataSchema, { withMeta = false } = {}) {
+export function successEnvelope(
+  dataSchema,
+  { withMeta = false, metaSchema = schemaRef('PaginationMeta') } = {},
+) {
   const properties = {
     success: { type: 'boolean', enum: [true] },
     message: { type: 'string' },
     data: dataSchema,
   };
-  if (withMeta) properties.meta = schemaRef('PaginationMeta');
+  if (withMeta) properties.meta = metaSchema;
   return {
     type: 'object',
     required: ['success', 'message', 'data', ...(withMeta ? ['meta'] : [])],
@@ -127,6 +131,7 @@ export function successEnvelope(dataSchema, { withMeta = false } = {}) {
  * @param {object} [options.dataSchema] Schema of `data`; default `null` (no data).
  * @param {unknown} [options.data] Example `data`.
  * @param {object} [options.meta] Example pagination `meta` (list endpoints).
+ * @param {object} [options.metaSchema] Schema of `meta`; default `PaginationMeta`.
  */
 export function successResponse({
   description,
@@ -134,6 +139,7 @@ export function successResponse({
   dataSchema = { type: 'object', nullable: true, description: 'Always `null` here.' },
   data = null,
   meta,
+  metaSchema,
 }) {
   const withMeta = meta !== undefined;
   return {
@@ -141,7 +147,7 @@ export function successResponse({
     headers: { 'X-Request-Id': REQUEST_ID_HEADER_REF },
     content: {
       [DOCS_CONTENT_TYPES.JSON]: {
-        schema: successEnvelope(dataSchema, { withMeta }),
+        schema: successEnvelope(dataSchema, { withMeta, ...(metaSchema && { metaSchema }) }),
         example: { success: true, message, data, ...(withMeta && { meta }) },
       },
     },

@@ -15,6 +15,9 @@ export const BORROW_ME_PATH = '/me';
 /** `GET /loans/history`: a user's loans, open and returned, each with its fine. */
 export const BORROW_HISTORY_PATH = '/history';
 
+/** `GET /loans/fines`: a user's fines, with the unpaid total and what overdue loans would cost. */
+export const BORROW_FINES_PATH = '/fines';
+
 export const BORROW_RETURN_PATH = '/:id/return';
 
 export const BORROW_RENEW_PATH = '/:id/renew';
@@ -95,6 +98,30 @@ export const LOAN_DEFAULT_SORT_BY = 'borrowedAt';
  */
 export const LOAN_NULLABLE_SORT_FIELDS = Object.freeze(['returnedAt']);
 
+/** A fine in `GET /loans/fines`: the fine with its loan (and the loan's book). */
+export const FINE_WITH_LOAN_SELECT = Object.freeze({
+  ...FINE_PUBLIC_SELECT,
+  loan: { select: LOAN_PUBLIC_SELECT },
+});
+
+/** `?status=` values of `GET /loans/fines`. Without it, both. */
+export const FINE_STATUSES = Object.freeze({
+  PAID: 'paid',
+  UNPAID: 'unpaid',
+});
+
+/** `GET /loans/fines` `?sortBy=` values → Prisma field (the whitelist from §9). */
+export const FINE_SORTABLE_FIELDS = Object.freeze({
+  createdAt: 'createdAt',
+  amount: 'amount',
+  paidAt: 'paidAt',
+});
+
+export const FINE_DEFAULT_SORT_BY = 'createdAt';
+
+/** Sortable fine fields that may be `null`: nulls last in both directions (unpaid fines). */
+export const FINE_NULLABLE_SORT_FIELDS = Object.freeze(['paidAt']);
+
 /** Mirrors the Prisma `enum ReservationStatus`: change both together. */
 export const RESERVATION_STATUSES = Object.freeze({
   ACTIVE: 'active',
@@ -121,6 +148,8 @@ export const BORROW_MESSAGES = Object.freeze({
   MY_LOANS_LISTED: 'Loans fetched successfully',
   HISTORY_LISTED: 'Borrowing history fetched successfully',
   HISTORY_FORBIDDEN: "Only an admin can view another user's borrowing history",
+  FINES_LISTED: 'Fines fetched successfully',
+  FINES_FORBIDDEN: "Only an admin can view another user's fines",
   RETURNED: 'Book returned successfully',
   RENEWED: 'Loan renewed successfully',
   LOAN_NOT_FOUND: 'Loan not found',

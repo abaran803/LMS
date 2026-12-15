@@ -21,7 +21,9 @@ a book, return it with late fines and renew it, list my open loans (`GET /loans/
 cancel it, `POST /reservations/:id/cancel`, and list my active reservations,
 `GET /reservations/me`, with the `reservations` table, owned by the
 borrow module) is done. Module D part 1 (borrowing history, `GET /loans/history`: a user's
-loans, open and returned, each with its fine, paginated; an admin may pass `?userId=`) is done.
+loans, open and returned, each with its fine, paginated; an admin may pass `?userId=`) is done. Part 2 (fines, `GET /loans/fines`: a user's fines with
+their loans, paginated, `?status=paid|unpaid`, plus `meta.summary` with the unpaid total and an
+estimate for overdue loans not returned yet; an admin may pass `?userId=`) is done.
 Reservations count toward the
 3-book limit, need no overdue books or unpaid fines, and only available books can be reserved.
 Borrowing a reserved book collects the reservation. Expiry is lazy: a stale reservation is
@@ -48,7 +50,6 @@ already done in the `user` module (`GET /users`, `PATCH /users/:id`, `DELETE /us
 
 ### D. History and fines
 
-2. Get fines.
 3. Pay fines. Needs module E, so it waits until payment exists; until then fines can only be
    viewed.
 
