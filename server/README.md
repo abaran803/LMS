@@ -117,40 +117,42 @@ request's **Docs** tab lists its fields, rules and responses. The collection is 
 the same OpenAPI docs as `/docs` (`npm run docs:bruno`), so don't edit it by hand; add your own
 environments next to `Local.bru` (they are kept) and secrets in `bruno/.env` (git-ignored).
 
-| Method   | Path                               | Access                        | Description                                                                         |
-| -------- | ---------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------- |
-| `GET`    | `/health`                          | Public                        | Liveness: 200 while the process is up. Checks no dependency                         |
-| `GET`    | `/health/ready`                    | Public                        | Readiness: 200 when the database answers, 503 when it's down                        |
-| `GET`    | `/docs`                            | Public (if enabled)           | Swagger UI: every route, its fields and all its responses, with "Try it out"        |
-| `GET`    | `/docs/openapi.json`               | Public (if enabled)           | The OpenAPI 3.0 document (import into Postman, Bruno or a client generator)         |
-| `POST`   | `/api/v1/auth/register`            | Public                        | Create a `user` account (201), returns the user and tokens                          |
-| `POST`   | `/api/v1/auth/login`               | Public                        | Sign in with email and password, returns the user and tokens                        |
-| `POST`   | `/api/v1/auth/refresh`             | Public                        | Exchange a refresh token for a new pair (the old refresh token stops working)       |
-| `POST`   | `/api/v1/auth/logout`              | Public                        | Revoke the session of the given `refreshToken` (204)                                |
-| `PATCH`  | `/api/v1/auth/password`            | Verified                      | Change own password (204); signs out every other session                            |
-| `POST`   | `/api/v1/auth/verify-email`        | Public                        | Verify the email with the `token` from the emailed link                             |
-| `POST`   | `/api/v1/auth/verify-email/resend` | Public                        | Email a new verification link to `email` (same answer whether or not it exists)     |
-| `POST`   | `/api/v1/auth/forgot-password`     | Public                        | Email a password reset link to `email` (same answer whether or not it exists)       |
-| `POST`   | `/api/v1/auth/reset-password`      | Public                        | Set a new `password` with the reset link's `token` (204); signs out every session   |
-| `GET`    | `/api/v1/users/me`                 | Any account (also unverified) | Own profile, with `emailVerification` (status and grace period countdown)           |
-| `PATCH`  | `/api/v1/users/me`                 | Verified                      | Update own profile (name, address and phone fields)                                 |
-| `GET`    | `/api/v1/users`                    | Admin                         | List (`page`, `limit`, `sortBy`, `sortOrder`, `search`, `accountType`, `isActive`)  |
-| `POST`   | `/api/v1/users`                    | Admin                         | Create an account (201)                                                             |
-| `GET`    | `/api/v1/users/:id`                | Admin                         | Get one account                                                                     |
-| `PATCH`  | `/api/v1/users/:id`                | Admin                         | Update an account (not the password)                                                |
-| `DELETE` | `/api/v1/users/:id`                | Admin                         | Soft-delete an account (204)                                                        |
-| `GET`    | `/api/v1/books`                    | Verified user                 | List books (paginated, sortable, search on title/author/ISBN, genre/availability)   |
-| `POST`   | `/api/v1/books`                    | Admin                         | Add a book (201); it starts available                                               |
-| `GET`    | `/api/v1/books/:id`                | Verified user                 | Get one book                                                                        |
-| `PATCH`  | `/api/v1/books/:id`                | Admin                         | Update a book (not `isAvailable`)                                                   |
-| `DELETE` | `/api/v1/books/:id`                | Admin                         | Soft-delete a book (204); not while it is lent out or reserved                      |
-| `GET`    | `/api/v1/loans/me`                 | Verified user                 | List your open loans with their books, soonest due first (at most 3)                |
-| `POST`   | `/api/v1/loans`                    | Verified user                 | Borrow a book for yourself (201): due in 15 days, at most 3 books, no overdue/fines |
-| `POST`   | `/api/v1/loans/:id/return`         | Verified user (own) / Admin   | Return a book; late returns are fined Rs 20 per day (or part)                       |
-| `POST`   | `/api/v1/loans/:id/renew`          | Verified user (own) / Admin   | Renew a loan for 15 more days (at most 3 times, not once overdue)                   |
-| `GET`    | `/api/v1/reservations/me`          | Verified user                 | List your active reservations with their books, soonest to expire first (at most 3) |
-| `POST`   | `/api/v1/reservations`             | Verified user                 | Reserve an available book (201); collect it by borrowing within 30 days             |
-| `POST`   | `/api/v1/reservations/:id/cancel`  | Verified user (own) / Admin   | Cancel an active reservation; the book becomes available again                      |
+| Method   | Path                               | Access                        | Description                                                                           |
+| -------- | ---------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------- |
+| `GET`    | `/health`                          | Public                        | Liveness: 200 while the process is up. Checks no dependency                           |
+| `GET`    | `/health/ready`                    | Public                        | Readiness: 200 when the database answers, 503 when it's down                          |
+| `GET`    | `/docs`                            | Public (if enabled)           | Swagger UI: every route, its fields and all its responses, with "Try it out"          |
+| `GET`    | `/docs/openapi.json`               | Public (if enabled)           | The OpenAPI 3.0 document (import into Postman, Bruno or a client generator)           |
+| `POST`   | `/api/v1/auth/register`            | Public                        | Create a `user` account (201), returns the user and tokens                            |
+| `POST`   | `/api/v1/auth/login`               | Public                        | Sign in with email and password, returns the user and tokens                          |
+| `POST`   | `/api/v1/auth/refresh`             | Public                        | Exchange a refresh token for a new pair (the old refresh token stops working)         |
+| `POST`   | `/api/v1/auth/logout`              | Public                        | Revoke the session of the given `refreshToken` (204)                                  |
+| `PATCH`  | `/api/v1/auth/password`            | Verified                      | Change own password (204); signs out every other session                              |
+| `POST`   | `/api/v1/auth/verify-email`        | Public                        | Verify the email with the `token` from the emailed link                               |
+| `POST`   | `/api/v1/auth/verify-email/resend` | Public                        | Email a new verification link to `email` (same answer whether or not it exists)       |
+| `POST`   | `/api/v1/auth/forgot-password`     | Public                        | Email a password reset link to `email` (same answer whether or not it exists)         |
+| `POST`   | `/api/v1/auth/reset-password`      | Public                        | Set a new `password` with the reset link's `token` (204); signs out every session     |
+| `GET`    | `/api/v1/users/me`                 | Any account (also unverified) | Own profile, with `emailVerification` (status and grace period countdown)             |
+| `PATCH`  | `/api/v1/users/me`                 | Verified                      | Update own profile (name, address and phone fields)                                   |
+| `GET`    | `/api/v1/users`                    | Admin                         | List (`page`, `limit`, `sortBy`, `sortOrder`, `search`, `accountType`, `isActive`)    |
+| `POST`   | `/api/v1/users`                    | Admin                         | Create an account (201)                                                               |
+| `GET`    | `/api/v1/users/:id`                | Admin                         | Get one account                                                                       |
+| `PATCH`  | `/api/v1/users/:id`                | Admin                         | Update an account (not the password)                                                  |
+| `DELETE` | `/api/v1/users/:id`                | Admin                         | Soft-delete an account (204)                                                          |
+| `GET`    | `/api/v1/books`                    | Verified user                 | List books (paginated, sortable, search on title/author/ISBN, genre/availability)     |
+| `POST`   | `/api/v1/books`                    | Admin                         | Add a book (201); it starts available                                                 |
+| `GET`    | `/api/v1/books/:id`                | Verified user                 | Get one book                                                                          |
+| `PATCH`  | `/api/v1/books/:id`                | Admin                         | Update a book (not `isAvailable`)                                                     |
+| `DELETE` | `/api/v1/books/:id`                | Admin                         | Soft-delete a book (204); not while it is lent out or reserved                        |
+| `GET`    | `/api/v1/loans/me`                 | Verified user                 | List your open loans with their books, soonest due first (at most 3)                  |
+| `GET`    | `/api/v1/loans/history`            | Verified user (own) / Admin   | Your loans, open and returned, with fines (paginated; admin: any user via `?userId=`) |
+| `GET`    | `/api/v1/loans/fines`              | Verified user (own) / Admin   | Your fines with their loans, unpaid total and overdue estimate (paginated)            |
+| `POST`   | `/api/v1/loans`                    | Verified user                 | Borrow a book for yourself (201): due in 15 days, at most 3 books, no overdue/fines   |
+| `POST`   | `/api/v1/loans/:id/return`         | Verified user (own) / Admin   | Return a book; late returns are fined Rs 20 per day (or part)                         |
+| `POST`   | `/api/v1/loans/:id/renew`          | Verified user (own) / Admin   | Renew a loan for 15 more days (at most 3 times, not once overdue)                     |
+| `GET`    | `/api/v1/reservations/me`          | Verified user                 | List your active reservations with their books, soonest to expire first (at most 3)   |
+| `POST`   | `/api/v1/reservations`             | Verified user                 | Reserve an available book (201); collect it by borrowing within 30 days               |
+| `POST`   | `/api/v1/reservations/:id/cancel`  | Verified user (own) / Admin   | Cancel an active reservation; the book becomes available again                        |
 
 `/users`, `/books`, `/loans` and `/reservations` routes and `/auth/password` need `Authorization: Bearer <access token>`, from
 `/auth/login` or `/auth/register`. When it expires (401 `TOKEN_EXPIRED`), get a new pair from

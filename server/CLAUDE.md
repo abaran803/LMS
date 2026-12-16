@@ -517,7 +517,29 @@ database?, clientUrl? })`. `AuthService` uses `userModule.service` (to create ac
   - `GET /loans/me` (200, any verified user): the signed-in user's open loans (`returnedAt`
     null), each the `Loan` with its `book`, soonest `dueAt` first (`id` breaks ties). At most
     `MAX_OPEN_LOANS`, so no pagination or query params; `[]` when none. Declared before the
-    `/:id` routes (§10). Returned loans come with the borrowing history (module D).
+    `/:id` routes (§10). Returned loans are listed by `GET /loans/history`.
+  - `GET /loans/history` (200, any verified user): the borrowing history, one page of a user's
+    loans, open and returned, each the `Loan` with its `book` and its `fine` (`null` when it cost
+    none; `LOAN_HISTORY_SELECT`). Query `loanHistoryQuery`: pagination, `sortBy` from
+    `LOAN_SORTABLE_FIELDS` (`borrowedAt` default, `dueAt`, `returnedAt`), `sortOrder` (default
+    `desc`), `status` (`LOAN_HISTORY_STATUSES`: `open` or `returned`; both when left out) and
+    `userId` (UUID). Fields in `LOAN_NULLABLE_SORT_FIELDS` (`returnedAt`) sort nulls last in both
+    directions; `id` breaks ties. Without `userId` it is the signed-in user's history; a
+    non-admin passing another user's `userId` gets 403 `FORBIDDEN` (`HISTORY_FORBIDDEN`, checked
+    in the service), an admin may pass anyone's (an unknown `userId` gives an empty page).
+    Declared before the `/:id` routes (§10).
+  - `GET /loans/fines` (200, any verified user): one page of a user's fines, each the `Fine` with
+    its `loan` (and the loan's `book`; `FINE_WITH_LOAN_SELECT`). Query `fineListQuery`:
+    pagination, `sortBy` from `FINE_SORTABLE_FIELDS` (`createdAt` default, `amount`, `paidAt`),
+    `sortOrder` (default `desc`), `status` (`FINE_STATUSES`: `paid` or `unpaid`; both when left
+    out) and `userId` (UUID), same access rule as the history (403 `FINES_FORBIDDEN`). `paidAt`
+    (`FINE_NULLABLE_SORT_FIELDS`) sorts nulls last. `meta` is the pagination meta plus `summary`,
+    over all the user's fines and open loans whatever the page or `status`: `unpaidCount`,
+    `unpaidTotal`, and an estimate for overdue open loans not charged yet: `accruing`
+    (`[{ loan, amount }]`, `calculateFine(dueAt, now)` for each open loan past `dueAt`, soonest
+    due first) and `accruingTotal`. Amounts are rupees as decimal strings. Docs use the
+    `metaSchema` option of `successResponse` (schema `FineListMeta`). Declared before the `/:id`
+    routes (§10).
   - `POST /loans` (201, any verified user, always for themselves): body `bookId` (UUID). In one
     transaction: locks the user's `users` row (`UserRepository#lockForUpdate`, so one user's
     borrows are serialized), then refuses with 409 `CONFLICT` when the user already has this
@@ -562,8 +584,15 @@ database?, clientUrl? })`. `AuthService` uses `userModule.service` (to create ac
     lent-out book never has someone else's reservation.
   - `LoanRepository`: `findOpenByUser(userId)` → `[{ bookId, dueAt }]` (for the borrowing
     rules), `listOpenByUser(userId)` → full loans with their book, by `dueAt` (for `/loans/me`),
+    `listHistoryByUser({ userId, status, limit, offset, orderBy })` → `{ rows, total }` (loans
+    with book and fine, for `/loans/history`; its own query because `findAndCount` always uses
+    `LOAN_PUBLIC_SELECT`),
     `markReturnedIfOpen(id, returnedAt)` → boolean (conditional `updateMany`). `FineRepository`:
-    `hasUnpaid(userId)` (fines are created with `BaseRepository#create`).
+    `hasUnpaid(userId)`, `listByUser({ userId, status, limit, offset, orderBy })` → `{ rows,
+total }` (fines with their loan, for `/loans/fines`), `sumUnpaid(userId)` → `{ count, total }`
+    (`total` a decimal string, `'0'` when none) (fines are created with `BaseRepository#create`).
+    `BorrowService` shares `buildOrderBy` (sort whitelist + nulls last + `id` tie-break) and
+    `assertCanView` (own or admin) between the history and the fines.
     `ReservationRepository`: `findActiveByUser(userId, now)` → `[{ id, bookId }]` (active and
     `expiresAt > now`), `expireStaleForBook(bookId, now)` → boolean (marks the book's active
     reservation past `expiresAt` as `expired`, `closedAt = now`; the caller frees the book),
@@ -572,13 +601,18 @@ database?, clientUrl? })`. `AuthService` uses `userModule.service` (to create ac
     and `expiresAt > now`); all conditional `updateMany`s. Reservations are
     created with `BaseRepository#create` (returns `RESERVATION_PUBLIC_SELECT`).
   - Constants in `borrow.constants.js`: `LOAN_MODEL`, `FINE_MODEL`, `BORROW_PATH`,
-    `BORROW_ME_PATH`, `BORROW_RETURN_PATH`, `BORROW_RENEW_PATH`, `DAY_MS`, `LOAN_RULES` (`MAX_OPEN_LOANS`
+    `BORROW_ME_PATH`, `BORROW_HISTORY_PATH`, `BORROW_FINES_PATH`, `BORROW_RETURN_PATH`, `BORROW_RENEW_PATH`, `DAY_MS`, `LOAN_RULES` (`MAX_OPEN_LOANS`
     (loans and reservations together), `LOAN_PERIOD_DAYS`, `LOAN_PERIOD_MS`, `MAX_RENEWALS`
     (mirrors the DB CHECK), `FINE_PER_DAY`), `LOAN_PUBLIC_SELECT`, `FINE_PUBLIC_SELECT`,
+    `LOAN_HISTORY_SELECT`, `LOAN_HISTORY_STATUSES`, `LOAN_SORTABLE_FIELDS`,
+    `LOAN_DEFAULT_SORT_BY`, `LOAN_NULLABLE_SORT_FIELDS`, `FINE_WITH_LOAN_SELECT`,
+    `FINE_STATUSES`, `FINE_SORTABLE_FIELDS`, `FINE_DEFAULT_SORT_BY`, `FINE_NULLABLE_SORT_FIELDS`,
     `RESERVATION_MODEL`, `RESERVATION_STATUSES` (mirrors the Prisma enum),
     `RESERVATION_PUBLIC_SELECT` (the reservation with its full `book` (`BOOK_PUBLIC_SELECT`) and
     `user` `{ id, name, email }`), `BORROW_MESSAGES`.
-  - Docs in `borrow.docs.js` (tag `Loans`, schemas `Loan`, `LoanBook`, `Fine`, `LoanReturn`).
+  - Docs in `borrow.docs.js` (tag `Loans`, schemas `Loan`, `LoanBook`, `Fine`,
+    `LoanHistoryEntry`, `FineWithLoan`, `AccruingFine`, `FineSummary`, `FineListMeta`,
+    `LoanReturn`).
 - `reservation` (api, `/reservations`): `ReservationModule({ userModule, bookModule,
 borrowModule, database? })`. Has no repository of its own: `repository` is
   `borrowModule.reservationRepository`, and `ReservationService` also uses
@@ -589,7 +623,8 @@ borrowModule, database? })`. Has no repository of its own: `repository` is
     (`status = active` and `expiresAt > now`, so a lazily-unexpired one is left out), each
     `toReservationResponse` with its `book`, soonest `expiresAt` first (`id` breaks ties). At
     most `MAX_OPEN_LOANS`, so no pagination or query params; `[]` when none. Declared before the
-    `/:id` routes (§10). Closed reservations come with the borrowing history (module D).
+    `/:id` routes (§10). Closed reservations are not listed by any route yet (the borrowing
+    history, `GET /loans/history`, lists loans only).
   - `POST /reservations` (201, any verified user, always for themselves): body `bookId` (UUID).
     In one transaction: locks the user's `users` row (same lock order as borrowing), then
     refuses with 409 `CONFLICT` when the user has borrowed this book (`ALREADY_BORROWED`), has

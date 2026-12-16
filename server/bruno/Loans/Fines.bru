@@ -1,0 +1,57 @@
+meta {
+  name: Fines
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/v1/loans/fines?page=1&limit=20&sortBy=createdAt&sortOrder=desc
+  body: none
+  auth: inherit
+}
+
+params:query {
+  page: 1
+  limit: 20
+  sortBy: createdAt
+  sortOrder: desc
+  ~status: 
+  ~userId: 9e7d6c5b-4a39-4281-b7f6-e5d4c3b2a190
+}
+
+docs {
+  # Fines
+
+  `GET /api/v1/loans/fines`. Auth: Bearer access token (collection auth).
+
+  A user's fines, paid and unpaid, each with the loan (and book) it was charged for. Paginated and sortable. `meta.summary` adds what the user owes overall: the unpaid fines and an estimate for overdue books not returned yet (charged only when they come back). Anyone sees their own fines; an admin may pass `userId` to see anyone's (an unknown `userId` gives an empty page).
+
+  ### Query params
+
+  | Name | Type | Required | Rules | Description |
+  | --- | --- | --- | --- | --- |
+  | page | integer | no | min 1; default `1` | Page number, from 1. |
+  | limit | integer | no | min 1; max 100; default `20` | Page size. |
+  | sortBy | string | no | one of `createdAt`, `amount`, `paidAt`; default `createdAt` | Sort field (ties broken by id). Unpaid fines (no `paidAt`) come last in both directions when sorting by `paidAt`. |
+  | sortOrder | string | no | one of `asc`, `desc`; default `desc` | Sort direction. |
+  | status | string | no | one of `paid`, `unpaid` | Only paid or only unpaid fines. Both when left out. Does not change `meta.summary`. |
+  | userId | string | no | format uuid | Admin only: whose fines to list. Defaults to the signed-in user. |
+
+  ### Responses
+
+  - **200**: One page of fines, newest first, with pagination and summary `meta`.
+    - message: `Fines fetched successfully`
+  - **401**: Unauthenticated: No `Authorization` header; Malformed header, bad signature or not an access token; Access token expired: call `/auth/refresh`
+    - `UNAUTHORIZED` `Authentication required`: No `Authorization` header
+    - `TOKEN_INVALID` `Token is invalid`: Malformed header, bad signature or not an access token
+    - `TOKEN_EXPIRED` `Token has expired`: Access token expired: call `/auth/refresh`
+  - **403**: Forbidden: Access token of an unverified account; A non-admin passed another user's `userId`
+    - `EMAIL_NOT_VERIFIED` `Verify your email address to continue`: Access token of an unverified account
+    - `FORBIDDEN` `Only an admin can view another user's fines`: A non-admin passed another user's `userId`
+  - **422**: Validation failed: Bad query values
+    - `VALIDATION_ERROR` `Validation failed`: Bad query values
+  - **429**: Rate limited: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+    - `RATE_LIMITED` `Too many requests, please try again later`: Global API limit per IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`)
+  - **500**: Unexpected server error: Unexpected failure (message always masked)
+    - `INTERNAL_ERROR` `Internal server error`: Unexpected failure (message always masked)
+}
