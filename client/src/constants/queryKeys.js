@@ -26,10 +26,17 @@ const bookKeys = Object.freeze({
   detail: (bookId) => [...bookKeys.details(), bookId],
 });
 
-// The signed-in user's loans. `mine()` is their open loans (`GET /loans/me`).
+// The signed-in user's loans and fines. `mine()` is their open loans (`GET /loans/me`),
+// `history(params)` one page of their borrowing history (`GET /loans/history`), `fines(params)` one
+// page of their fines with the summary (`GET /loans/fines`). Fines sit under `loans` so returning,
+// renewing or borrowing (which invalidate `loans.all`) refreshes them too.
 const loanKeys = Object.freeze({
   all: ['loans'],
   mine: () => [...loanKeys.all, 'me'],
+  histories: () => [...loanKeys.all, 'history'],
+  history: (params) => [...loanKeys.histories(), params],
+  fineLists: () => [...loanKeys.all, 'fines'],
+  fines: (params) => [...loanKeys.fineLists(), params],
 });
 
 // The signed-in user's reservations. `mine()` is their active ones (`GET /reservations/me`).
