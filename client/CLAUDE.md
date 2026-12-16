@@ -155,7 +155,7 @@ the standard and say so in the reply.
   to `/books`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, and `RequireAdmin`
   around `/admin/books`, `/admin/users`, `/admin/users/:userId`; `*` is the 404 page. Every page
   but the 404, the auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`,
-  `/reset-password`), `/books`, `/books/:bookId`, `/loans`, `/profile`, `/admin/books`, `/admin/users` and
+  `/reset-password`), `/books`, `/books/:bookId`, `/loans`, `/history`, `/profile`, `/admin/books`, `/admin/users` and
   `/admin/users/:userId` is a placeholder for its feature module.
 - **Route errors**: React Router's `errorElement`, rendering `RouteError`
   (`src/core/RouteError.jsx`), at two levels: a pathless route just inside `AuthLayout` and
@@ -231,7 +231,7 @@ the standard and say so in the reply.
   `all` (`['<resource>']`), `lists()`, `list(params)`, `details()`, `detail(id)`, plus extras
   such as `users.me()`. Invalidate a parent key to refetch everything under it
   (`QUERY_KEYS.users.all`). Defined so far: `users`, `books` (`all`, `lists()`, `list(params)`,
-  `details()`, `detail(id)`), `loans` (`all`, `mine()`: the signed-in user's open loans), `reservations` (`all`, `mine()`:
+  `details()`, `detail(id)`), `loans` (`all`, `mine()`: the signed-in user's open loans, `histories()` / `history(params)`: pages of their borrowing history, `fineLists()` / `fines(params)`: pages of their fines; all under `loans.all`, so a borrow, return or renew refreshes them), `reservations` (`all`, `mine()`:
   the signed-in user's active reservations).
 - **React Query Devtools**: `@tanstack/react-query-devtools` (dev dependency), rendered in
   `App.jsx`; it renders nothing in a production build. Its button sits bottom-right.
@@ -273,7 +273,8 @@ the standard and say so in the reply.
   parses the catalogue's URL query (`genre` one of `BOOK_GENRES`, `isAvailable` from `true` /
   `false`) and `adminBookListParamsSchema` (the same without `genre` and `isAvailable`) the admin
   book list's. `userIdSchema` and `bookIdSchema` (UUIDs) check a `:userId` / `:bookId` URL
-  param before it is sent. `userListParamsSchema` parses the admin user list's URL
+  param before it is sent. `borrowSchemas.js` has `loanHistoryParamsSchema` (page, limit and
+  `status`, one of `LOAN_HISTORY_STATUSES`) for `/history`'s URL query. `userListParamsSchema` parses the admin user list's URL
   query (see Lists): every field has a `.catch` default, so a bad value in the address bar falls
   back instead of failing.
 - **Server errors on forms**: in a mutation's `onError`, call `applyServerErrors(form, error)`
@@ -296,7 +297,8 @@ the standard and say so in the reply.
   `useUsers.js`, `useUser.js`, `useCreateUser.js`, `useUpdateUser.js`, `useDeleteUser.js`,
   `useBooks.js`, `useBook.js`, `useCreateBook.js`, `useUpdateBook.js`, `useDeleteBook.js`,
   `useBorrowBook.js`, `useMyLoans.js`, `useReturnLoan.js`, `useRenewLoan.js`,
-  `useReserveBook.js`, `useMyReservations.js`, `useCancelReservation.js`): a `useMutation` (or
+  `useLoanHistory.js`, `useFines.js`, `useReserveBook.js`, `useMyReservations.js`,
+  `useCancelReservation.js`): a `useMutation` (or
   `useQuery`) around the service function whose `onSuccess` does the app-wide effects (tokens,
   session, cache invalidation). The page passes its own `onSuccess` / `onError` to `mutate` for
   what is local to it (navigation, toasts, `applyServerErrors`). Forms send only the fields the
@@ -305,7 +307,7 @@ the standard and say so in the reply.
   `resetPassword`), `userService.js` (`getMe`, `updateMe`, `listUsers`, `getUser`, `createUser`,
   `updateUser`, `deleteUser`), `bookService.js` (`listBooks`, `getBook`, `createBook`,
   `updateBook`, `deleteBook`), `borrowService.js` (`borrowBook`, `listMyLoans`, `returnLoan`,
-  `renewLoan`), `reservationService.js` (`reserveBook`, `listMyReservations`,
+  `renewLoan`, `listLoanHistory`, `listFines`), `reservationService.js` (`reserveBook`, `listMyReservations`,
   `cancelReservation`). A list endpoint's
   function resolves with `{ <items>, meta }` (e.g. `{ users, meta }`), keeping the pagination
   `meta` (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`).
@@ -380,7 +382,8 @@ the standard and say so in the reply.
   query (`useSearchParams`), parsed by a zod schema whose fields all `.catch` to their defaults,
   through one hook per list (`useUserListParams` in `src/hooks/useUserListParams.js`,
   `useBookListParams(schema)` in `src/hooks/useBookListParams.js`, which takes the schema so each
-  book page ignores filters it doesn't show; both return `{ params, setParams }`; `setParams(changes, { replace })` merges the changes, goes back to page
+  book page ignores filters it doesn't show, `useLoanHistoryParams` in
+  `src/hooks/useLoanHistoryParams.js`; all return `{ params, setParams }`; `setParams(changes, { replace })` merges the changes, goes back to page
   1 unless the page is what changed, and leaves default values out of the URL). The query hook
   (`useUsers(params)`) uses `placeholderData: keepPreviousData`, so the old rows stay, dimmed
   (`opacity-60`, `aria-busy`), while the next page loads; the first load shows `Skeleton` rows. A
@@ -580,6 +583,30 @@ the standard and say so in the reply.
   a 404 or 409 refetches the loans. On time: `toast.success("Returned “<title>”.")`; with a fine:
   `toast.warning("Returned “<title>” late. A fine of Rs <amount> was added.")` (the server's
   `fine.amount`). An error closes it and toasts the message.
+- **History and fines**: `/history` (`HistoryPage`), as in the prototype: "History & fines",
+  then `FinesSummary` (`src/components/FinesSummary.jsx`) and "Borrowing history". The two load,
+  fail and retry on their own. `FinesSummary` calls `GET /loans/fines?status=unpaid&limit=10`
+  through `useFines(params)` and shows "Unpaid fines" with `meta.summary.unpaidTotal` (big,
+  `text-destructive` when above 0), a note (overdue books still out: "Plus about Rs X still
+  growing…", charged on return; else "Pay it to borrow books again." or "You’re all paid up."),
+  one line per unpaid fine ("<title> · N days late", the amount) and per `summary.accruing` loan
+  ("N days late, still out"), and, while `unpaidTotal` is above 0, `PayFinesDialog`. First load
+  shows `FinesSummarySkeleton`, an error `ErrorState`. The history is `LoanHistoryFilter`
+  (`src/components/LoanHistoryFilter.jsx`: an All / On loan / Returned `ToggleGroup`), then
+  `LoanHistoryTable` (`src/components/LoanHistoryTable.jsx`, `table-fixed`): book (title linking
+  to `/books/:bookId`, author), borrowed, due, returned (the date, or an `info-soft` "On loan" /
+  `destructive-soft` "Overdue" badge), renewals ("n of 3"), fine (amount with Paid / Unpaid
+  badge, `text-destructive` when unpaid, or "None"), and `TablePagination`. It calls
+  `GET /loans/history` through `useLoanHistory(params)` (newest borrowed first, the server's
+  default; no sort control). No results: "Nothing on loan" / "Nothing returned yet" with "Show
+  all" when filtered, else a dashed "No borrowing history yet" with "Browse the catalogue".
+  `LOAN_HISTORY_STATUSES` and `FINE_STATUSES` (`src/constants/loan.js`) mirror the server's.
+  `getDaysLate(dueAt, endAt)` and `formatRupees(amount)` (`Rs 1,250.50`, from a number or the
+  API's decimal string) are in `src/utils/loan.js`.
+- **Pay fines**: `PayFinesDialog` (`src/components/PayFinesDialog.jsx`, prop `total`), a primary
+  "Pay Rs <total>" button in `FinesSummary`. There is no payment module yet, so it only opens a
+  shadcn `AlertDialog` "Payment is coming soon" (paying online isn't available yet; the unpaid
+  amount stays on the account) with an OK button. A TODO marks where the payment goes.
 - **Add book**: `CreateBookDialog` (`src/components/CreateBookDialog.jsx`), as in the prototype:
   an "Add book" button opening a shadcn `Dialog` (scrolls inside when taller than the screen) with
   title and author (full width, marked `*`), ISBN and published year, publisher and genre (two

@@ -58,3 +58,31 @@ export const renewLoan = async (loanId) => {
   const { data } = await httpClient.post(generatePath(API_PATHS.LOANS.RENEW, { loanId }));
   return data;
 };
+
+/**
+ * `GET /loans/history` (any verified user). One page of the signed-in user's loans, open and
+ * returned (or one kind, with `status`), newest borrowed first by default, each with its `book`
+ * (`id`, `title`, `author`, `isbn`) and its `fine` (`null` when it cost none).
+ * @param {{ page?: number, limit?: number, status?: string }} params `status` is one of
+ *   `LOAN_HISTORY_STATUSES`; leave it out for both.
+ * @returns {Promise<{ loans: object[], meta: object }>} `meta` is the pagination meta.
+ */
+export const listLoanHistory = async (params) => {
+  const { data, meta } = await httpClient.get(API_PATHS.LOANS.HISTORY, { params });
+  return { loans: data, meta };
+};
+
+/**
+ * `GET /loans/fines` (any verified user). One page of the signed-in user's fines (paid, unpaid or
+ * both, with `status`), newest first by default, each with its `loan` (and the loan's `book`).
+ * `meta.summary` covers everything they owe, whatever the page or filter: `unpaidCount`,
+ * `unpaidTotal`, and `accruing` (each overdue loan not returned yet, with the `amount` it would
+ * cost if returned now) with `accruingTotal`. Amounts are rupees as decimal strings.
+ * @param {{ page?: number, limit?: number, status?: string }} params `status` is one of
+ *   `FINE_STATUSES`; leave it out for both.
+ * @returns {Promise<{ fines: object[], meta: object }>}
+ */
+export const listFines = async (params) => {
+  const { data, meta } = await httpClient.get(API_PATHS.LOANS.FINES, { params });
+  return { fines: data, meta };
+};

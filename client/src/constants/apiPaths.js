@@ -30,6 +30,8 @@ export const API_PATHS = Object.freeze({
   LOANS: Object.freeze({
     CREATE: '/loans',
     MINE: '/loans/me',
+    HISTORY: '/loans/history',
+    FINES: '/loans/fines',
     RETURN: '/loans/:loanId/return',
     RENEW: '/loans/:loanId/renew',
   }),

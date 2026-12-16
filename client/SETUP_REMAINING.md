@@ -37,13 +37,7 @@ hooks), 7 (import aliases), 8 (folder skeleton), 9 (environment config), 10 (Tai
 The same modules and parts as the server (see `server/SETUP_REMAINING.md`), in the server's
 order except that `auth` comes first. Each builds the screens for its server module.
 
-### F. History and fines _(waits for the server module)_
-
-1. Get the borrowing history.
-2. Get fines.
-3. Pay fines. Needs module G, so it waits until payment exists; until then fines can only be
-   viewed.
-
 ### G. `payment`
 
-Coming soon. Details to be decided.
+Coming soon. Details to be decided. Its first part replaces the "Payment is coming soon"
+dialog of `PayFinesDialog` (module F's Pay button) with a real payment.
