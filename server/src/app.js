@@ -44,8 +44,9 @@ export default class App {
 
   #registerSecurity() {
     this.app.disable('x-powered-by');
-    // Behind exactly one load balancer / reverse proxy, so `req.ip` is the real client IP (§11).
-    this.app.set('trust proxy', 1);
+    // Trust exactly as many proxy hops as sit in front of the API (`TRUST_PROXY_HOPS`), so
+    // `req.ip` is the real client IP (§11).
+    this.app.set('trust proxy', config.app.trustProxyHops);
     this.app.use(helmet());
 
     // No allowlist means no CORS headers at all, so browsers block cross-origin calls (§11).

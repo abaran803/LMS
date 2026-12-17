@@ -21,8 +21,9 @@ server {
     set $api_upstream ${API_UPSTREAM};
 
     # The API, on the same origin as the app. The request URI is passed on unchanged
-    # (/api/v1/... -> ${API_UPSTREAM}/api/v1/...). The server trusts one proxy hop
-    # (`trust proxy = 1`), so req.ip and the rate limiter see the browser's address.
+    # (/api/v1/... -> ${API_UPSTREAM}/api/v1/...). The server trusts TRUST_PROXY_HOPS proxy hops
+    # (1 = this nginx, 2 = an edge proxy in front of it), so req.ip and the rate limiter see the
+    # browser's address.
     location /api/ {
         proxy_pass $api_upstream;
         proxy_http_version 1.1;

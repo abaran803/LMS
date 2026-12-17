@@ -52,6 +52,7 @@ Variables already set in the shell win over `.env`.
 | `NODE_ENV`               | `development`                  | `development`, `production` or `test`                   |
 | `PORT`                   | `3000`                         | HTTP port                                               |
 | `API_PREFIX`             | `/api/v1`                      | Prefix for versioned API routes                         |
+| `TRUST_PROXY_HOPS`       | `1`                            | Reverse proxies in front of the API (0-10)              |
 | `LOG_LEVEL`              | `info`                         | pino level, or `silent`                                 |
 | `CORS_ORIGINS`           | _(empty)_                      | Comma-separated allowed origins; empty turns CORS off   |
 | `API_DOCS_ENABLED`       | `true` (`false` in production) | Serve Swagger UI at `/docs`                             |

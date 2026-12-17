@@ -7,7 +7,7 @@
  * - `authRateLimiter`: the stricter preset for credential endpoints (register, login, ...). Add
  *   it per route, before `validate()`. It counts on top of the global limiter.
  *
- * Clients are keyed by `req.ip` (correct behind one proxy thanks to `trust proxy = 1`; IPv6
+ * Clients are keyed by `req.ip` (correct when `TRUST_PROXY_HOPS` matches the proxies in front; IPv6
  * addresses are grouped by /56 subnet by the library). Counters live in the default in-memory
  * store, so they are per process and reset on restart: switch to a shared store (e.g. Redis)
  * before running more than one instance. Every limiter is skipped when `NODE_ENV=test`.
