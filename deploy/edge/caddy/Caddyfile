@@ -1,0 +1,33 @@
+# Edge Caddy: the one container per host that publishes ports. It proxies each environment's
+# site address to that environment's web container (sit-web, uat-web, prod-web) on the shared
+# `edge` Docker network.
+#
+# {$VAR} is read from the container's environment (compose passes /opt/lms/edge/.env), so the
+# addresses change without editing this file:
+#   bare port (":8081")        plain HTTP on the IP
+#   hostname ("sit.lms.dev")   automatic HTTPS: Caddy gets and renews a Let's Encrypt
+#                              certificate and redirects HTTP to HTTPS
+#
+# After changing a file in this folder:  docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+# After changing .env (env is read only at start):  docker compose up -d
+
+# One environment's site. {args[0]} is the web container's alias on the edge network.
+(env_site) {
+	# Plain request log to stdout (docker compose logs caddy). Rotated by the json-file driver.
+	log
+
+	# The web container's nginx listens on 8080. The upstream is resolved per request, so Caddy
+	# starts (and serves the other environment) while this one is not deployed yet: 502 until then.
+	# Caddy sets X-Forwarded-For to the client's address and drops any value the client sent,
+	# so the API (TRUST_PROXY_HOPS=2) gets the real, unspoofable IP. It also sets
+	# X-Forwarded-Proto, which nginx passes on.
+	reverse_proxy {args[0]}:8080
+
+	# Don't advertise the proxy software.
+	header -Server
+}
+
+# The sites this host serves: hosts/nonprod.caddy (SIT and UAT) or hosts/prod.caddy (PROD).
+# Each host loads only its own, so a host never asks for a certificate for a name that points
+# to the other host.
+import hosts/{$EDGE_HOST}.caddy

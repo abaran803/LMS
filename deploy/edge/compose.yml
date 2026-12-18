@@ -1,0 +1,56 @@
+# The edge stack: one Caddy per host, the only container that publishes ports.
+#
+# On the host it sits in /opt/lms/edge/ (this file and the caddy/ folder), next to a .env that
+# is never committed (see env.example). Start or apply a .env change with:
+#   docker compose up -d
+#
+# Caddy reaches each environment's web container by its alias (sit-web, uat-web, prod-web) on
+# the shared `edge` network. That network is created once per host, before any stack starts:
+#   docker network create edge
+# It is external here and in deploy/compose.yml, so neither stack removes it on `down`.
+#
+# Nothing here knows the cloud or the address: the site addresses come from .env.
+
+name: lms-edge
+
+services:
+  caddy:
+    # Pinned to Caddy 2; a minor update is picked up on `docker compose pull`.
+    image: caddy:2-alpine
+    restart: unless-stopped
+    # Every host publishes the same ports; the cloud firewall decides which are reachable
+    # (non-prod: 8081, 8082 now; prod: 80 now; 80 and 443 everywhere once a domain is set).
+    # A published port with no site on it just refuses the connection.
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp' # HTTP/3, once a domain gives HTTPS
+      - '8081:8081'
+      - '8082:8082'
+    # EDGE_HOST and the *_ADDRESS values, read by the Caddyfile as {$VAR}.
+    env_file: .env
+    environment:
+      # Fail at `up` with a clear message instead of Caddy failing to find hosts/.caddy.
+      EDGE_HOST: ${EDGE_HOST:?set EDGE_HOST (nonprod or prod) in .env}
+    volumes:
+      # A folder, not single files, so an edited file shows up in the container.
+      - ./caddy:/etc/caddy:ro
+      # Certificates and ACME account (once a domain is set). Losing them means re-issuing,
+      # which Let's Encrypt rate-limits, so they live on a volume.
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - edge
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+
+networks:
+  edge:
+    external: true
+
+volumes:
+  caddy-data:
+  caddy-config:

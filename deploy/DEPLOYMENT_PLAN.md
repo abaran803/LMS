@@ -196,7 +196,9 @@ lms-nonprod VM                                   lms-prod VM
 ## IP now, domain later
 
 The Caddy site addresses come from env vars in `/opt/lms/edge/.env`, so adding a domain
-changes config only, with no code change:
+changes config only, with no code change. `EDGE_HOST` (`nonprod` or `prod`) in the same file
+picks which sites a host serves, so a host never requests a certificate for the other host's
+name:
 
 | Var            | Now (IP) | Later (domain)    |
 | -------------- | -------- | ----------------- |
@@ -277,8 +279,11 @@ deploy/
   env.example            variables for /opt/lms/<env>/.env
   edge/
     compose.yml          Caddy
-    Caddyfile            site addresses from env vars
-    env.example
+    env.example          EDGE_HOST and the site addresses
+    caddy/
+      Caddyfile          shared site settings; imports this host's sites
+      hosts/nonprod.caddy  SIT and UAT, addresses from env vars
+      hosts/prod.caddy     PROD, address from env var
   scripts/
     bootstrap-host.sh    one-time host setup
     deploy.sh            run on the host by CI: pull, migrate, up, health check
@@ -317,7 +322,7 @@ work; 10–13 are setup outside the repo. Tick a step in the same commit that fi
 - [x] 2. Server: configurable proxy hops (`TRUST_PROXY_HOPS`).
 - [x] 3. Client: pass on the forwarded scheme in nginx.
 - [x] 4. `deploy/compose.yml` + `deploy/env.example` (one environment's stack, images from GHCR).
-- [ ] 5. `deploy/edge/` (Caddy with env-driven addresses).
+- [x] 5. `deploy/edge/` (Caddy with env-driven addresses).
 - [ ] 6. `deploy/scripts/bootstrap-host.sh`.
 - [ ] 7. `deploy/scripts/deploy.sh` + the reusable `deploy.yml` workflow.
 - [ ] 8. `server-release.yml` and `client-release.yml` (tag parse, branch guard, verify, build, push, deploy).

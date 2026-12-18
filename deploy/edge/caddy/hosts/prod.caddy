@@ -1,0 +1,5 @@
+# lms-prod: PROD only. Address from /opt/lms/edge/.env.
+
+{$PROD_ADDRESS} {
+	import env_site prod-web
+}
