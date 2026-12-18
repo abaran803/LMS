@@ -2,6 +2,15 @@
 # ${API_UPSTREAM} with its env value (only variables set in the environment are replaced, so
 # nginx's own $variables are left alone) and writes the result to /etc/nginx/conf.d/.
 
+# The scheme the browser used. Behind an edge proxy (Caddy) this nginx is reached over plain
+# HTTP, so $scheme is always "http"; pass on the edge's X-Forwarded-Proto instead, so the API
+# sees "https" once the edge terminates TLS. With no edge in front (local compose), fall back
+# to $scheme. At file level, because map is only allowed in the http block.
+map $http_x_forwarded_proto $forwarded_proto {
+    default $http_x_forwarded_proto;
+    ""      $scheme;
+}
+
 server {
     listen 8080;
     server_name _;
@@ -30,7 +39,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
     }
 
     # Liveness for the container healthcheck.

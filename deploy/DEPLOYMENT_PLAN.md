@@ -297,7 +297,7 @@ deployment.
    have been Caddy's address for every user, and everyone would share one rate limit. It now
    comes from `TRUST_PROXY_HOPS` (default `1`), which is set to `2` in every deployed
    environment's `.env`.
-2. **Forwarded scheme (client nginx).** nginx sets `X-Forwarded-Proto $scheme`, which is
+2. **Forwarded scheme (client nginx). Done.** nginx set `X-Forwarded-Proto $scheme`, which is
    `http` behind Caddy. Pass on the value Caddy sends instead, so the API sees `https`
    once a domain is set.
 3. **Migrate image (server).** The runtime image has no Prisma CLI. CI also builds and
@@ -315,7 +315,7 @@ work; 10–13 are setup outside the repo. Tick a step in the same commit that fi
 
 - [x] 1. This plan.
 - [x] 2. Server: configurable proxy hops (`TRUST_PROXY_HOPS`).
-- [ ] 3. Client: pass on the forwarded scheme in nginx.
+- [x] 3. Client: pass on the forwarded scheme in nginx.
 - [ ] 4. `deploy/compose.yml` + `deploy/env.example` (one environment's stack, images from GHCR).
 - [ ] 5. `deploy/edge/` (Caddy with env-driven addresses).
 - [ ] 6. `deploy/scripts/bootstrap-host.sh`.
