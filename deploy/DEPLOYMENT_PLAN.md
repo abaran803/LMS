@@ -55,6 +55,8 @@ is just "a Linux VM with Docker and SSH".
 | 8   | Environments        | SIT, UAT, PROD                                                                                            |
 | 9   | Secrets             | The app `.env` lives only on the host (placed once by hand); CI holds only the SSH key and host address   |
 | —   | `main` → release    | By pull request                                                                                           |
+| —   | Image build in CI   | Docker's official actions (`login`, `setup-buildx`, `build-push`) with the GitHub Actions layer cache     |
+| —   | Release verify      | The release workflows call `ci.yml` / `client.yml` (`workflow_call`), so a release runs the same checks   |
 | —   | Later upgrade       | Release-please (automatic version bump + changelog from conventional commits)                             |
 
 ---
@@ -142,7 +144,7 @@ push tag server-v2.1.0-uat.1
         ▼
 1. resolve      parse the tag → app=server, version=2.1.0-uat.1, env=uat
 2. guard        is the tagged commit on release/server?            no → fail
-3. verify       lint, format check, tests, audit (same as CI)
+3. verify       lint, format check, tests, audit (calls ci.yml / client.yml)
 4. build        docker build (runtime + migrate images)
 5. push         ghcr.io/<owner>/lms-server:2.1.0-uat.1
                 ghcr.io/<owner>/lms-server-migrate:2.1.0-uat.1
@@ -334,7 +336,7 @@ work; 10–13 are setup outside the repo. Tick a step in the same commit that fi
 - [x] 5. `deploy/edge/` (Caddy with env-driven addresses).
 - [x] 6. `deploy/scripts/bootstrap-host.sh`.
 - [x] 7. `deploy/scripts/deploy.sh` + the reusable `deploy.yml` workflow.
-- [ ] 8. `server-release.yml` and `client-release.yml` (tag parse, branch guard, verify, build, push, deploy).
+- [x] 8. `server-release.yml` and `client-release.yml` (tag parse, branch guard, verify, build, push, deploy).
 - [ ] 9. `deploy/scripts/backup-db.sh`, `deploy/README.md` runbook, and CI on `release/**` PRs.
 - [ ] 10. GitHub: create `release/server` and `release/client` from `main`; branch protection;
       environments `sit`, `uat`, `prod` with their secrets and variables; prod approval.
