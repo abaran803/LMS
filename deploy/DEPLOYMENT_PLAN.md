@@ -316,7 +316,7 @@ work; 10–13 are setup outside the repo. Tick a step in the same commit that fi
 - [x] 1. This plan.
 - [x] 2. Server: configurable proxy hops (`TRUST_PROXY_HOPS`).
 - [x] 3. Client: pass on the forwarded scheme in nginx.
-- [ ] 4. `deploy/compose.yml` + `deploy/env.example` (one environment's stack, images from GHCR).
+- [x] 4. `deploy/compose.yml` + `deploy/env.example` (one environment's stack, images from GHCR).
 - [ ] 5. `deploy/edge/` (Caddy with env-driven addresses).
 - [ ] 6. `deploy/scripts/bootstrap-host.sh`.
 - [ ] 7. `deploy/scripts/deploy.sh` + the reusable `deploy.yml` workflow.
