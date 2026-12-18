@@ -186,10 +186,12 @@ lms-nonprod VM                                   lms-prod VM
 - **Firewall** (Linode Cloud Firewall): allow inbound 22 from anywhere (or only your IP);
   80 and 443 on prod; 8081 and 8082 on non-prod (80 and 443 once a domain is set). Block
   everything else.
-- **Host bootstrap** (`deploy/scripts/bootstrap-host.sh`, run once per VM): install Docker
-  Engine and the compose plugin; create a `deploy` user in the `docker` group with the CI
-  public key; turn off SSH password and root login; turn on unattended security upgrades;
-  create `/opt/lms/...`.
+- **Host bootstrap** (`deploy/scripts/bootstrap-host.sh`, run once per VM as root): install
+  Docker Engine and the compose plugin; create a `deploy` user in the `docker` group with the
+  CI public key (no sudo); create your admin user (key login, passwordless sudo), since root
+  login goes off; turn on unattended security upgrades (no automatic reboot); turn off SSH
+  password and root login, only once the admin user has a key; create `/opt/lms/edge` and
+  `/opt/lms/<env>` for the host's role, and the `edge` Docker network.
 
 ---
 
@@ -323,7 +325,7 @@ work; 10–13 are setup outside the repo. Tick a step in the same commit that fi
 - [x] 3. Client: pass on the forwarded scheme in nginx.
 - [x] 4. `deploy/compose.yml` + `deploy/env.example` (one environment's stack, images from GHCR).
 - [x] 5. `deploy/edge/` (Caddy with env-driven addresses).
-- [ ] 6. `deploy/scripts/bootstrap-host.sh`.
+- [x] 6. `deploy/scripts/bootstrap-host.sh`.
 - [ ] 7. `deploy/scripts/deploy.sh` + the reusable `deploy.yml` workflow.
 - [ ] 8. `server-release.yml` and `client-release.yml` (tag parse, branch guard, verify, build, push, deploy).
 - [ ] 9. `deploy/scripts/backup-db.sh`, `deploy/README.md` runbook, and CI on `release/**` PRs.
