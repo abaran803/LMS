@@ -11,6 +11,8 @@ on:
     paths:
       - "client/**"
       - ".github/workflows/client.yml"
+  # No branch filter: this also checks pull requests into release/server and release/client
+  # (the main → release PRs), not only those into main.
   pull_request:
     paths:
       - "client/**"

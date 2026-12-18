@@ -212,5 +212,5 @@ Done. Next:
   1. In a NEW terminal, check you can log in:  ssh $admin_user@<this host>  and run  sudo true
   2. Become the deploy user to place files:     sudo -iu $DEPLOY_USER
   3. Put the edge stack in $LMS_ROOT/edge and each env's .env in $LMS_ROOT/<env>
-     (see deploy/README.md once it exists).
+     (deploy/README.md, "First-time setup: a host").
 EOF

@@ -56,6 +56,7 @@ is just "a Linux VM with Docker and SSH".
 | 9   | Secrets             | The app `.env` lives only on the host (placed once by hand); CI holds only the SSH key and host address   |
 | —   | `main` → release    | By pull request                                                                                           |
 | —   | Image build in CI   | Docker's official actions (`login`, `setup-buildx`, `build-push`) with the GitHub Actions layer cache     |
+| —   | Backup upload       | rclone in a throwaway container; dumps are not encrypted client-side (private bucket, bucket-scoped key)  |
 | —   | Release verify      | The release workflows call `ci.yml` / `client.yml` (`workflow_call`), so a release runs the same checks   |
 | —   | Later upgrade       | Release-please (automatic version bump + changelog from conventional commits)                             |
 
@@ -149,7 +150,7 @@ push tag server-v2.1.0-uat.1
 5. push         ghcr.io/<owner>/lms-server:2.1.0-uat.1
                 ghcr.io/<owner>/lms-server-migrate:2.1.0-uat.1
 6. deploy       GitHub Environment "uat" (approval gate for prod)
-                upload deploy/compose.yml + deploy/scripts/deploy.sh to /opt/lms/uat
+                upload compose.yml, deploy.sh and backup-db.sh to /opt/lms/uat
                 SSH: deploy.sh --env uat --app server --version 2.1.0-uat.1
                   docker compose pull api migrate
                   docker compose run --rm migrate      (prisma migrate deploy)
@@ -238,6 +239,7 @@ Let's Encrypt certificate and redirects HTTP to HTTPS on its own.
 | Which image version runs (`SERVER_TAG`, `CLIENT_TAG`)           | `/opt/lms/<env>/versions.env`                                                                        | The deploy job      |
 | Caddy addresses                                                 | `/opt/lms/edge/.env`                                                                                 | You                 |
 | SSH private key, host, user                                     | GitHub Environment secrets `DEPLOY_SSH_KEY`, `DEPLOY_HOST`, `DEPLOY_USER`, plus `DEPLOY_KNOWN_HOSTS` | You, in GitHub      |
+| Backup bucket and its access key                                | `/opt/lms/backup.env` on the host, mode `600` (kept out of the env `.env`, which the API loads)      | You, once, over SSH |
 | Smoke-test URL                                                  | GitHub Environment variable `APP_URL`                                                                | You, in GitHub      |
 | GHCR login                                                      | CI: built-in `GITHUB_TOKEN`. Host: a read-only PAT (`read:packages`), or make the packages public    | You                 |
 
@@ -254,9 +256,11 @@ Let's Encrypt certificate and redirects HTTP to HTTPS on its own.
 - **Migrations** run as a one-shot `migrate` container (`prisma migrate deploy`) before
   the new API starts. Write migrations so they also work with the previous API version
   (add first, remove in a later release), so a rollback does not need a database rollback.
-- **Backups** (PROD and UAT): a nightly cron job on the host runs `pg_dump` and uploads
-  the dump to a Linode Object Storage bucket, which speaks the S3 API, so any S3 tool
-  works and any S3-compatible store can replace it. It keeps 14 daily dumps.
+- **Backups** (PROD and UAT): a nightly cron job on the host runs `backup-db.sh`, which
+  dumps with `pg_dump` (custom format) and uploads with rclone (in a container) to a Linode
+  Object Storage bucket. That bucket speaks the S3 API, so any S3-compatible store can replace
+  it by changing `/opt/lms/backup.env`. Dumps older than 14 days are deleted, after each
+  successful upload.
 - **Restore** is written down in `deploy/README.md` and tried once on SIT, so the backups
   are known to work.
 - **Later:** to move to a managed database, change `DATABASE_URL` and remove the
@@ -288,6 +292,7 @@ deploy/
   README.md              runbook: first-time setup, release, rollback, restore
   compose.yml            one environment's stack: postgres, migrate, api, web
   env.example            variables for /opt/lms/<env>/.env
+  backup.env.example     variables for /opt/lms/backup.env (bucket and rclone remote)
   edge/
     compose.yml          Caddy
     env.example          EDGE_HOST and the site addresses
@@ -316,11 +321,12 @@ deployment.
 2. **Forwarded scheme (client nginx). Done.** nginx set `X-Forwarded-Proto $scheme`, which is
    `http` behind Caddy. Pass on the value Caddy sends instead, so the API sees `https`
    once a domain is set.
-3. **Migrate image (server).** The runtime image has no Prisma CLI. CI also builds and
+3. **Migrate image (server). Done.** The runtime image has no Prisma CLI. CI also builds and
    pushes the Dockerfile's `build` stage as `lms-server-migrate`, used by the `migrate`
    service. (Later this could be a smaller dedicated stage.)
-4. **CI on release branches.** Run `ci.yml` and `client.yml` on pull requests into
-   `release/**` too, so the `main` → release PRs are checked.
+4. **CI on release branches. Done.** `ci.yml` and `client.yml` already run on pull requests
+   into any branch (no `branches` filter), so the `main` → release PRs are checked. A comment
+   in each now says so.
 
 ---
 
@@ -337,7 +343,7 @@ work; 10–13 are setup outside the repo. Tick a step in the same commit that fi
 - [x] 6. `deploy/scripts/bootstrap-host.sh`.
 - [x] 7. `deploy/scripts/deploy.sh` + the reusable `deploy.yml` workflow.
 - [x] 8. `server-release.yml` and `client-release.yml` (tag parse, branch guard, verify, build, push, deploy).
-- [ ] 9. `deploy/scripts/backup-db.sh`, `deploy/README.md` runbook, and CI on `release/**` PRs.
+- [x] 9. `deploy/scripts/backup-db.sh`, `deploy/README.md` runbook, and CI on `release/**` PRs.
 - [ ] 10. GitHub: create `release/server` and `release/client` from `main`; branch protection;
       environments `sit`, `uat`, `prod` with their secrets and variables; prod approval.
 - [ ] 11. Linode: create the two VMs (Ubuntu LTS), the Cloud Firewalls and the Object Storage

@@ -125,10 +125,10 @@ jobs:
           EOF
           chmod 600 ~/.ssh/config
 
-      # The stack file and the deploy script come from this commit, so the host always runs the
-      # ones that match the version being deployed.
-      - name: Upload compose.yml and deploy.sh
-        run: scp deploy/compose.yml deploy/scripts/deploy.sh "target:$REMOTE_DIR/"
+      # The stack file and the scripts come from this commit, so the host always runs the ones
+      # that match the version being deployed. backup-db.sh is run by the host's cron, not here.
+      - name: Upload compose.yml and scripts
+        run: scp deploy/compose.yml deploy/scripts/deploy.sh deploy/scripts/backup-db.sh "target:$REMOTE_DIR/"
 
       - name: Deploy
         run: ssh target "bash $REMOTE_DIR/deploy.sh --env $DEPLOY_ENV --app $APP --version $VERSION"
