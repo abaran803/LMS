@@ -147,13 +147,20 @@ push tag server-v2.1.0-uat.1
 5. push         ghcr.io/<owner>/lms-server:2.1.0-uat.1
                 ghcr.io/<owner>/lms-server-migrate:2.1.0-uat.1
 6. deploy       GitHub Environment "uat" (approval gate for prod)
-                SSH to the host → in /opt/lms/uat:
-                  set SERVER_TAG=2.1.0-uat.1
+                upload deploy/compose.yml + deploy/scripts/deploy.sh to /opt/lms/uat
+                SSH: deploy.sh --env uat --app server --version 2.1.0-uat.1
                   docker compose pull api migrate
                   docker compose run --rm migrate      (prisma migrate deploy)
-                  docker compose up -d api
-7. smoke test   curl the environment's /health (server) or /healthz (client); fail the job if it is down
+                  record SERVER_TAG=2.1.0-uat.1 in versions.env
+                  docker compose up -d --wait api      (until the container is healthy)
+                  GET /health/ready inside the api container (database reachable)
+7. smoke test   from CI: curl $APP_URL/healthz through Caddy → web; fail the job if it is down
 ```
+
+- The API's `/health` is not exposed through nginx, so its readiness is checked on the host
+  by `deploy.sh`. The CI smoke test checks the public path (edge → web) for both apps.
+- `deploy.sh` also appends each deploy to `/opt/lms/<env>/deploy-history.log` (old → new
+  version, ok or failed) and prunes unused images older than 14 days.
 
 - **Only the tagged app is redeployed.** A server tag never restarts the client, and the
   other way round.
@@ -326,7 +333,7 @@ work; 10–13 are setup outside the repo. Tick a step in the same commit that fi
 - [x] 4. `deploy/compose.yml` + `deploy/env.example` (one environment's stack, images from GHCR).
 - [x] 5. `deploy/edge/` (Caddy with env-driven addresses).
 - [x] 6. `deploy/scripts/bootstrap-host.sh`.
-- [ ] 7. `deploy/scripts/deploy.sh` + the reusable `deploy.yml` workflow.
+- [x] 7. `deploy/scripts/deploy.sh` + the reusable `deploy.yml` workflow.
 - [ ] 8. `server-release.yml` and `client-release.yml` (tag parse, branch guard, verify, build, push, deploy).
 - [ ] 9. `deploy/scripts/backup-db.sh`, `deploy/README.md` runbook, and CI on `release/**` PRs.
 - [ ] 10. GitHub: create `release/server` and `release/client` from `main`; branch protection;
