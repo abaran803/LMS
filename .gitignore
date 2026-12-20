@@ -1,0 +1,2 @@
+# CI deploy keys (deploy/README.md): never commit them, even by mistake.
+lms-ci-*

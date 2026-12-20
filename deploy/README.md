@@ -51,11 +51,13 @@ Do this once (plan step 10).
    request, block force pushes and deletion. If you also require status checks, note that
    `ci.yml` and `client.yml` only run when their app's files change, and a required check that
    never runs leaves the PR blocked.
-3. **A CI key per host.** On your machine:
+3. **A CI key per host.** On your machine, outside the repo, so a private key can never be
+   committed:
 
    ```bash
-   ssh-keygen -t ed25519 -N '' -C lms-ci-nonprod -f lms-ci-nonprod
-   ssh-keygen -t ed25519 -N '' -C lms-ci-prod -f lms-ci-prod
+   mkdir -p ~/.ssh/lms && chmod 700 ~/.ssh/lms
+   ssh-keygen -t ed25519 -N '' -C lms-ci-nonprod -f ~/.ssh/lms/lms-ci-nonprod
+   ssh-keygen -t ed25519 -N '' -C lms-ci-prod -f ~/.ssh/lms/lms-ci-prod
    ```
 
    The `.pub` halves go to `bootstrap-host.sh --ci-key`. The private halves go to GitHub (next
@@ -95,14 +97,14 @@ allowing inbound 22, plus 8081 and 8082 on non-prod, or 80 and 443 on prod.
 
    ```bash
    # The script and the two public keys (the CI key's, and your own as admin).
-   scp deploy/scripts/bootstrap-host.sh lms-ci-nonprod.pub ~/.ssh/id_ed25519.pub root@<host>:
+   scp deploy/scripts/bootstrap-host.sh ~/.ssh/lms/lms-ci-nonprod.pub ~/.ssh/id_ed25519.pub root@<host>:
    ssh root@<host>
    bash bootstrap-host.sh --role nonprod \
      --ci-key "$(cat lms-ci-nonprod.pub)" \
      --admin-user <admin> --admin-key "$(cat id_ed25519.pub)"
    ```
 
-   On the prod host, use `--role prod` and `lms-ci-prod.pub`. Keep this session open, and in a
+   On the prod host, use `--role prod` and `~/.ssh/lms/lms-ci-prod.pub`. Keep this session open, and in a
    **new** terminal check that `ssh <admin>@<host>` and `sudo true` work. Root login is off
    from now on.
 
