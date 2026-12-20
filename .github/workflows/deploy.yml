@@ -1,0 +1,154 @@
+# Deploys one app version (an image already in GHCR) to one environment.
+#
+# Two ways in:
+#   - Called by server-release.yml / client-release.yml after they build and push the images.
+#   - Run by hand from the Actions tab (Run workflow) to roll back: pick the app, environment
+#     and an earlier version. No rebuild and no new tag. Run it from the app's release branch,
+#     since the compose.yml uploaded to the host comes from the branch you run it on.
+#
+# The job runs in the GitHub Environment of the same name (sit, uat, prod), which supplies:
+#   secrets    DEPLOY_SSH_KEY      private half of the CI key (public half: bootstrap --ci-key)
+#              DEPLOY_HOST         the host's IP or hostname
+#              DEPLOY_USER         deploy
+#              DEPLOY_KNOWN_HOSTS  the host's key line(s): ssh-keyscan -t ed25519 <host>, checked
+#                                  against the host's own fingerprint
+#   variable   APP_URL             the address users open, e.g. http://<IP>:8081 (smoke test)
+# prod has a required reviewer, so a prod deploy waits for approval before this job starts.
+#
+# App secrets never pass through here: they stay in /opt/lms/<env>/.env on the host.
+
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: server or client
+        type: string
+        required: true
+      environment:
+        description: sit, uat or prod
+        type: string
+        required: true
+      version:
+        description: Image version, e.g. 2.1.0-uat.1
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App
+        type: choice
+        options: [server, client]
+        required: true
+      environment:
+        description: Environment
+        type: choice
+        options: [sit, uat, prod]
+        required: true
+      version:
+        description: "Image version: the release tag without its prefix (server-v2.1.0 → 2.1.0)"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: deploy ${{ inputs.app }} ${{ inputs.version }} to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ vars.APP_URL }}
+    # One deploy at a time per environment; a running deploy is never cancelled. GitHub keeps
+    # only the newest waiting run per group, so a deploy queued behind another may be replaced
+    # by a newer one.
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    env:
+      APP: ${{ inputs.app }}
+      DEPLOY_ENV: ${{ inputs.environment }}
+      VERSION: ${{ inputs.version }}
+      APP_URL: ${{ vars.APP_URL }}
+      # Where bootstrap-host.sh creates each environment's folder.
+      REMOTE_DIR: /opt/lms/${{ inputs.environment }}
+
+    steps:
+      # The inputs end up in a remote shell command, so only known shapes get through.
+      - name: Check inputs
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          [[ "$APP" =~ ^(server|client)$ ]] || fail "app must be server or client"
+          [[ "$DEPLOY_ENV" =~ ^(sit|uat|prod)$ ]] || fail "environment must be sit, uat or prod"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(sit|uat)\.[0-9]+)?$ ]] ||
+            fail "version must look like 2.1.0, 2.1.0-sit.1 or 2.1.0-uat.1 (got '$VERSION')"
+          # PROD runs only final releases, never a SIT or UAT build.
+          if [[ "$DEPLOY_ENV" == prod && "$VERSION" == *-* ]]; then
+            fail "prod takes only final versions like 2.1.0 (got '$VERSION')"
+          fi
+          [[ -n "$APP_URL" ]] || fail "set the APP_URL variable in the '$DEPLOY_ENV' GitHub Environment"
+
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          for name in DEPLOY_SSH_KEY DEPLOY_HOST DEPLOY_USER DEPLOY_KNOWN_HOSTS; do
+            [[ -n "${!name}" ]] || { echo "::error::secret $name is not set in the '$DEPLOY_ENV' environment"; exit 1; }
+          done
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # "target" is used below by ssh and scp. StrictHostKeyChecking: connect only to the
+          # host whose key is in DEPLOY_KNOWN_HOSTS, never trust a new one.
+          cat > ~/.ssh/config <<EOF
+          Host target
+            HostName $DEPLOY_HOST
+            User $DEPLOY_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+            ServerAliveInterval 15
+            ConnectTimeout 20
+          EOF
+          chmod 600 ~/.ssh/config
+
+      # The stack file and the scripts come from this commit, so the host always runs the ones
+      # that match the version being deployed. backup-db.sh is run by the host's cron, not here.
+      - name: Upload compose.yml and scripts
+        run: scp deploy/compose.yml deploy/scripts/deploy.sh deploy/scripts/backup-db.sh "target:$REMOTE_DIR/"
+
+      - name: Deploy
+        run: ssh target "bash $REMOTE_DIR/deploy.sh --env $DEPLOY_ENV --app $APP --version $VERSION"
+
+      # From outside, through the edge: Caddy → web. The API's own health (/health/ready) is
+      # checked on the host by deploy.sh, since nginx does not expose /health.
+      - name: Smoke test
+        run: |
+          url="${APP_URL%/}/healthz"
+          for attempt in $(seq 1 12); do
+            if curl -fsS --max-time 5 "$url"; then
+              echo "$url is up"
+              exit 0
+            fi
+            echo "attempt $attempt: $url not up yet"
+            sleep 5
+          done
+          echo "::error::$url did not answer within a minute"
+          exit 1
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

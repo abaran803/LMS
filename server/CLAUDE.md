@@ -126,8 +126,9 @@ by `npm run docs:bruno` (see **API docs** → Bruno below). The remaining steps 
   `@vitest/coverage-v8` 5, `supertest` 7
 
 **Config:** `import config from '#config/index.js'`, a frozen object:
-`config.env`, `config.isProduction`, `config.isTest`, `config.app.{port, apiPrefix, clientUrl}`
-(`clientUrl`: web client base URL for links in emails),
+`config.env`, `config.isProduction`, `config.isTest`,
+`config.app.{port, apiPrefix, clientUrl, trustProxyHops}` (`clientUrl`: web client base URL for
+links in emails; `trustProxyHops`: the Express `trust proxy` value),
 `config.log.level`, `config.cors.origins` (frozen array, empty = CORS off),
 `config.docs.enabled` (serve `/docs`),
 `config.db.{url, poolMax, ssl}`, `config.rateLimit.{windowMs, max}` (global API limiter),
@@ -694,7 +695,8 @@ accountType, isActive, limit, offset, orderBy })`. Emails are passed already low
 
 **Env vars** (also in `.env.example`): `NODE_ENV` (`development`|`production`|`test`, default
 `development`), `PORT` (default `3000`), `API_PREFIX` (default `/api/v1`; must start with `/`,
-no trailing `/`), `LOG_LEVEL` (pino level or `silent`, default `info`), `CORS_ORIGINS`
+no trailing `/`), `TRUST_PROXY_HOPS` (0-10, default `1`; reverse proxies in front of the API,
+set to `2` when deployed behind Caddy + the client's nginx), `LOG_LEVEL` (pino level or `silent`, default `info`), `CORS_ORIGINS`
 (comma-separated exact http(s) origins, no path/trailing `/`/`*`; default empty = CORS off),
 `API_DOCS_ENABLED` (boolean; empty = default: `true`, `false` when `NODE_ENV=production`),
 `DATABASE_URL` (required, `postgres://` or `postgresql://`; no default because it holds the
@@ -1411,7 +1413,9 @@ response), extend `scripts/generate-bruno.js` and update the Bruno entry in §1.
 
 ## 11. Security standards
 
-- `helmet()`, `app.disable('x-powered-by')`, `trust proxy = 1` (behind a single LB/proxy).
+- `helmet()`, `app.disable('x-powered-by')`, `trust proxy = TRUST_PROXY_HOPS` (default `1`: the
+  client's nginx; `2` when deployed behind an edge proxy too). Must equal the real number of
+  proxies: higher lets clients spoof `req.ip`, lower makes everyone share the proxy's IP.
 - CORS uses an allowlist from `CORS_ORIGINS` (comma-separated exact origins). An empty list
   means CORS is off. `*` is rejected by config. Credentials are not enabled (auth uses Bearer
   tokens, not cookies). `X-Request-Id` is exposed to browser clients.

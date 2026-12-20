@@ -749,7 +749,9 @@ the standard and say so in the reply.
   bundle; change it by rebuilding. The nginx site is `nginx/default.conf.template`; the image's
   entrypoint fills in `API_UPSTREAM` (runtime env, default `http://api:3000`) at start. nginx
   proxies `/api/` to it unchanged (same origin, no CORS; resolved per request through Docker's
-  DNS, so nginx starts while the API is down), answers `/healthz` (the image's
+  DNS, so nginx starts while the API is down) with `X-Forwarded-Proto` set to the incoming
+  header when an edge proxy sent one, else nginx's own `$scheme` (a `map` at the top of the
+  template), answers `/healthz` (the image's
   `HEALTHCHECK`), caches `/assets/` for a year (hashed names), sends `index.html` with
   `no-cache`, and falls back to `index.html` for client-side routes. `nginx/security-headers.conf`
   (`nosniff`, `X-Frame-Options DENY`, `Referrer-Policy`) is included in each location; no CSP

@@ -69,6 +69,11 @@ const envSchema = Joi.object({
     .valid('fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent')
     .default('info'),
   CORS_ORIGINS: corsOrigins,
+  // Reverse proxies in front of the API that add to X-Forwarded-For, so `req.ip` (and the rate
+  // limiter) sees the client, not a proxy (§11). 1 = one proxy (the client's nginx); 2 = an edge
+  // proxy (e.g. Caddy) in front of that nginx. Too high lets clients spoof their IP; too low makes
+  // every client share the proxy's IP. 0 = the API is reached directly.
+  TRUST_PROXY_HOPS: Joi.number().integer().min(0).max(10).default(1),
   // Swagger UI at `/docs`. On by default except in production, where the docs would advertise
   // every endpoint and field to anyone. Empty counts as unset (the default applies).
   API_DOCS_ENABLED: Joi.boolean()
@@ -160,8 +165,8 @@ if (error) {
  * @property {'development' | 'production' | 'test'} env
  * @property {boolean} isProduction
  * @property {boolean} isTest
- * @property {{ port: number, apiPrefix: string, clientUrl: string }} app `clientUrl`: web
- *   client base URL for links in emails.
+ * @property {{ port: number, apiPrefix: string, clientUrl: string, trustProxyHops: number }} app
+ *   `clientUrl`: web client base URL for links in emails. `trustProxyHops`: Express `trust proxy`.
  * @property {{ level: string }} log
  * @property {{ origins: readonly string[] }} cors Empty means CORS is off.
  * @property {{ enabled: boolean }} docs Swagger UI / OpenAPI spec at `/docs`.
@@ -183,6 +188,7 @@ const config = Object.freeze({
     port: env.PORT,
     apiPrefix: env.API_PREFIX,
     clientUrl: env.CLIENT_URL,
+    trustProxyHops: env.TRUST_PROXY_HOPS,
   }),
   log: Object.freeze({
     level: env.LOG_LEVEL,

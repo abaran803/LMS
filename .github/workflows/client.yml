@@ -3,11 +3,16 @@
 name: Client CI
 
 on:
+  # Also run by client-release.yml as its verify step, so a release passes exactly the same
+  # checks as a pull request.
+  workflow_call:
   push:
     branches: [main]
     paths:
       - "client/**"
       - ".github/workflows/client.yml"
+  # No branch filter: this also checks pull requests into release/server and release/client
+  # (the main → release PRs), not only those into main.
   pull_request:
     paths:
       - "client/**"

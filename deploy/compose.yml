@@ -1,0 +1,104 @@
+# One deployed environment's stack: postgres, migrate, api, web.
+#
+# The same file runs every environment (SIT, UAT, PROD). On the host it sits in /opt/lms/<env>/
+# next to two files that are never committed:
+#   .env          app secrets and settings, placed once by hand (see env.example)
+#   versions.env  SERVER_TAG and CLIENT_TAG, written by the deploy job
+#
+# Compose reads only .env on its own, so always pass both files:
+#   docker compose --env-file .env --env-file versions.env pull api migrate
+#   docker compose --env-file .env --env-file versions.env run --rm migrate
+#   docker compose --env-file .env --env-file versions.env up -d api
+#
+# Images come from the registry with an exact version tag; nothing is built here and `latest`
+# is never used. Only `web` is reachable from outside, through the shared `edge` network that
+# the edge Caddy also joins. Postgres and the API publish no ports.
+#
+# Local development uses server/docker-compose.yml instead, not this file.
+
+# The project name keeps each environment's containers, network and volume apart on a shared
+# host: lms-sit, lms-uat, lms-prod.
+name: lms-${DEPLOY_ENV:?set DEPLOY_ENV (sit, uat or prod) in .env}
+
+x-logging: &logging
+  # Rotate container logs so they cannot fill a small VM's disk.
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lms
+      POSTGRES_DB: lms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U lms -d lms']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    logging: *logging
+
+  # One-shot `prisma migrate deploy`, run by the deploy job before the new API starts. The
+  # `tools` profile keeps `up -d` from starting it; `docker compose run migrate` still works.
+  # The image is the server Dockerfile's build stage (the only one with the Prisma CLI), pushed
+  # by CI with the same version tag as the API.
+  migrate:
+    profiles: [tools]
+    image: ${IMAGE_PREFIX:?set IMAGE_PREFIX in .env}/lms-server-migrate:${SERVER_TAG:?set SERVER_TAG in versions.env}
+    command: ['npx', 'prisma', 'migrate', 'deploy']
+    environment:
+      DATABASE_URL: &db-url postgresql://lms:${POSTGRES_PASSWORD}@postgres:5432/lms
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *logging
+
+  api:
+    image: ${IMAGE_PREFIX}/lms-server:${SERVER_TAG}
+    restart: unless-stopped
+    # Every API setting (JWT_*, CLIENT_URL, MAIL_*, TRUST_PROXY_HOPS, ...) comes from .env, so a
+    # setting changes without editing this file. The values below are fixed for this stack and
+    # win over .env.
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: *db-url
+      DB_SSL: 'false'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *logging
+
+  # nginx: serves the SPA and proxies /api/ to `api`. The one client image works in every
+  # environment, because the bundle calls the same-origin path /api/v1.
+  web:
+    image: ${IMAGE_PREFIX}/lms-client:${CLIENT_TAG:?set CLIENT_TAG in versions.env}
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: http://api:3000
+    networks:
+      default:
+      edge:
+        # The name the edge Caddy proxies to: sit-web, uat-web or prod-web.
+        aliases:
+          - ${DEPLOY_ENV}-web
+    depends_on:
+      api:
+        condition: service_healthy
+    logging: *logging
+
+networks:
+  # Created once per host (docker network create edge), shared with the edge stack.
+  edge:
+    external: true
+
+volumes:
+  postgres-data:

@@ -1,0 +1,9 @@
+# lms-nonprod: SIT and UAT. Addresses from /opt/lms/edge/.env.
+
+{$SIT_ADDRESS} {
+	import env_site sit-web
+}
+
+{$UAT_ADDRESS} {
+	import env_site uat-web
+}

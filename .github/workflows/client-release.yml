@@ -1,0 +1,138 @@
+# Releases the client (web app): a pushed tag `client-v<semver>[-sit.N|-uat.N]` is checked, built,
+# pushed to GHCR and deployed to the environment its suffix names.
+#
+#   client-v2.1.0-sit.1  → SIT
+#   client-v2.1.0-uat.1  → UAT
+#   client-v2.1.0        → PROD (waits for the required reviewer on the `prod` environment)
+#
+# Jobs: resolve (parse the tag, check it is on release/client) → verify (client.yml) → build
+# (lms-client, tagged with the version) → deploy (deploy.yml).
+# The steps are in deploy/DEPLOYMENT_PLAN.md, "Pipeline flow".
+
+name: Client release
+
+on:
+  push:
+    tags: ["client-v*"]
+
+permissions:
+  contents: read
+
+# One run per tag. (Not the same group name as client.yml's, which it calls: a caller and a called
+# workflow in one group would wait on each other forever.)
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: resolve tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.parse.outputs.version }}
+      environment: ${{ steps.parse.outputs.environment }}
+      image_prefix: ${{ steps.parse.outputs.image_prefix }}
+    steps:
+      # client-v2.1.0-uat.1 → version 2.1.0-uat.1, environment uat. Anything else fails here, so
+      # a wrong tag never builds or deploys.
+      - name: Parse tag
+        id: parse
+        env:
+          TAG: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          if [[ ! "$TAG" =~ ^client-v([0-9]+\.[0-9]+\.[0-9]+(-(sit|uat)\.[0-9]+)?)$ ]]; then
+            echo "::error::tag '$TAG' must look like client-v2.1.0, client-v2.1.0-sit.1 or client-v2.1.0-uat.1"
+            exit 1
+          fi
+          version="${BASH_REMATCH[1]}"
+          environment="${BASH_REMATCH[3]:-prod}"
+          {
+            echo "version=$version"
+            echo "environment=$environment"
+            # GHCR image names must be lowercase; the owner name may not be.
+            echo "image_prefix=ghcr.io/${OWNER,,}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Release client $version to $environment"
+
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Only commits that reached release/client through a reviewed PR may be released. The
+      # commit must be on the branch (normally its head); a tag on main or a feature branch fails.
+      - name: Check the tag is on release/client
+        run: |
+          commit="$(git rev-parse "${GITHUB_REF}^{commit}")"
+          if ! git rev-parse --verify --quiet origin/release/client >/dev/null; then
+            echo "::error::branch release/client does not exist"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$commit" origin/release/client; then
+            echo "::error::$GITHUB_REF_NAME ($commit) is not on release/client; tag a commit from that branch"
+            exit 1
+          fi
+          echo "$commit is on release/client"
+
+  verify:
+    name: verify
+    needs: resolve
+    uses: ./.github/workflows/client.yml
+
+  build:
+    name: build and push image
+    needs: [resolve, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+      IMAGE_PREFIX: ${{ needs.resolve.outputs.image_prefix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # The nginx image the `web` service runs. The bundle uses the same-origin path /api/v1
+      # (the Dockerfile's default), so this one image works in every environment. The `source`
+      # label links the GHCR package to this repo; `revision` and `version` say what is inside.
+      - name: Build and push lms-client
+        uses: docker/build-push-action@v7
+        with:
+          context: client
+          target: runtime
+          push: true
+          tags: ${{ env.IMAGE_PREFIX }}/lms-client:${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+          cache-from: type=gha,scope=client
+          cache-to: type=gha,mode=max,scope=client
+
+  # Environment secrets (DEPLOY_*) and the APP_URL variable come from the GitHub Environment
+  # that deploy.yml's job runs in, so nothing is passed from here.
+  deploy:
+    name: deploy
+    needs: [resolve, build]
+    uses: ./.github/workflows/deploy.yml
+    with:
+      app: client
+      environment: ${{ needs.resolve.outputs.environment }}
+      version: ${{ needs.resolve.outputs.version }}
