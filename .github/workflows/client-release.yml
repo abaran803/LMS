@@ -136,3 +136,6 @@ jobs:
       app: client
       environment: ${{ needs.resolve.outputs.environment }}
       version: ${{ needs.resolve.outputs.version }}
+    # A called workflow gets no secrets unless the caller passes them, environment secrets
+    # included: without this, deploy.yml sees every DEPLOY_* secret as empty.
+    secrets: inherit

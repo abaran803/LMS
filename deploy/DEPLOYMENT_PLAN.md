@@ -193,8 +193,9 @@ lms-nonprod VM                                   lms-prod VM
   the `edge` network under an alias like `sit-web`. Postgres and the API are not reachable
   from outside the host.
 - **Request path:** browser → Caddy → `web` (nginx: SPA files, and `/api/` → `api`) → Postgres.
-- **Firewall** (Linode Cloud Firewall): allow inbound 22 from anywhere (or only your IP);
-  80 and 443 on prod; 8081 and 8082 on non-prod (80 and 443 once a domain is set). Block
+- **Firewall** (Linode Cloud Firewall): allow inbound 22 from anywhere. GitHub's runners
+  deploy over SSH and their addresses change, so limiting 22 to your own IP would block CI.
+  Key-only login (no passwords, no root) is what protects it. Also allow 80 and 443 on prod; 8081 and 8082 on non-prod (80 and 443 once a domain is set). Block
   everything else.
 - **Host bootstrap** (`deploy/scripts/bootstrap-host.sh`, run once per VM as root): install
   Docker Engine and the compose plugin; create a `deploy` user in the `docker` group with the
@@ -344,10 +345,12 @@ work; 10–13 are setup outside the repo. Tick a step in the same commit that fi
 - [x] 7. `deploy/scripts/deploy.sh` + the reusable `deploy.yml` workflow.
 - [x] 8. `server-release.yml` and `client-release.yml` (tag parse, branch guard, verify, build, push, deploy).
 - [x] 9. `deploy/scripts/backup-db.sh`, `deploy/README.md` runbook, and CI on `release/**` PRs.
-- [ ] 10. GitHub: create `release/server` and `release/client` from `main`; branch protection;
+- [x] 10. GitHub: create `release/server` and `release/client` from `main`; branch protection;
       environments `sit`, `uat`, `prod` with their secrets and variables; prod approval.
-- [ ] 11. Linode: create the two VMs (Ubuntu LTS), the Cloud Firewalls and the Object Storage
+- [x] 11. Linode: create the two VMs (Ubuntu LTS), the Cloud Firewalls and the Object Storage
       bucket; run the bootstrap script; place the `.env` files; start the edge stack.
+      _Backups postponed: the bucket, the access keys, `backup.env` and the cron jobs are not
+      set up yet. Do them together with step 13._
 - [ ] 12. First release: tag `server-v…-sit.1` and `client-v…-sit.1`; check SIT; then UAT, then PROD.
 - [ ] 13. Restore test from a backup on SIT.
 
