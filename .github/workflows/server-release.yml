@@ -141,8 +141,8 @@ jobs:
             org.opencontainers.image.version=${{ env.VERSION }}
           cache-from: type=gha,scope=server
 
-  # Environment secrets (DEPLOY_*) and the APP_URL variable come from the GitHub Environment
-  # that deploy.yml's job runs in, so nothing is passed from here.
+  # The DEPLOY_* secrets and the APP_URL variable are set in the GitHub Environment that
+  # deploy.yml's job runs in (sit, uat or prod). The secrets still need `secrets: inherit` below.
   deploy:
     name: deploy
     needs: [resolve, build]

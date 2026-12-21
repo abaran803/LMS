@@ -3,6 +3,9 @@
 How to set up, release, roll back, back up and restore the LMS. The decisions behind this,
 and the progress checklist, are in [DEPLOYMENT_PLAN.md](DEPLOYMENT_PLAN.md).
 
+Setting up a new deployment from nothing? Follow the step-by-step
+[deployment guide](guide/README.md) instead. This runbook is the short reference.
+
 In the commands below, `<NONPROD_IP>` and `<PROD_IP>` are the hosts' addresses, `<admin>` is
 your admin user on the host, and `<env>` is `sit`, `uat` or `prod`.
 
