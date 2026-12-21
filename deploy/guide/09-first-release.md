@@ -126,6 +126,9 @@ docker compose --env-file .env --env-file versions.env exec -T postgres psql -U 
 It prints `UPDATE 1`. Log out and in again to get the admin pages. This also marks the email as
 verified, which matters while `MAIL_PROVIDER=log` sends no verification mail.
 
+More admins after this one, and what an admin can do:
+[part 12, Admin accounts](12-operations.md#admin-accounts).
+
 ## Check
 
 - SIT, UAT and PROD all load in the browser and let you log in.

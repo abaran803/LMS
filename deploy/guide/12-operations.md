@@ -51,6 +51,42 @@ docker compose --env-file .env --env-file versions.env up -d api
 
 Never change `POSTGRES_PASSWORD` this way: Postgres keeps the password it was created with.
 
+## Admin accounts
+
+Each environment has its own database, so each one needs its own admin.
+
+### The first admin
+
+Sign-up creates normal users only, and the seed script refuses to run in production, so
+the first admin is promoted in the database: register in the browser, then follow
+[part 9, step 7](09-first-release.md#7-create-the-first-admin-account). Log out and in again
+afterwards: the account type is read when you log in, so the old session doesn't see it.
+
+The same SQL also recovers an environment that has no working admin left.
+
+### More admins
+
+Once one admin exists, no SQL is needed:
+
+1. The new person registers in the browser.
+2. As an admin, open **`/admin/users`**, find them, open their page, click **Edit**, set
+   **Account type** to **Admin**, and save.
+3. They log out and in again.
+
+An admin can also create an account directly, admin or not, with `POST /api/v1/users`.
+
+### What an admin can do
+
+| Page                | For                                                 |
+| ------------------- | --------------------------------------------------- |
+| `/admin/books`      | Add, edit and delete books in the catalogue         |
+| `/admin/users`      | List and search accounts, by type and active status |
+| `/admin/users/<id>` | Edit an account, deactivate it, or delete it        |
+
+An admin can't delete their own account, deactivate it, or change its account type, so the
+last admin can't lock everyone out. Deleting an account is a soft delete: the row stays in
+the database.
+
 ## On the host
 
 As `deploy`, in `/opt/lms/<env>`, first define:
