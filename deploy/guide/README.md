@@ -78,7 +78,7 @@ gh auth status    # logged in, with the "repo" scope
 | 9   | [First release](09-first-release.md)                  | Your machine, Actions | SIT, UAT and PROD open in the browser               |
 | 10  | [Email with Resend](10-email-resend.md)               | Resend, each VM       | A password-reset email arrives                      |
 | 11  | [Backups and restore](11-backups.md)                  | Linode, each VM       | Nightly dumps in the bucket; a restore tried on SIT |
-| 12  | [Day-to-day operations](12-operations.md)             | Your machine, VMs     | Reference: releases, rollback, logs, domain         |
+| 12  | [Day-to-day operations](12-operations.md)             | Your machine, VMs     | Reference: releases, rollback, admins, logs, domain |
 | 13  | [Troubleshooting](13-troubleshooting.md)              | Reference             | Symptom → cause → fix                               |
 
 Parts 3 and 8 are both GitHub, but they're split on purpose: the environment secrets in part
