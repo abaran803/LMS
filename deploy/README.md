@@ -12,12 +12,16 @@ your admin user on the host, and `<env>` is `sit`, `uat` or `prod`.
 
 1. [What runs where](#what-runs-where)
 2. [First-time setup: GitHub](#first-time-setup-github)
-3. [First-time setup: a host](#first-time-setup-a-host)
-4. [Releasing](#releasing)
-5. [Rollback](#rollback)
-6. [Backups](#backups)
-7. [Restoring a backup](#restoring-a-backup)
-8. [Day to day on the host](#day-to-day-on-the-host)
+3. [First-time setup: Linode](#first-time-setup-linode)
+4. [First-time setup: a host](#first-time-setup-a-host)
+5. [Releasing](#releasing)
+6. [Rollback](#rollback)
+7. [Backups](#backups)
+8. [Restoring a backup](#restoring-a-backup)
+9. [Day to day on the host](#day-to-day-on-the-host)
+
+The first-time setup runs in this order: GitHub steps 1–3, then Linode, then each host, then
+GitHub steps 4–5. The environment secrets need the hosts' addresses and keys.
 
 ---
 
@@ -51,11 +55,13 @@ Do this once (plan step 10).
    request, block force pushes and deletion. If you also require status checks, note that
    `ci.yml` and `client.yml` only run when their app's files change, and a required check that
    never runs leaves the PR blocked.
-3. **A CI key per host.** On your machine:
+3. **A CI key per host.** On your machine, outside the repo, so a private key can never be
+   committed:
 
    ```bash
-   ssh-keygen -t ed25519 -N '' -C lms-ci-nonprod -f lms-ci-nonprod
-   ssh-keygen -t ed25519 -N '' -C lms-ci-prod -f lms-ci-prod
+   mkdir -p ~/.ssh/lms && chmod 700 ~/.ssh/lms
+   ssh-keygen -t ed25519 -N '' -C lms-ci-nonprod -f ~/.ssh/lms/lms-ci-nonprod
+   ssh-keygen -t ed25519 -N '' -C lms-ci-prod -f ~/.ssh/lms/lms-ci-prod
    ```
 
    The `.pub` halves go to `bootstrap-host.sh --ci-key`. The private halves go to GitHub (next
@@ -75,14 +81,87 @@ Do this once (plan step 10).
    to `server-v*` and `client-v*` tags plus the release branches.
 
    For `DEPLOY_KNOWN_HOSTS`, run `ssh-keyscan -t ed25519 <host>` and check that its key matches
-   the one the host itself reports (in the Linode web console, the LISH console:
-   `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` gives the fingerprint; compare it with
-   `ssh-keyscan -t ed25519 <host> | ssh-keygen -lf -`). Only then paste the keyscan line.
+   the one the host itself reports. Only then use the keyscan line. Per VM:
+
+   ```bash
+   # In that VM's LISH console (Linode web console). The first line proves which VM it is.
+   hostname -I; ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+   # On your machine, for the same IP.
+   ssh-keyscan -t ed25519 <host> 2>/dev/null | ssh-keygen -lf -
+   ```
+
+   Compare only lines that belong to the same VM. The two VMs have different keys by design, and
+   their IPs may differ in the last digit only, so check the IP before you compare. If the
+   fingerprints of one VM differ, stop: something may sit between you and the host.
+
+   With the [GitHub CLI](https://cli.github.com/), `gh secret set` reads the value from a file
+   or stdin, so the private key is never pasted:
+
+   ```bash
+   gh secret set DEPLOY_SSH_KEY --env sit < ~/.ssh/lms/lms-ci-nonprod
+   ssh-keyscan -t ed25519 <NONPROD_IP> 2>/dev/null | gh secret set DEPLOY_KNOWN_HOSTS --env sit
+   gh secret set DEPLOY_HOST --env sit --body <NONPROD_IP>
+   gh variable set APP_URL --env sit --body http://<NONPROD_IP>:8081
+   gh secret list --env sit; gh variable list --env sit   # check
+   ```
+
+   Before you delete `~/.ssh/lms`, test each key the way CI uses it. It must print the host's
+   name, and each key must be refused by the other host:
+
+   ```bash
+   ssh -i ~/.ssh/lms/lms-ci-nonprod -o IdentitiesOnly=yes deploy@<NONPROD_IP> hostname
+   ssh -i ~/.ssh/lms/lms-ci-prod -o IdentitiesOnly=yes deploy@<PROD_IP> hostname
+   ```
+
+   `Permission denied (publickey)` means the host's `/home/deploy/.ssh/authorized_keys` doesn't
+   hold that key. In LISH, `sudo ssh-keygen -lf /home/deploy/.ssh/authorized_keys` must print
+   the same fingerprint as `ssh-keygen -lf ~/.ssh/lms/lms-ci-<role>.pub` does locally. If it
+   doesn't, or reports "not a public key file", rewrite it. LISH can break a long paste, so
+   paste this as one line:
+
+   ```bash
+   printf '%s\n' '<contents of lms-ci-<role>.pub>' | sudo tee /home/deploy/.ssh/authorized_keys >/dev/null && sudo chown deploy:deploy /home/deploy/.ssh/authorized_keys && sudo chmod 600 /home/deploy/.ssh/authorized_keys && sudo ssh-keygen -lf /home/deploy/.ssh/authorized_keys
+   ```
 
 5. **Image access.** After the first release, the packages `lms-server`, `lms-server-migrate`
    and `lms-client` appear under your GitHub profile → Packages. Either make each one public
    (Package settings → Change visibility), or log the hosts in with a read-only token (see
    [the host setup](#first-time-setup-a-host), step 6).
+
+---
+
+## First-time setup: Linode
+
+Do this once, in the Linode Cloud Manager (plan step 11). This is the only part of the setup
+that knows the provider. On another cloud, make the same things there.
+
+1. **Two VMs** (Linodes), Ubuntu 24.04 LTS, labelled `lms-nonprod` and `lms-prod`. Add your
+   own SSH key for root, which `bootstrap-host.sh` needs. Note each one's IPv4 address. They
+   can differ in the last digit only, so write down which is which.
+
+2. **A Cloud Firewall per VM**, attached to its Linode. Inbound policy Drop, outbound Accept.
+   Inbound rules, all TCP from any address:
+
+   | VM            | Ports                                      |
+   | ------------- | ------------------------------------------ |
+   | `lms-nonprod` | 22, 8081 (SIT), 8082 (UAT)                 |
+   | `lms-prod`    | 22, 80, 443 (443 is unused until a domain) |
+
+   Leave 22 open to all: GitHub's runners deploy over SSH and their addresses change. Key-only
+   login, set up by the bootstrap, is what protects it. Click **Save Changes** after editing
+   the rules. Until you do, the firewall still applies its old rules.
+
+3. **Object Storage, for backups.** Create one bucket in the VMs' region, then one access key
+   per host, each limited to that bucket with read/write. The bucket's endpoint and the
+   host's key go into that host's `backup.env` (see [the host setup](#first-time-setup-a-host),
+   step 5). A separate key per host means you can revoke one without touching the other.
+
+After the bootstrap, give each VM its name. Ubuntu images start as `localhost`, which makes
+the two consoles look the same:
+
+```bash
+sudo hostnamectl set-hostname lms-nonprod   # or lms-prod
+```
 
 ---
 
@@ -95,14 +174,14 @@ allowing inbound 22, plus 8081 and 8082 on non-prod, or 80 and 443 on prod.
 
    ```bash
    # The script and the two public keys (the CI key's, and your own as admin).
-   scp deploy/scripts/bootstrap-host.sh lms-ci-nonprod.pub ~/.ssh/id_ed25519.pub root@<host>:
+   scp deploy/scripts/bootstrap-host.sh ~/.ssh/lms/lms-ci-nonprod.pub ~/.ssh/id_ed25519.pub root@<host>:
    ssh root@<host>
    bash bootstrap-host.sh --role nonprod \
      --ci-key "$(cat lms-ci-nonprod.pub)" \
      --admin-user <admin> --admin-key "$(cat id_ed25519.pub)"
    ```
 
-   On the prod host, use `--role prod` and `lms-ci-prod.pub`. Keep this session open, and in a
+   On the prod host, use `--role prod` and `~/.ssh/lms/lms-ci-prod.pub`. Keep this session open, and in a
    **new** terminal check that `ssh <admin>@<host>` and `sudo true` work. Root login is off
    from now on.
 
@@ -123,11 +202,35 @@ allowing inbound 22, plus 8081 and 8082 on non-prod, or 80 and 443 on prod.
 
    Until the first deploy, each site answers `502`. That is expected.
 
+   `EDGE_HOST` must match the VM's role. With `nonprod` on the prod VM, Caddy serves only
+   8081 and 8082, and `:80` gets no reply at all. Caddy reads `.env` only when its container
+   starts, so a reload doesn't pick up a change. After editing `.env`, recreate it and check:
+
+   ```bash
+   docker compose up -d --force-recreate
+   docker compose exec caddy printenv EDGE_HOST
+   ```
+
 4. **Each environment's `.env`** (sit and uat on non-prod, prod on prod), still as `deploy`.
    First copy the template where `deploy` can read it: as `<admin>`,
    `sudo install -o deploy -g deploy -m 600 ~/env.example /opt/lms/<env>/.env`. Then, as
    `deploy`, edit `/opt/lms/<env>/.env`. Set `DEPLOY_ENV`, `IMAGE_PREFIX`, `CLIENT_URL`, and
-   generate every secret fresh for each environment (the file says how).
+   generate every secret fresh for each environment. This fills in all three, as `deploy`:
+
+   ```bash
+   cd /opt/lms/<env>
+   sed -i \
+     -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 32)|" \
+     -e "s|^JWT_ACCESS_SECRET=.*|JWT_ACCESS_SECRET=$(openssl rand -base64 48 | tr -d '\n=/+')|" \
+     -e "s|^JWT_REFRESH_SECRET=.*|JWT_REFRESH_SECRET=$(openssl rand -base64 48 | tr -d '\n=/+')|" \
+     .env
+   grep -c change-me .env   # 0 once everything is filled in
+   ```
+
+   Run it once, before the first deploy. Postgres reads `POSTGRES_PASSWORD` only when it
+   creates its data volume, so a new value later locks the API out of the database.
+   `CLIENT_URL` must match the edge address: `http://<NONPROD_IP>:8081` (sit),
+   `http://<NONPROD_IP>:8082` (uat), `http://<PROD_IP>` (prod).
 
 5. **Backups** (prod host, and UAT on non-prod), as `<admin>`:
    `sudo install -o deploy -g deploy -m 600 ~/backup.env.example /opt/lms/backup.env`, then fill
