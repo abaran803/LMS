@@ -15,7 +15,7 @@ export default class NotificationService {
         });
       } catch (err) {
         errors.push({
-          message: `Operation success using ${this.notificationChannels[i].channelName}`,
+          message: `Operation failed while using ${this.notificationChannels[i].channelName}`,
           err,
         });
       }
