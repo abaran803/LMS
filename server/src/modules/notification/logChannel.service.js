@@ -9,7 +9,7 @@ export default class LogChannelService {
 
   async send(message) {
     try {
-      const loggerResponse = await this.#logger.send(JSON.stringify(message, null, 2));
+      const loggerResponse = await this.#logger.info(message);
       return loggerResponse;
     } catch (err) {
       throw new Error('Logging Failed', { cause: err });
