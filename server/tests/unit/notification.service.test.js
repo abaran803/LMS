@@ -21,7 +21,7 @@ describe('NotificationService', () => {
     });
   });
 
-  it('sends notification through multiple channels', async () => {
+  it('keeps sending when one channel fails', async () => {
     const fakeChannel1 = {
       channelName: 'Fake Channel 1',
       send: vi.fn().mockRejectedValue(new Error('Unable to send message')),
