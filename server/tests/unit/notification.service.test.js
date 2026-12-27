@@ -21,7 +21,7 @@ describe('NotificationService', () => {
     });
   });
 
-  it('sends notification tthrough multiple channels', async () => {
+  it('sends notification through multiple channels', async () => {
     const fakeChannel1 = {
       channelName: 'Fake Channel 1',
       send: vi.fn().mockRejectedValue(new Error('Unable to send message')),
@@ -38,8 +38,8 @@ describe('NotificationService', () => {
       title: 'Test Message',
       body: 'This is a testing message',
     });
-    await expect(fakeChannel1.send).rejects.toThrow();
     expect(fakeChannel1.send).toHaveBeenCalled();
+    expect(fakeChannel2.send).toHaveBeenCalled();
     expect(res.errors[0].channel).toEqual('Fake Channel 1');
     expect(res.successes[0].channel).toEqual('Fake Channel 2');
   });
