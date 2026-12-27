@@ -15,9 +15,9 @@ export default class LogChannelService {
         title: message.title,
         body: message.body,
       });
-      return { message: 'Email logged Successfully', loggerResponse };
+      return loggerResponse;
     } catch (err) {
-      throw new Error('Logging Failed', { cause: err });
+      throw new Error('Failed', { cause: err });
     }
   }
 }

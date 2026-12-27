@@ -9,11 +9,11 @@ import NotificationService from '#modules/notification/notification.service.js';
 export default class NotificationModule {
   constructor() {
     this.emailChannelService = new EmailChannelService({ mailService: new MailService() });
-    this.logChhannelService = new LogChannelService({
+    this.logChannelService = new LogChannelService({
       logger,
     });
     this.service = new NotificationService({
-      notificationChannels: [this.emailChannelService, this.logChhannelService],
+      notificationChannels: [this.emailChannelService, this.logChannelService],
     });
   }
 }

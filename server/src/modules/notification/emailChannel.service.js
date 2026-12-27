@@ -15,9 +15,9 @@ export default class EmailChannelService {
         text: message.body,
         html: message.html,
       });
-      return { message: 'Email Sent Successfully', messageResponse };
+      return messageResponse;
     } catch (err) {
-      throw new Error('Email sending failed', { cause: err });
+      throw new Error('Failed', { cause: err });
     }
   }
 }
