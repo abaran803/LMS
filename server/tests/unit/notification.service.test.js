@@ -11,8 +11,13 @@ describe('NotificationService', () => {
     const notificationService = new NotificationService({
       notificationChannels: [fakeNotificationService],
     });
-    const res = await notificationService.notify();
+    const res = await notificationService.notify({
+      title: 'Testing Fake Notification Service',
+    });
     expect(fakeNotificationService.send).toHaveBeenCalledOnce();
     expect(res.successes[0].channel).toEqual(channelName);
+    expect(fakeNotificationService.send).toHaveBeenCalledWith({
+      title: 'Testing Fake Notification Service',
+    });
   });
 });
