@@ -9,9 +9,15 @@ export default class NotificationService {
     for (let i = 0; i < this.notificationChannels.length; i++) {
       try {
         const sentResp = await this.notificationChannels[i].send(message);
-        successes.push(sentResp);
+        successes.push({
+          message: `Operation success using ${this.notificationChannels[i].channelName}`,
+          sentResp,
+        });
       } catch (err) {
-        errors.push(err);
+        errors.push({
+          message: `Operation success using ${this.notificationChannels[i].channelName}`,
+          err,
+        });
       }
     }
     return { successes, errors };

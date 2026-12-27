@@ -5,12 +5,12 @@ export default class LogChannelService {
 
   constructor({ logger = sharedLogger }) {
     this.#logger = logger;
+    this.channelName = 'Log';
   }
 
   async send(message) {
     try {
       const loggerResponse = await this.#logger.info({
-        sender: message.sender.email,
         receiver: message.receiver.email,
         title: message.title,
         body: message.body,

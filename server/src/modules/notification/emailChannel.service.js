@@ -4,12 +4,12 @@ export default class EmailChannelService {
   #mailService;
   constructor({ mailService = new MailService() }) {
     this.#mailService = mailService;
+    this.channelName = 'Email';
   }
 
   async send(message) {
     try {
       const messageResponse = await this.#mailService.send({
-        from: message.sender.email,
         to: message.receiver.email,
         subject: message.title,
         text: message.body,
