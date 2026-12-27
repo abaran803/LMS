@@ -1,12 +1,12 @@
 import sharedMailService from '#common/services/mail.service.js';
-import logger from '#common/utils/logger.js';
+import sharedLogger from '#common/utils/logger.js';
 import EmailChannelService from '#modules/notification/emailChannel.service.js';
 import LogChannelService from '#modules/notification/logChannel.service.js';
 import NotificationService from '#modules/notification/notification.service.js';
 
-export default class NotificationModule {
-  constructor() {
-    this.emailChannelService = new EmailChannelService({ mailService: sharedMailService });
+export class NotificationModule {
+  constructor({ mailService = sharedMailService, logger = sharedLogger }) {
+    this.emailChannelService = new EmailChannelService({ mailService });
     this.logChannelService = new LogChannelService({
       logger,
     });
@@ -15,3 +15,5 @@ export default class NotificationModule {
     });
   }
 }
+
+export default new NotificationModule();
