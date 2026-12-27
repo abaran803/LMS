@@ -1,8 +1,8 @@
-import { MailService } from '#common/services/mail.service.js';
+import sharedMailService from '#common/services/mail.service.js';
 
 export default class EmailChannelService {
   #mailService;
-  constructor({ mailService = new MailService() }) {
+  constructor({ mailService = sharedMailService }) {
     this.#mailService = mailService;
     this.channelName = 'Email';
   }
