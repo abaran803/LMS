@@ -6,7 +6,7 @@ export default class NotificationService {
   async notify(message) {
     const errors = [];
     const successes = [];
-    for (let i = 0; i < this.notificationChannels; i++) {
+    for (let i = 0; i < this.notificationChannels.length; i++) {
       try {
         const sentResp = await this.notificationChannels[i].send(message);
         successes.push(sentResp);
