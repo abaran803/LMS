@@ -3,27 +3,40 @@ export class LoggerService {
     this.loggerChannels = loggerChannels;
   }
   #print({ level, text }) {
+    const success = [];
+    const fail = [];
     for (let i = 0; i < this.loggerChannels.length; i++) {
-      this.loggerChannels[i].show({
-        level,
-        text,
-        time: Date.now(),
-      });
+      try {
+        this.loggerChannels[i].show({
+          level,
+          text,
+          time: Date.now(),
+        });
+        success.push({
+          msg: `Logger successfully using ${this.loggerChannels[i].channel} channel`,
+        });
+      } catch (error) {
+        fail.push({
+          msg: `Logging failed using ${this.loggerChannels[i].channel} channel`,
+          error: error.message,
+        });
+      }
     }
+    return { success, fail };
   }
   info(text) {
-    this.#print({ text, level: 'info' });
+    return this.#print({ text, level: 'info' });
   }
   warning(text) {
-    this.#print({ text, level: 'warning' });
+    return this.#print({ text, level: 'warning' });
   }
   error(text) {
-    this.#print({ text, level: 'error' });
+    return this.#print({ text, level: 'error' });
   }
   success(text) {
-    this.#print({ text, level: 'success' });
+    return this.#print({ text, level: 'success' });
   }
   abc(text) {
-    this.#print({ text, level: 'abc' });
+    return this.#print({ text, level: 'abc' });
   }
 }

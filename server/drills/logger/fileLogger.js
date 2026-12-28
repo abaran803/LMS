@@ -2,12 +2,20 @@ import fs from 'fs';
 import path from 'path';
 
 export class FileLogger {
-  constructor() {}
+  channel = 'file';
+
+  constructor({ logPath = 'loggerData/file.txt' } = {}) {
+    this.logPath = logPath;
+  }
   show({ time = Date.now(), level = 'info', text }) {
-    const readableDateTime = new Date(time).toLocaleString();
-    const logToBeWrite = `{level: ${level}],time: ${readableDateTime}, msg: ${text}}\n`;
-    const filePath = path.join(process.cwd(), 'server/drills/logger/loggerData/file.txt');
-    fs.appendFileSync(filePath, logToBeWrite);
+    try {
+      const readableDateTime = new Date(time).toLocaleString();
+      const logToBeWrite = `{level: ${level},time: ${readableDateTime}, msg: ${text}}\n`;
+      const filePath = path.join(process.cwd(), this.logPath);
+      fs.appendFileSync(filePath, logToBeWrite);
+    } catch (err) {
+      throw new Error(`Unable to log using ${this.channel}`, err);
+    }
   }
 }
 

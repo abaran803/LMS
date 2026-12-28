@@ -3,11 +3,9 @@ import sharedConsoleLogger from './consoleLogger.js';
 import { LoggerService } from './logger.service.js';
 
 export class LoggerModule {
-  constructor({ fileLogger = sharedFileLogger, consoleLogger = sharedConsoleLogger } = {}) {
-    this.fileLogger = fileLogger;
-    this.consoleLogger = consoleLogger;
+  constructor({ loggerChannels = [sharedFileLogger, sharedConsoleLogger] } = {}) {
     const loggerService = new LoggerService({
-      loggerChannels: [this.fileLogger, this.consoleLogger],
+      loggerChannels,
     });
     this.service = loggerService;
   }

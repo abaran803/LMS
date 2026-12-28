@@ -10,7 +10,13 @@ class Example {
 const main = () => {
   const exampleObject = new Example();
   const logger = exampleObject.service;
-  logger.info('Hii');
+  const { success, fail } = logger.info('Hii');
+  success.forEach((element) => {
+    console.log(element);
+  });
+  fail.forEach((element) => {
+    console.log(element);
+  });
 };
 
 main();
