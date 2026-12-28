@@ -14,7 +14,7 @@ export class FileLogger {
       const filePath = path.join(process.cwd(), this.logPath);
       fs.appendFileSync(filePath, logToBeWrite);
     } catch (err) {
-      throw new Error(`Unable to log using ${this.channel}`, err);
+      throw new Error(`Unable to log using ${this.channel}`, { cause: err });
     }
   }
 }

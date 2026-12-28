@@ -5,7 +5,7 @@ export class ConsoleLogger {
     try {
       console.log(`{level: ${level},time: ${time}, msg: ${text}}`);
     } catch (err) {
-      throw new Error(`Unable to log using ${this.channel}`, err);
+      throw new Error(`Unable to log using ${this.channel}`, { cause: err });
     }
   }
 }

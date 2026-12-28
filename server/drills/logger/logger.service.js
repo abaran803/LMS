@@ -18,7 +18,10 @@ export class LoggerService {
       } catch (error) {
         fail.push({
           msg: `Logging failed using ${this.loggerChannels[i].channel} channel`,
-          error: error.message,
+          error: {
+            message: error.message,
+            cause: error.cause,
+          },
         });
       }
     }
