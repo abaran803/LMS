@@ -17,9 +17,6 @@ export class RequestBuilder {
   }
 
   body(b) {
-    if (this.#method === 'GET') {
-      throw new Error("GET method can't have body");
-    }
     this.#body = b;
     return this;
   }
@@ -56,6 +53,9 @@ export class RequestBuilder {
       method: this.#method,
     };
     if (this.#checkValueExist(this.#body)) {
+      if (this.#method === 'GET') {
+        throw new Error("GET method can't have body");
+      }
       res.body = this.#body;
     }
     if (this.#checkValueExist(this.#timeout)) {
