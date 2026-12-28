@@ -3,6 +3,7 @@ export class RequestBuilder {
   #method;
   #body;
   #timeout;
+  #query;
 
   constructor(url) {
     this.#url = url;
@@ -24,12 +25,41 @@ export class RequestBuilder {
     return this;
   }
 
+  query(key, value) {
+    if (!this.#query) {
+      this.#query = {};
+    }
+    this.#query[key] = value;
+    return this;
+  }
+
+  header(key, value) {
+    if (!this.headers) {
+      this.headers = {};
+    }
+    this.headers[key] = value;
+    return this;
+  }
+
   build() {
-    return {
+    const res = {
       url: this.#url,
       method: this.#method,
-      body: this.#body,
-      timeout: this.#timeout,
     };
+    if (this.#body) {
+      res.body = { ...this.#body };
+    }
+    if (this.#timeout) {
+      res.timeout = this.#timeout;
+    }
+    if (this.#query) {
+      // res.query = { ...this.#query };
+      res.query = this.#query;
+    }
+    if (this.headers) {
+      // res.header = { ...this.headers };
+      res.header = this.headers;
+    }
+    return JSON.parse(JSON.stringify(res, null, 2));
   }
 }
