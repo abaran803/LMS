@@ -4,6 +4,7 @@ export class RequestBuilder {
   #body;
   #timeout;
   #query;
+  #header;
 
   constructor(url) {
     this.#url = url;
@@ -22,6 +23,7 @@ export class RequestBuilder {
 
   timeout(t) {
     this.#timeout = t;
+    console.log('setting method to', this.#method);
     return this;
   }
 
@@ -34,11 +36,15 @@ export class RequestBuilder {
   }
 
   header(key, value) {
-    if (!this.headers) {
-      this.headers = {};
+    if (!this.#header) {
+      this.#header = {};
     }
-    this.headers[key] = value;
+    this.#header[key] = value;
     return this;
+  }
+
+  #checkValueExist(value) {
+    return value !== null && value !== undefined;
   }
 
   build() {
@@ -46,20 +52,24 @@ export class RequestBuilder {
       url: this.#url,
       method: this.#method,
     };
-    if (this.#body) {
-      res.body = { ...this.#body };
+    if (this.#checkValueExist(this.#body)) {
+      if (this.#method === 'GET') {
+        throw new Error("GET method can't have body");
+      }
+      res.body = this.#body;
     }
-    if (this.#timeout) {
+    if (this.#checkValueExist(this.#timeout)) {
+      if (this.#timeout <= 0) {
+        throw new Error('Timeout must be value above 0');
+      }
       res.timeout = this.#timeout;
     }
-    if (this.#query) {
-      // res.query = { ...this.#query };
-      res.query = this.#query;
+    if (this.#checkValueExist(this.#query)) {
+      res.query = { ...this.#query };
     }
-    if (this.headers) {
-      // res.header = { ...this.headers };
-      res.header = this.headers;
+    if (this.#checkValueExist(this.#header)) {
+      res.headers = { ...this.#header };
     }
-    return JSON.parse(JSON.stringify(res, null, 2));
+    return res;
   }
 }

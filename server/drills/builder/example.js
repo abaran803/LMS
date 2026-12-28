@@ -3,7 +3,7 @@ import { RequestBuilder } from './requestBuilder.js';
 const request1 = new RequestBuilder('/books')
   .method('POST')
   .body({ title: 'Clean Code' })
-  .timeout(5000)
+  .timeout(2)
   .build();
 
 const request2 = new RequestBuilder('/books').build();
@@ -19,6 +19,6 @@ const second = builder.query('page', 3).build();
 
 console.log(request1);
 console.log(request2);
-console.log(first.header); // { Accept: 'application/json', 'X-Request-Id': 'abc' }
+console.log(first.headers); // { Accept: 'application/json', 'X-Request-Id': 'abc' }
 console.log(first.query); // { genre: 'tech', page: 2 }
 console.log(second.query); // { genre: 'tech', page: 3 }
