@@ -1,0 +1,39 @@
+import ApiError from '#common/utils/ApiError.js';
+import { BORROW_MESSAGES, LOAN_RULES } from '#modules/borrow/borrow.constants.js';
+
+export class BorrowingPolicy {
+  assertCanTakeIt({ openLoans, bookId, currentTime, hasUnpaidLoans, reservations } = {}) {
+    this.#assertNotBorrowrdAlready({ openLoans, bookId });
+    this.#assertNotOverdueLoans({ openLoans, currentTime });
+    this.#assertNoUnpaidLoans({ hasUnpaidLoans });
+    this.#assertNoMaxLimitReached({ reservations, openLoans, bookId });
+    return true;
+  }
+
+  #assertNotBorrowrdAlready({ openLoans, bookId }) {
+    if (openLoans.some((loan) => loan.bookId === bookId)) {
+      throw ApiError.conflict(BORROW_MESSAGES.ALREADY_BORROWED);
+    }
+  }
+
+  #assertNotOverdueLoans({ openLoans, currentTime }) {
+    if (openLoans.some((loan) => loan.dueAt <= currentTime)) {
+      throw ApiError.conflict(BORROW_MESSAGES.OVERDUE_LOANS);
+    }
+  }
+
+  #assertNoUnpaidLoans({ hasUnpaidLoans }) {
+    if (hasUnpaidLoans) {
+      throw ApiError.conflict(BORROW_MESSAGES.UNPAID_FINES);
+    }
+  }
+
+  #assertNoMaxLimitReached({ reservations, openLoans, bookId }) {
+    const reservation = reservations.find((r) => r.bookId === bookId);
+    // A collected reservation becomes the loan, so it isn't counted twice.
+    const held = openLoans.length + reservations.length - (reservation ? 1 : 0);
+    if (held >= LOAN_RULES.MAX_OPEN_LOANS) {
+      throw ApiError.conflict(BORROW_MESSAGES.LOAN_LIMIT_REACHED);
+    }
+  }
+}
