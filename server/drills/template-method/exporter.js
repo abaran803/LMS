@@ -1,7 +1,5 @@
 class Exporter {
   export(rows) {
-    this.fileName = null;
-    this.data = null;
     this.validateEmptiness(rows);
     this.assignName();
     this.convertData(rows);
