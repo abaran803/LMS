@@ -3,14 +3,14 @@ import { BORROW_MESSAGES, LOAN_RULES } from '#modules/borrow/borrow.constants.js
 
 export default class BorrowingPolicy {
   assertCanTakeIt({ openLoans, bookId, currentTime, hasUnpaidFines, reservations }) {
-    this.#assertNotBorrowrdAlready({ openLoans, bookId });
+    this.#assertNotBorrowedAlready({ openLoans, bookId });
     this.#assertNotOverdueLoans({ openLoans, currentTime });
     this.#assertNoUnpaidLoans({ hasUnpaidFines });
     this.#assertNoMaxLimitReached({ reservations, openLoans, bookId });
     return true;
   }
 
-  #assertNotBorrowrdAlready({ openLoans, bookId }) {
+  #assertNotBorrowedAlready({ openLoans, bookId }) {
     if (openLoans.some((loan) => loan.bookId === bookId)) {
       throw ApiError.conflict(BORROW_MESSAGES.ALREADY_BORROWED);
     }
