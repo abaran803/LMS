@@ -1,5 +1,5 @@
 import { BORROW_MESSAGES } from '#modules/borrow/borrow.constants.js';
-import { BorrowingPolicy } from '#modules/borrow/borrowing.policy.js';
+import BorrowingPolicy from '#modules/borrow/borrowing.policy.js';
 import { describe, expect, it } from 'vitest';
 
 describe('BorrowingPolicy', () => {
@@ -14,8 +14,9 @@ describe('BorrowingPolicy', () => {
     },
   ];
   const bookId = 'fffc6d44-298a-4b30-b2fe-bd1c751a3ccf';
-  const hasUnpaidLoans = false;
+  const hasUnpaidFines = false;
   const reservations = [];
+  const currentTime = new Date('2026-12-29T11:53:39.989Z');
 
   it('fails at already borrowed same book', () => {
     const tempBookId = 'fff39462-d867-4719-8393-337393e72008';
@@ -24,8 +25,8 @@ describe('BorrowingPolicy', () => {
       borrowingPolicy.assertCanTakeIt({
         openLoans,
         bookId: tempBookId,
-        currentTime: Date.now(),
-        hasUnpaidLoans,
+        currentTime,
+        hasUnpaidFines,
         reservations,
       }),
     ).toThrow(BORROW_MESSAGES.ALREADY_BORROWED);
@@ -38,21 +39,21 @@ describe('BorrowingPolicy', () => {
         openLoans,
         bookId,
         currentTime: new Date(Date.now() + 18 * 24 * 60 * 60 * 1000),
-        hasUnpaidLoans,
+        hasUnpaidFines,
         reservations,
       }),
     ).throw(BORROW_MESSAGES.OVERDUE_LOANS);
   });
 
   it('fails at unpaid loans', () => {
-    const tempHasUnpaidLoans = true;
+    const temphasUnpaidFines = true;
     const borrowingPolicy = new BorrowingPolicy();
     expect(() =>
       borrowingPolicy.assertCanTakeIt({
         openLoans,
         bookId,
-        currentTime: Date.now(),
-        hasUnpaidLoans: tempHasUnpaidLoans,
+        currentTime,
+        hasUnpaidFines: temphasUnpaidFines,
         reservations,
       }),
     ).throw(BORROW_MESSAGES.UNPAID_FINES);
@@ -71,8 +72,8 @@ describe('BorrowingPolicy', () => {
       borrowingPolicy.assertCanTakeIt({
         openLoans: tempOpenLoans,
         bookId,
-        currentTime: Date.now(),
-        hasUnpaidLoans,
+        currentTime,
+        hasUnpaidFines,
         reservations,
       }),
     ).throw(BORROW_MESSAGES.LOAN_LIMIT_REACHED);
@@ -92,8 +93,8 @@ describe('BorrowingPolicy', () => {
       borrowingPolicy.assertCanTakeIt({
         openLoans,
         bookId: tmpBookId,
-        currentTime: Date.now(),
-        hasUnpaidLoans,
+        currentTime,
+        hasUnpaidFines,
         reservations: tmpReservation,
       }),
     ).toBe(true);
@@ -106,8 +107,8 @@ describe('BorrowingPolicy', () => {
       borrowingPolicy.assertCanTakeIt({
         openLoans: tmpOpenLoans,
         bookId,
-        currentTime: Date.now(),
-        hasUnpaidLoans,
+        currentTime,
+        hasUnpaidFines,
         reservations,
       }),
     ).toEqual(true);

@@ -1,11 +1,11 @@
 import ApiError from '#common/utils/ApiError.js';
 import { BORROW_MESSAGES, LOAN_RULES } from '#modules/borrow/borrow.constants.js';
 
-export class BorrowingPolicy {
-  assertCanTakeIt({ openLoans, bookId, currentTime, hasUnpaidLoans, reservations } = {}) {
+export default class BorrowingPolicy {
+  assertCanTakeIt({ openLoans, bookId, currentTime, hasUnpaidFines, reservations }) {
     this.#assertNotBorrowrdAlready({ openLoans, bookId });
     this.#assertNotOverdueLoans({ openLoans, currentTime });
-    this.#assertNoUnpaidLoans({ hasUnpaidLoans });
+    this.#assertNoUnpaidLoans({ hasUnpaidFines });
     this.#assertNoMaxLimitReached({ reservations, openLoans, bookId });
     return true;
   }
@@ -22,8 +22,8 @@ export class BorrowingPolicy {
     }
   }
 
-  #assertNoUnpaidLoans({ hasUnpaidLoans }) {
-    if (hasUnpaidLoans) {
+  #assertNoUnpaidLoans({ hasUnpaidFines }) {
+    if (hasUnpaidFines) {
       throw ApiError.conflict(BORROW_MESSAGES.UNPAID_FINES);
     }
   }
