@@ -37,6 +37,7 @@ export default class ReservationService {
     fineRepository,
     userRepository,
     bookRepository,
+    borrowPolicy,
     database,
   }) {
     this.reservationRepository = reservationRepository;
@@ -44,6 +45,7 @@ export default class ReservationService {
     this.fineRepository = fineRepository;
     this.userRepository = userRepository;
     this.bookRepository = bookRepository;
+    this.borrowPolicy = borrowPolicy;
     this.database = database;
   }
 
