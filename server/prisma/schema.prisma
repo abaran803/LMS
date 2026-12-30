@@ -146,6 +146,7 @@ model Book {
 
   loans        Loan[]
   reservations Reservation[]
+  bookCopy     BookCopy[]
 
   @@index([title])
   @@index([author])
@@ -167,6 +168,7 @@ model Loan {
   id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId       String    @map("user_id") @db.Uuid
   bookId       String    @map("book_id") @db.Uuid
+  bookCopyId   String?    @map("book_copy_id") @db.Uuid
   borrowedAt   DateTime  @default(now()) @map("borrowed_at") @db.Timestamptz(6)
   /// Moved forward by each renewal.
   dueAt        DateTime  @map("due_at") @db.Timestamptz(6)
@@ -178,6 +180,7 @@ model Loan {
   user User  @relation(fields: [userId], references: [id], onDelete: Restrict)
   book Book  @relation(fields: [bookId], references: [id], onDelete: Restrict)
   fine Fine?
+  bookCopy BookCopy? @relation(fields: [bookCopyId], references: [id], onDelete: Restrict)
 
   @@index([userId])
   @@index([bookId])
@@ -250,4 +253,29 @@ model Reservation {
   @@index([userId, status])
   @@index([bookId])
   @@map("reservations")
+}
+
+enum BookCopyStatus {
+  available
+  borrowed
+  damaged
+  lost
+  reserved
+  @@map("book_copy_status")
+}
+
+model BookCopy {
+  id         String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookId     String            @map("book_id") @db.Uuid
+  status     BookCopyStatus    @default(available)
+  price      Decimal?          @db.Decimal(10, 2)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt  DateTime?         @map("deleted_at") @db.Timestamptz(6)
+
+  book Book @relation(fields: [bookId], references: [id], onDelete: Restrict)
+  loan Loan[]
+
+  @@index([bookId])
+  @@map("book_copies")
 }
