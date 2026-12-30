@@ -5,7 +5,7 @@ export default class BorrowingPolicy {
   assertCanTakeIt({ openLoans, bookId, currentTime, hasUnpaidFines, reservations }) {
     this.#assertNotBorrowedAlready({ openLoans, bookId });
     this.#assertNotOverdueLoans({ openLoans, currentTime });
-    this.#assertNoUnpaidLoans({ hasUnpaidFines });
+    this.#assertNoUnpaidFines({ hasUnpaidFines });
     this.#assertNoMaxLimitReached({ reservations, openLoans, bookId });
     return true;
   }
@@ -22,7 +22,7 @@ export default class BorrowingPolicy {
     }
   }
 
-  #assertNoUnpaidLoans({ hasUnpaidFines }) {
+  #assertNoUnpaidFines({ hasUnpaidFines }) {
     if (hasUnpaidFines) {
       throw ApiError.conflict(BORROW_MESSAGES.UNPAID_FINES);
     }

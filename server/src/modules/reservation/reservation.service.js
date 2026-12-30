@@ -78,7 +78,13 @@ export default class ReservationService {
       const openLoans = await this.loanRepository.findOpenByUser(userId, tx);
 
       const hasUnpaidFines = await this.fineRepository.hasUnpaid(userId, tx);
-      this.borrowPolicy({ openLoans, bookId, currentTime: now, hasUnpaidFines, reservations });
+      this.borrowPolicy.assertCanTakeIt({
+        openLoans,
+        bookId,
+        currentTime: now,
+        hasUnpaidFines,
+        reservations,
+      });
 
       // Lazy expiry: a stale reservation of this book (the user's own included) frees it first.
       if (await this.reservationRepository.expireStaleForBook(bookId, now, tx)) {

@@ -110,12 +110,18 @@ export default class BorrowService {
         throw ApiError.unauthorized(AUTH_MESSAGES.TOKEN_INVALID, ERROR_CODES.TOKEN_INVALID);
       if (!user.isActive) throw ApiError.forbidden(BORROW_MESSAGES.ACCOUNT_INACTIVE);
 
-      // // Sequential on purpose: an interactive transaction runs on a single connection.
+      // Sequential on purpose: an interactive transaction runs on a single connection.
       const openLoans = await this.loanRepository.findOpenByUser(userId, tx);
       const hasUnpaidFines = await this.fineRepository.hasUnpaid(userId, tx);
       const reservations = await this.reservationRepository.findActiveByUser(userId, now, tx);
       const reservation = reservations.find((r) => r.bookId === bookId);
-      this.borrowPolicy({ openLoans, bookId, currentTime: now, hasUnpaidFines, reservations });
+      this.borrowPolicy.assertCanTakeIt({
+        openLoans,
+        bookId,
+        currentTime: now,
+        hasUnpaidFines,
+        reservations,
+      });
       if (reservation) {
         // The book is already unavailable, set aside for this user. The user row lock keeps the
         // reservation active since `findActiveByUser`; the check is kept as a safety net.
