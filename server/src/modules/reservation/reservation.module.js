@@ -5,6 +5,7 @@ import reservationDocs from './reservation.docs.js';
 import { RESERVATION_PATH } from './reservation.constants.js';
 import createReservationRouter from './reservation.routes.js';
 import ReservationService from './reservation.service.js';
+import BorrowingPolicy from '#modules/borrow/borrowing.policy.js';
 
 /**
  * Reserving books (§14.3), mounted under `API_PREFIX`. The reservations table belongs to the
@@ -24,12 +25,14 @@ export default class ReservationModule {
    */
   constructor({ userModule, bookModule, borrowModule, database = sharedDatabase }) {
     this.repository = borrowModule.reservationRepository;
+    this.borrowPolicy = new BorrowingPolicy();
     this.service = new ReservationService({
       reservationRepository: this.repository,
       loanRepository: borrowModule.repository,
       fineRepository: borrowModule.fineRepository,
       userRepository: userModule.repository,
       bookRepository: bookModule.repository,
+      borrowPolicy: this.borrowPolicy,
       database,
     });
     this.controller = new ReservationController({ reservationService: this.service });

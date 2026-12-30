@@ -76,6 +76,7 @@ export default class BorrowService {
     reservationRepository,
     userRepository,
     bookRepository,
+    borrowPolicy,
     database,
   }) {
     this.loanRepository = loanRepository;
@@ -83,6 +84,7 @@ export default class BorrowService {
     this.reservationRepository = reservationRepository;
     this.userRepository = userRepository;
     this.bookRepository = bookRepository;
+    this.borrowRepository = borrowPolicy;
     this.database = database;
   }
 
@@ -108,26 +110,12 @@ export default class BorrowService {
         throw ApiError.unauthorized(AUTH_MESSAGES.TOKEN_INVALID, ERROR_CODES.TOKEN_INVALID);
       if (!user.isActive) throw ApiError.forbidden(BORROW_MESSAGES.ACCOUNT_INACTIVE);
 
-      // Sequential on purpose: an interactive transaction runs on a single connection.
+      // // Sequential on purpose: an interactive transaction runs on a single connection.
       const openLoans = await this.loanRepository.findOpenByUser(userId, tx);
-      if (openLoans.some((loan) => loan.bookId === bookId)) {
-        throw ApiError.conflict(BORROW_MESSAGES.ALREADY_BORROWED);
-      }
-      if (openLoans.some((loan) => loan.dueAt <= now)) {
-        throw ApiError.conflict(BORROW_MESSAGES.OVERDUE_LOANS);
-      }
-      if (await this.fineRepository.hasUnpaid(userId, tx)) {
-        throw ApiError.conflict(BORROW_MESSAGES.UNPAID_FINES);
-      }
-
+      const hasUnpaidFines = await this.fineRepository.hasUnpaid(userId, tx);
       const reservations = await this.reservationRepository.findActiveByUser(userId, now, tx);
       const reservation = reservations.find((r) => r.bookId === bookId);
-      // A collected reservation becomes the loan, so it isn't counted twice.
-      const held = openLoans.length + reservations.length - (reservation ? 1 : 0);
-      if (held >= LOAN_RULES.MAX_OPEN_LOANS) {
-        throw ApiError.conflict(BORROW_MESSAGES.LOAN_LIMIT_REACHED);
-      }
-
+      this.borrowPolicy({ openLoans, bookId, currentTime: now, hasUnpaidFines, reservations });
       if (reservation) {
         // The book is already unavailable, set aside for this user. The user row lock keeps the
         // reservation active since `findActiveByUser`; the check is kept as a safety net.

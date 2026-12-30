@@ -8,6 +8,7 @@ import BorrowService from './borrow.service.js';
 import FineRepository from './fine.repository.js';
 import LoanRepository from './loan.repository.js';
 import ReservationRepository from './reservation.repository.js';
+import BorrowingPolicy from '#modules/borrow/borrowing.policy.js';
 
 /**
  * Borrowing books (§14.3), mounted under `API_PREFIX`. `repository` holds the loans,
@@ -29,12 +30,14 @@ export default class BorrowModule {
     this.repository = new LoanRepository();
     this.fineRepository = new FineRepository();
     this.reservationRepository = new ReservationRepository();
+    this.borrowPolicy = new BorrowingPolicy();
     this.service = new BorrowService({
       loanRepository: this.repository,
       fineRepository: this.fineRepository,
       reservationRepository: this.reservationRepository,
       userRepository: userModule.repository,
       bookRepository: bookModule.repository,
+      borrowPolicy: this.borrowPolicy,
       database,
     });
     this.controller = new BorrowController({ borrowService: this.service });
