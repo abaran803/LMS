@@ -84,7 +84,7 @@ export default class BorrowService {
     this.reservationRepository = reservationRepository;
     this.userRepository = userRepository;
     this.bookRepository = bookRepository;
-    this.borrowRepository = borrowPolicy;
+    this.borrowPolicy = borrowPolicy;
     this.database = database;
   }
 
