@@ -20,6 +20,8 @@ CREATE TABLE "book_copies" (
 -- CreateIndex
 CREATE INDEX "book_copies_book_id_idx" ON "book_copies"("book_id");
 
+CREATE INDEX "loans_book_copy_id_idx" ON "loans"("book_copy_id");
+
 -- AddForeignKey
 ALTER TABLE "loans" ADD CONSTRAINT "loans_book_copy_id_fkey" FOREIGN KEY ("book_copy_id") REFERENCES "book_copies"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 

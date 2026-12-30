@@ -185,6 +185,7 @@ model Loan {
   @@index([userId])
   @@index([bookId])
   @@index([dueAt])
+  @@index([bookCopyId])
   @@map("loans")
 }
 
