@@ -1,11 +1,11 @@
 class Exporter {
   export(rows) {
-    this.name = null;
+    this.fileName = null;
     this.data = null;
     this.validateEmptiness(rows);
     this.assignName();
     this.convertData(rows);
-    return { fileName: this.fileName, data: this.data };
+    return { fileName: this.fileName, content: this.data };
   }
 
   validateEmptiness(rows) {
@@ -22,7 +22,7 @@ class Exporter {
   }
 
   convertData(_rows) {
-    throw new Error('Implement assign name method in child class');
+    throw new Error('Implement convert data method in child class');
   }
 }
 

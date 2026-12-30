@@ -12,7 +12,11 @@ class CSVExporter extends Exporter {
 
     const escapeCell = (value) => {
       const text =
-        value === null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+        value === null || value === undefined
+          ? ''
+          : typeof value === 'object'
+            ? JSON.stringify(value)
+            : String(value);
 
       return `"${text.replace(/"/g, '""')}"`;
     };
