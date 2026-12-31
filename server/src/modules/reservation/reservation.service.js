@@ -73,7 +73,10 @@ export default class ReservationService {
       // Sequential on purpose: an interactive transaction runs on a single connection.
       const reservations = await this.reservationRepository.findActiveByUser(userId, now, tx);
       if (reservations.some((reservation) => reservation.bookId === bookId)) {
-        throw ApiError.conflict(RESERVATION_MESSAGES.ALREADY_RESERVED);
+        throw ApiError.conflict(
+          RESERVATION_MESSAGES.ALREADY_RESERVED,
+          ERROR_CODES.ALREADY_RESERVED,
+        );
       }
       const openLoans = await this.loanRepository.findOpenByUser(userId, tx);
 
@@ -94,7 +97,7 @@ export default class ReservationService {
         // Nothing claimed: tell "missing" apart from "unavailable".
         const book = await this.bookRepository.findById(bookId, tx);
         if (!book) throw ApiError.notFound(RESERVATION_MESSAGES.BOOK_NOT_FOUND);
-        throw ApiError.conflict(RESERVATION_MESSAGES.BOOK_UNAVAILABLE);
+        throw ApiError.conflict(RESERVATION_MESSAGES.BOOK_UNAVAILABLE, ERROR_CODES.NOT_AVAILABLE);
       }
 
       const reservation = await this.reservationRepository.create(
