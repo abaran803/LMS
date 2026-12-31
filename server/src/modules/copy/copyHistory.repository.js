@@ -7,7 +7,6 @@ import {
 export default class CopyHistoryRepository extends BaseRepository {
   constructor() {
     super(BOOK_COPY_HISTORY_MODEL, {
-      softDelete: false,
       select: BOOK_COPY_HISTORY_PUBLIC_SELECT,
     });
   }
