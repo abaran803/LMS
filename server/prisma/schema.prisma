@@ -55,11 +55,12 @@ model User {
   updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt       DateTime?   @map("deleted_at") @db.Timestamptz(6)
 
-  refreshTokens RefreshToken[]
-  accountTokens AccountToken[]
-  loans         Loan[]
-  fines         Fine[]
-  reservations  Reservation[]
+  refreshTokens   RefreshToken[]
+  accountTokens   AccountToken[]
+  loans           Loan[]
+  fines           Fine[]
+  reservations    Reservation[]
+  bookCopyHistory BookCopyHistory[]
 
   @@index([accountType])
   @@index([createdAt])
@@ -279,4 +280,17 @@ model BookCopy {
 
   @@index([bookId])
   @@map("book_copies")
+}
+
+model BookCopyHistory {
+  id         String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookCopyId String            @map("book_copy_id") @db.Uuid
+  changedBy  String            @map("changed_by") @db.Uuid
+  fromStatus BookCopyStatus    @map("from_status")
+  toStatus   BookCopyStatus    @map("to_status")
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [changedBy], references: [id], onDelete: Restrict)
+
+  @@map("book_copy_history")
 }
