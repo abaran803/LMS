@@ -17,4 +17,4 @@ CREATE INDEX "book_copy_history_book_copy_id_idx" ON "book_copy_history"("book_c
 ALTER TABLE "book_copy_history" ADD CONSTRAINT "book_copy_history_changed_by_fkey" FOREIGN KEY ("changed_by") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "book_copy_history" ADD CONSTRAINT "book_copy_history_book_copy_id_fkey" FOREIGN KEY ("book_copy_id") REFERENCES "book_copies"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "book_copy_history" ADD CONSTRAINT "book_copy_history_book_copy_id_fkey" FOREIGN KEY ("book_copy_id") REFERENCES "book_copies"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

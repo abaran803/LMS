@@ -292,7 +292,7 @@ model BookCopyHistory {
   createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user     User     @relation(fields: [changedBy], references: [id], onDelete: Restrict)
-  bookCopy BookCopy @relation(fields: [bookCopyId], references: [id], onDelete: Cascade)
+  bookCopy BookCopy @relation(fields: [bookCopyId], references: [id], onDelete: Restrict)
 
   @@index([bookCopyId])
 
