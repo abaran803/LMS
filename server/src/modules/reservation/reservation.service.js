@@ -97,7 +97,7 @@ export default class ReservationService {
         // Nothing claimed: tell "missing" apart from "unavailable".
         const book = await this.bookRepository.findById(bookId, tx);
         if (!book) throw ApiError.notFound(RESERVATION_MESSAGES.BOOK_NOT_FOUND);
-        throw ApiError.conflict(RESERVATION_MESSAGES.BOOK_UNAVAILABLE, ERROR_CODES.NOT_AVAILABLE);
+        throw ApiError.conflict(RESERVATION_MESSAGES.BOOK_UNAVAILABLE, ERROR_CODES.UNAVAILABLE);
       }
 
       const reservation = await this.reservationRepository.create(

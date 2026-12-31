@@ -19,7 +19,7 @@ export default class BorrowingPolicy {
 
   #assertNotOverdueLoans({ openLoans, currentTime }) {
     if (openLoans.some((loan) => loan.dueAt <= currentTime)) {
-      throw ApiError.conflict(BORROW_MESSAGES.OVERDUE_LOANS, ERROR_CODES.OVERDUE);
+      throw ApiError.conflict(BORROW_MESSAGES.OVERDUE_LOANS, ERROR_CODES.LOAN_OVERDUE);
     }
   }
 
@@ -34,7 +34,7 @@ export default class BorrowingPolicy {
     // A collected reservation becomes the loan, so it isn't counted twice.
     const held = openLoans.length + reservations.length - (reservation ? 1 : 0);
     if (held >= LOAN_RULES.MAX_OPEN_LOANS) {
-      throw ApiError.conflict(BORROW_MESSAGES.LOAN_LIMIT_REACHED, ERROR_CODES.LIMIT_REACHED);
+      throw ApiError.conflict(BORROW_MESSAGES.LOAN_LIMIT_REACHED, ERROR_CODES.LOAN_LIMIT_REACHED);
     }
   }
 }

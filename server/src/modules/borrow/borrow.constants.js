@@ -160,7 +160,7 @@ export const BORROW_MESSAGES = Object.freeze({
   BOOK_UNAVAILABLE: 'This book is lent out or reserved',
   ALREADY_BORROWED: 'You already have this book',
   LOAN_LIMIT_REACHED: `You can borrow or reserve at most ${LOAN_RULES.MAX_OPEN_LOANS} books at a time`,
-  OVERDUE_LOANS: 'Return your overdue books before borrowing another',
-  UNPAID_FINES: 'Pay your outstanding fines before borrowing another book',
+  OVERDUE_LOANS: 'Return your overdue books before requesting another',
+  UNPAID_FINES: 'Pay your outstanding fines before requesting another book',
   ACCOUNT_INACTIVE: 'This account is deactivated',
 });
