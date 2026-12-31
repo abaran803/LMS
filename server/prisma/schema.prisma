@@ -275,8 +275,9 @@ model BookCopy {
   updatedAt  DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt  DateTime?         @map("deleted_at") @db.Timestamptz(6)
 
-  book Book @relation(fields: [bookId], references: [id], onDelete: Restrict)
-  loan Loan[]
+  book            Book @relation(fields: [bookId], references: [id], onDelete: Restrict)
+  loan            Loan[]
+  bookCopyHistory BookCopyHistory[]
 
   @@index([bookId])
   @@map("book_copies")
@@ -286,11 +287,14 @@ model BookCopyHistory {
   id         String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   bookCopyId String            @map("book_copy_id") @db.Uuid
   changedBy  String            @map("changed_by") @db.Uuid
-  fromStatus BookCopyStatus    @map("from_status")
+  fromStatus BookCopyStatus?   @map("from_status")
   toStatus   BookCopyStatus    @map("to_status")
   createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  user User @relation(fields: [changedBy], references: [id], onDelete: Restrict)
+  user     User     @relation(fields: [changedBy], references: [id], onDelete: Restrict)
+  bookCopy BookCopy @relation(fields: [bookCopyId], references: [id], onDelete: Cascade)
+
+  @@index([bookCopyId])
 
   @@map("book_copy_history")
 }
