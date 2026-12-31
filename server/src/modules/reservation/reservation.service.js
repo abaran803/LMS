@@ -1,6 +1,6 @@
 import { ACCOUNT_TYPES, AUTH_MESSAGES, ERROR_CODES } from '#common/constants/index.js';
 import ApiError from '#common/utils/ApiError.js';
-import { LOAN_RULES, RESERVATION_STATUSES } from '#modules/borrow/borrow.constants.js';
+import { RESERVATION_STATUSES } from '#modules/borrow/borrow.constants.js';
 
 import { RESERVATION_MESSAGES, RESERVATION_RULES } from './reservation.constants.js';
 import { toReservationResponse } from './reservation.mapper.js';
@@ -37,6 +37,7 @@ export default class ReservationService {
     fineRepository,
     userRepository,
     bookRepository,
+    borrowPolicy,
     database,
   }) {
     this.reservationRepository = reservationRepository;
@@ -44,6 +45,7 @@ export default class ReservationService {
     this.fineRepository = fineRepository;
     this.userRepository = userRepository;
     this.bookRepository = bookRepository;
+    this.borrowPolicy = borrowPolicy;
     this.database = database;
   }
 
@@ -69,23 +71,23 @@ export default class ReservationService {
       if (!user.isActive) throw ApiError.forbidden(RESERVATION_MESSAGES.ACCOUNT_INACTIVE);
 
       // Sequential on purpose: an interactive transaction runs on a single connection.
-      const openLoans = await this.loanRepository.findOpenByUser(userId, tx);
-      if (openLoans.some((loan) => loan.bookId === bookId)) {
-        throw ApiError.conflict(RESERVATION_MESSAGES.ALREADY_BORROWED);
-      }
       const reservations = await this.reservationRepository.findActiveByUser(userId, now, tx);
       if (reservations.some((reservation) => reservation.bookId === bookId)) {
-        throw ApiError.conflict(RESERVATION_MESSAGES.ALREADY_RESERVED);
+        throw ApiError.conflict(
+          RESERVATION_MESSAGES.ALREADY_RESERVED,
+          ERROR_CODES.ALREADY_RESERVED,
+        );
       }
-      if (openLoans.some((loan) => loan.dueAt <= now)) {
-        throw ApiError.conflict(RESERVATION_MESSAGES.OVERDUE_LOANS);
-      }
-      if (await this.fineRepository.hasUnpaid(userId, tx)) {
-        throw ApiError.conflict(RESERVATION_MESSAGES.UNPAID_FINES);
-      }
-      if (openLoans.length + reservations.length >= LOAN_RULES.MAX_OPEN_LOANS) {
-        throw ApiError.conflict(RESERVATION_MESSAGES.LIMIT_REACHED);
-      }
+      const openLoans = await this.loanRepository.findOpenByUser(userId, tx);
+
+      const hasUnpaidFines = await this.fineRepository.hasUnpaid(userId, tx);
+      this.borrowPolicy.assertCanTakeIt({
+        openLoans,
+        bookId,
+        currentTime: now,
+        hasUnpaidFines,
+        reservations,
+      });
 
       // Lazy expiry: a stale reservation of this book (the user's own included) frees it first.
       if (await this.reservationRepository.expireStaleForBook(bookId, now, tx)) {
@@ -95,7 +97,10 @@ export default class ReservationService {
         // Nothing claimed: tell "missing" apart from "unavailable".
         const book = await this.bookRepository.findById(bookId, tx);
         if (!book) throw ApiError.notFound(RESERVATION_MESSAGES.BOOK_NOT_FOUND);
-        throw ApiError.conflict(RESERVATION_MESSAGES.BOOK_UNAVAILABLE);
+        throw ApiError.conflict(
+          RESERVATION_MESSAGES.BOOK_UNAVAILABLE,
+          ERROR_CODES.BOOK_UNAVAILABLE,
+        );
       }
 
       const reservation = await this.reservationRepository.create(

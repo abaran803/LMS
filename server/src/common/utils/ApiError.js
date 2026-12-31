@@ -94,8 +94,8 @@ export default class ApiError extends Error {
    * @param {string} [message]
    * @param {unknown} [details]
    */
-  static conflict(message = DEFAULT_MESSAGES.CONFLICT, details) {
-    return new ApiError(HTTP_STATUS.CONFLICT, message, { code: ERROR_CODES.CONFLICT, details });
+  static conflict(message = DEFAULT_MESSAGES.CONFLICT, code = ERROR_CODES.CONFLICT, details) {
+    return new ApiError(HTTP_STATUS.CONFLICT, message, { code, details });
   }
 
   /**

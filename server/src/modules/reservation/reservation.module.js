@@ -30,6 +30,7 @@ export default class ReservationModule {
       fineRepository: borrowModule.fineRepository,
       userRepository: userModule.repository,
       bookRepository: bookModule.repository,
+      borrowPolicy: borrowModule.borrowPolicy,
       database,
     });
     this.controller = new ReservationController({ reservationService: this.service });
