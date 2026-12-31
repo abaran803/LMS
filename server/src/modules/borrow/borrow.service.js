@@ -126,7 +126,7 @@ export default class BorrowService {
         // The book is already unavailable, set aside for this user. The user row lock keeps the
         // reservation active since `findActiveByUser`; the check is kept as a safety net.
         if (!(await this.reservationRepository.markCollectedIfActive(reservation.id, now, tx))) {
-          throw ApiError.conflict(BORROW_MESSAGES.BOOK_UNAVAILABLE, ERROR_CODES.UNAVAILABLE);
+          throw ApiError.conflict(BORROW_MESSAGES.BOOK_UNAVAILABLE, ERROR_CODES.BOOK_UNAVAILABLE);
         }
       } else {
         await this.#releaseExpiredReservation(bookId, now, tx);
@@ -134,7 +134,7 @@ export default class BorrowService {
           // Nothing claimed: tell "missing" apart from "unavailable".
           const book = await this.bookRepository.findById(bookId, tx);
           if (!book) throw ApiError.notFound(BORROW_MESSAGES.BOOK_NOT_FOUND);
-          throw ApiError.conflict(BORROW_MESSAGES.BOOK_UNAVAILABLE, ERROR_CODES.UNAVAILABLE);
+          throw ApiError.conflict(BORROW_MESSAGES.BOOK_UNAVAILABLE, ERROR_CODES.BOOK_UNAVAILABLE);
         }
       }
 
