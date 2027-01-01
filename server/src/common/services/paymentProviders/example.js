@@ -1,12 +1,10 @@
 import LogPaymentProvider from '#common/services/paymentProviders/log.provider.js';
-const logHandler = (amount, fineId, shouldFail = false) => {
+const logHandler = async (amount, fineId, shouldFail = false) => {
   const logProvider = shouldFail
     ? new LogPaymentProvider({ shouldFail })
     : new LogPaymentProvider();
-  logProvider
-    .charge(amount, fineId)
-    .then((res) => console.log(res))
-    .catch((err) => console.log(err.cause));
+  const res = await logProvider.charge(amount, fineId);
+  console.log(res);
 };
 
 const main = () => {

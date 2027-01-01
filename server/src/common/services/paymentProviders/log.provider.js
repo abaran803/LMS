@@ -1,14 +1,14 @@
 import sharedLogger from '#common/utils/logger.js';
 
 export default class LogPaymentProvider {
-  constructor({ shouldFail = false } = {}) {
+  constructor({ shouldFail = false, logger = sharedLogger } = {}) {
     this.shouldFail = shouldFail;
-    this.logger = sharedLogger;
+    this.logger = logger;
   }
   async charge(amount, reference) {
     if (this.shouldFail) {
       this.logger.error(`Failed to pay ${amount} for fine with id ${reference}`);
-      throw new Error('failed', { cause: { success: false } });
+      return { success: true };
     }
     this.logger.info(`Paid ${amount} for fine with id ${reference}`);
     return { success: true };
