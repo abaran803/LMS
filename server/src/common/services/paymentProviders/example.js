@@ -6,7 +6,7 @@ const logHandler = (amount, fineId, shouldFail = false) => {
   logProvider
     .charge(amount, fineId)
     .then((res) => console.log(res))
-    .catch((err) => console.log(err.message));
+    .catch((err) => console.log(err.cause));
 };
 
 const main = () => {

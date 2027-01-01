@@ -1,14 +1,16 @@
-import asyncPrint from '#common/services/paymentProviders/asyncPrint.js';
+import sharedLogger from '#common/utils/logger.js';
 
 export default class LogPaymentProvider {
   constructor({ shouldFail = false } = {}) {
     this.shouldFail = shouldFail;
+    this.logger = sharedLogger;
   }
   async charge(amount, reference) {
     if (this.shouldFail) {
-      throw new Error(`Failed to pay fine ${amount} for fine with id ${reference}`);
+      this.logger.error(`Failed to pay ${amount} for fine with id ${reference}`);
+      throw new Error('failed', { cause: { success: false } });
     }
-    const result = await asyncPrint(amount, reference);
-    return result;
+    this.logger.info(`Paid ${amount} for fine with id ${reference}`);
+    return { success: true };
   }
 }
