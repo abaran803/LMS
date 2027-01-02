@@ -11,6 +11,7 @@ import dotenv from 'dotenv';
 import Joi from 'joi';
 
 import { MAIL_PROVIDERS, MAIL_PROVIDER_VALUES } from '#common/constants/mail.constants.js';
+import { PAYMENT_PROVIDERS } from '#common/constants/payment.constants.js';
 
 // Variables already set in the environment win over `.env` (dotenv never overrides).
 dotenv.config({ quiet: true });
@@ -144,6 +145,7 @@ const envSchema = Joi.object({
       otherwise: Joi.optional(),
     })
     .messages({ 'any.required': '"RESEND_API_KEY" is required when MAIL_PROVIDER=resend' }),
+  PAYMENT_PROVIDER: Joi.string().default(PAYMENT_PROVIDERS.LOG),
 }).unknown(true); // process.env holds many unrelated variables (PATH, HOME, ...)
 
 const { value: env, error } = envSchema.validate(process.env, {
@@ -226,6 +228,7 @@ const config = Object.freeze({
     userEmail: env.SEED_USER_EMAIL,
     userPassword: env.SEED_USER_PASSWORD,
   }),
+  PAYMENT_PROVIDER: env.PAYMENT_PROVIDER,
 });
 
 export default config;

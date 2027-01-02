@@ -8,7 +8,7 @@ export default class LogPaymentProvider {
   async charge(amount, reference) {
     if (this.shouldFail) {
       this.logger.error(`Failed to pay ${amount} for fine with id ${reference}`);
-      return { success: true };
+      return { success: false };
     }
     this.logger.info(`Paid ${amount} for fine with id ${reference}`);
     return { success: true };

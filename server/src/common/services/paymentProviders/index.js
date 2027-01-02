@@ -1,7 +1,7 @@
-import {
-  PAYMENT_PROVIDERS,
-  PAYMENT_PROVIDERS_MAPPING,
-} from '#common/constants/payment.constants.js';
+import { PAYMENT_PROVIDERS } from '#common/constants/payment.constants.js';
+import LogPaymentProvider from '#common/services/paymentProviders/log.provider.js';
+
+export const PAYMENT_PROVIDERS_MAPPING = { [PAYMENT_PROVIDERS.LOG]: LogPaymentProvider };
 
 const createPaymentProvider = (paymentConfig) => {
   const { provider } = paymentConfig;

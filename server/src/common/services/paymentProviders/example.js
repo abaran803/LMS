@@ -1,5 +1,7 @@
 import createPaymentProvider from '#common/services/paymentProviders/index.js';
-const logHandler = async (amount, fineId, provider) => {
+import config from '#config/index.js';
+
+const logHandler = async (amount, fineId, provider = config.PAYMENT_PROVIDER) => {
   try {
     const providerInstance = createPaymentProvider({ provider });
     const res = await providerInstance.charge(amount, fineId);
@@ -10,7 +12,7 @@ const logHandler = async (amount, fineId, provider) => {
 };
 
 const main = () => {
-  logHandler(10, 'fake-fine-id1', 'log');
+  logHandler(10, 'fake-fine-id1');
   logHandler(20, 'fake-fine-id2', 'paypal');
 };
 
