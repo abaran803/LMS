@@ -1,21 +1,17 @@
 import createPaymentProvider from '#common/services/paymentProviders/index.js';
-import LogPaymentProvider from '#common/services/paymentProviders/log.provider.js';
-const logHandler = async (amount, fineId, provider, shouldFail = false) => {
+const logHandler = async (amount, fineId, provider) => {
   try {
-    createPaymentProvider({ provider });
-    const logProvider = shouldFail
-      ? new LogPaymentProvider({ shouldFail })
-      : new LogPaymentProvider();
-    const res = await logProvider.charge(amount, fineId);
+    const providerInstance = createPaymentProvider({ provider });
+    const res = await providerInstance.charge(amount, fineId);
     console.log(res);
   } catch (err) {
-    console.log(`Error: ${err.message}`);
+    console.log(err.message);
   }
 };
 
 const main = () => {
   logHandler(10, 'fake-fine-id1', 'log');
-  logHandler(20, 'fake-fine-id2', 'paypal', true);
+  logHandler(20, 'fake-fine-id2', 'paypal');
 };
 
 main();
